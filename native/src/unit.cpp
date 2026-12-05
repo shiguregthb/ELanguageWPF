@@ -18,7 +18,7 @@ void Trace(const char* fmt, ...)
     if (s_trace < 0)
     {
         const char* v = getenv("ELWP_TRACE");
-        s_trace = (v && v[0] == '1') ? 1 : 0;
+        s_trace = (v && v[0] == '0') ? 0 : 1;   // 默认开启，便于定位设计期问题
     }
     if (!s_trace)
         return;
@@ -391,6 +391,7 @@ static BOOL SetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         else if (idx == 1) y = v->m_int;
         else if (idx == 2) cx = v->m_int;
         else               cy = v->m_int;
+        Trace("geom idx=%d new x=%d y=%d cx=%d cy=%d", idx, x, y, cx, cy);
         SetWindowPos(u->hWnd, NULL, x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE);
         return TRUE;
     }
@@ -409,10 +410,12 @@ static BOOL SetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TITLE:
         text = v->m_szText;
         CopyText(u->prop.title, sizeof(u->prop.title), text);
+        SetWindowTextA(u->hWnd, u->prop.title);
         break;
     case P_TEXT:
         text = v->m_szText;
         CopyText(u->prop.text, sizeof(u->prop.text), text);
+        SetWindowTextA(u->hWnd, u->prop.text);
         break;
     case P_BG:         u->prop.bg = v->m_clr;      ival = (INT)v->m_clr; break;
     case P_FG:         u->prop.fg = v->m_clr;      ival = (INT)v->m_clr; break;
@@ -542,6 +545,7 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
     case WM_RBUTTONDOWN: case WM_RBUTTONUP:
     case WM_NCHITTEST: case WM_MOUSEACTIVATE: case WM_GETDLGCODE:
     case WM_SETFOCUS: case WM_KILLFOCUS: case WM_CREATE: case WM_DESTROY:
+    case WM_SETTEXT: case WM_GETTEXT:
         Trace("msg 0x%04X hwnd=%p", msg, (void*)hWnd);
         break;
     default:
@@ -602,6 +606,12 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         UnitBlob* b = (UnitBlob*)pAllData;
         if (b->magic == ELWP_MAGIC && b->version == ELWP_VERSION && b->kind == kind)
             memcpy(&u->prop, b, sizeof(UnitBlob));
+        else
+            Trace("create: blob magic/kind mismatch magic=0x%08X kind=%d", b->magic, b->kind);
+    }
+    else if (pAllData)
+    {
+        Trace("create: blob ignored size=%d expect=%d", nAllDataSize, (int)sizeof(UnitBlob));
     }
 
     u->kind   = kind;
@@ -702,9 +712,15 @@ static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
         Trace("setprop unit=%p idx=%d int=%d ptr=%p", (void*)u, nIndex,
               pValue ? pValue->m_int : 0, pValue ? (void*)pValue->m_szText : NULL);
         if (u == NULL)
+        {
+            Trace("setprop: unit not found hUnit=%p", (void*)hUnit);
             return FALSE;
+        }
+        Trace("setprop enter idx=%d kind=%d", nIndex, u->kind);
         SetPropertyValue(u, nIndex, pValue);
+        Trace("setprop applied idx=%d", nIndex);
         InvalidateRect(u->hWnd, NULL, TRUE);
+        Trace("setprop done idx=%d", nIndex);
         return FALSE;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -719,7 +735,10 @@ static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE
     __try
     {
         Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
-        return GetPropertyValue(FindUnitByHUnit(hUnit), nIndex, pValue);
+        BOOL ok = GetPropertyValue(FindUnitByHUnit(hUnit), nIndex, pValue);
+        if (nIndex <= 3 && pValue)
+            Trace("getprop idx=%d -> %d ok=%d", nIndex, pValue->m_int, ok);
+        return ok;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
