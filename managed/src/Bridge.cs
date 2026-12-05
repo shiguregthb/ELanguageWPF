@@ -124,19 +124,20 @@ namespace ELanguageWPF
             bool borderless = int.Parse(p[14]) != 0;
             int padding = int.Parse(p[15]);
             int fontSize = int.Parse(p[16]);
+            int parentBg = p.Length > 17 ? int.Parse(p[17]) : 0x00F0F0F0;
 
             int handle = 0;
             s_ui.Invoke(new Action(delegate
             {
                 handle = CreateCore(kind, new IntPtr(parent), x, y, w, h,
-                    title, text, bg, fg, border, radius, enabled, borderless, padding, fontSize);
+                    title, text, bg, fg, border, radius, enabled, borderless, padding, fontSize, parentBg);
             }));
             return handle;
         }
 
         private static int CreateCore(int kind, IntPtr parent, int x, int y, int w, int h,
             string title, string text, int bg, int fg, int borderColor, int radius,
-            bool enabled, bool borderless, int padding, int fontSize)
+            bool enabled, bool borderless, int padding, int fontSize, int parentBg)
         {
             var source = new HwndSource(new HwndSourceParameters("ELanguageWPF")
             {
@@ -234,7 +235,12 @@ namespace ELanguageWPF
                 unit.Button = button;
             }
 
-            source.RootVisual = unit.Root;
+            var host = new Grid { Background = ToBrush(parentBg) };
+            host.Children.Add(unit.Root);
+            source.RootVisual = host;
+            unit.Host = host;
+            unit.Root.SizeChanged += delegate { UpdateClip(unit); };
+            UpdateClip(unit);
 
             int handle = source.Handle.ToInt32();
             unit.Handle = handle;
@@ -279,6 +285,7 @@ namespace ELanguageWPF
                     break;
                 case 4: // 圆角
                     if (unit.Root != null) unit.Root.CornerRadius = new CornerRadius(value);
+                    UpdateClip(unit);
                     break;
                 case 5: // 文本
                     if (unit.Button != null) unit.Button.Content = text;
@@ -352,12 +359,22 @@ namespace ELanguageWPF
             catch { }
         }
 
+        private static void UpdateClip(Unit unit)
+        {
+            if (unit.Root == null) return;
+            double r = unit.Root.CornerRadius.TopLeft;
+            if (r <= 0) { unit.Root.Clip = null; return; }
+            unit.Root.Clip = new RectangleGeometry(
+                new Rect(0, 0, unit.Root.ActualWidth, unit.Root.ActualHeight), r, r);
+        }
+
         private sealed class Unit
         {
             public int Kind;
             public int Handle;
             public HwndSource Source;
             public Border Root;
+            public Grid Host;
             public Border TitleBar;
             public TextBlock TitleText;
             public Button Button;

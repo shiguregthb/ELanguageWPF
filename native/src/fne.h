@@ -74,6 +74,7 @@ struct CUnit
     DWORD     unitId;
     UnitBlob  prop;
     HUNIT     eUnit;      // 易系统 CWnd*（NAS_CREATE_CWND_OBJECT_FROM_HWND），即返回给 IDE 的 HUNIT
+    COLORREF  parentBg;   // 父窗口底色，用于绘制圆角/运行时填角
     INT       bridge;     // 托管侧返回的句柄，0 表示未创建
 };
 

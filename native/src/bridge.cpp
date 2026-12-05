@@ -264,7 +264,8 @@ INT BridgeCreate(CUnit* u)
     AppendInt(cmd, u->prop.enabled); cmd += "|";
     AppendInt(cmd, u->prop.borderless); cmd += "|";
     AppendInt(cmd, u->prop.padding); cmd += "|";
-    AppendInt(cmd, u->prop.fontSize);
+    AppendInt(cmd, u->prop.fontSize); cmd += "|";
+    AppendInt(cmd, (INT)u->parentBg);
 
     DWORD r = 0;
     if (!Invoke(cmd, &r) || r == 0)

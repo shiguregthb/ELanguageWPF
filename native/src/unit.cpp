@@ -422,13 +422,21 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
 
         if (u)
         {
-            HBRUSH back = CreateSolidBrush(u->prop.bg);
-            FillRect(dc, &rc, back);
-            DeleteObject(back);
+            // 先铺父窗口底色，再画圆角矩形（子窗口没有逐像素透明，只能这样模拟）
+            HBRUSH corner = CreateSolidBrush(u->parentBg);
+            FillRect(dc, &rc, corner);
+            DeleteObject(corner);
 
-            HBRUSH frame = CreateSolidBrush(u->prop.border);
-            FrameRect(dc, &rc, frame);
-            DeleteObject(frame);
+            INT radius = u->prop.radius > 0 ? u->prop.radius : 0;
+            HPEN pen = CreatePen(PS_SOLID, 1, u->prop.border);
+            HGDIOBJ oldPen = SelectObject(dc, pen);
+            HBRUSH back = CreateSolidBrush(u->prop.bg);
+            HGDIOBJ oldBrush = SelectObject(dc, back);
+            RoundRect(dc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
+            SelectObject(dc, oldBrush);
+            SelectObject(dc, oldPen);
+            DeleteObject(back);
+            DeleteObject(pen);
 
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, u->prop.fg);
@@ -575,6 +583,26 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     {
         delete u;
         return NULL;
+    }
+
+    // 取父窗口底色，用于圆角填角
+    u->parentBg = RGB(240, 240, 240);
+    {
+        HWND parent = GetParent(u->hWnd);
+        if (parent)
+        {
+            HDC pdc = GetDC(parent);
+            if (pdc)
+            {
+                POINT pt = { 0, 0 };
+                ClientToScreen(u->hWnd, &pt);
+                ScreenToClient(parent, &pt);
+                COLORREF c = GetPixel(pdc, pt.x + 2, pt.y + 2);
+                if (c != CLR_INVALID)
+                    u->parentBg = c;
+                ReleaseDC(parent, pdc);
+            }
+        }
     }
 
     Trace("create: hwnd=%p", (void*)u->hWnd);
