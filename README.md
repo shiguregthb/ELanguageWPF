@@ -16,7 +16,7 @@
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | 结构校验（`fnetest`）与运行时冒烟（`smoke`） | 通过 |
 | 易语言 IDE 内实测 | 待做（需要真机加载 `.fne`） |
-| GitHub 同步 | 待推送 |
+| GitHub 同步 | 完成（`main` @ `f79b38c`） |
 
 详细进度见 [docs/progress.md](docs/progress.md)。
 
