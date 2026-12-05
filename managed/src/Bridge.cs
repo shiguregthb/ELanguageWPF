@@ -259,15 +259,8 @@ namespace ELanguageWPF
                     UpdateButtonBg(unit);
                     RaiseEvent(unit, 0, 0);
                 };
-                btn.GotFocus += delegate
-                {
-                    btn.BorderThickness = new Thickness(1);
-                    btn.BorderBrush = fgBrush;
-                };
-                btn.LostFocus += delegate
-                {
-                    btn.BorderThickness = new Thickness(0);
-                };
+                btn.GotFocus += delegate { unit.Focused = true; UpdateButtonBg(unit); };
+                btn.LostFocus += delegate { unit.Focused = false; UpdateButtonBg(unit); };
                 btn.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
                 {
                     if (e.Key == Key.Enter || e.Key == Key.Space)
@@ -425,6 +418,7 @@ namespace ELanguageWPF
             if (unit.Root == null || unit.Label == null) return;
             Color c = ToColor(unit.BgColor);
             double f = unit.Pressed ? 0.80 : (unit.Hover ? 0.92 : 1.0);
+            if (unit.Focused && !unit.Pressed) f = Math.Min(1.0, f + 0.07);
             unit.Root.Background = new SolidColorBrush(Color.FromRgb(
                 (byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f)));
         }
@@ -435,6 +429,7 @@ namespace ELanguageWPF
             public int BgColor;
             public bool Hover;
             public bool Pressed;
+            public bool Focused;
             public int Handle;
             public HwndSource Source;
             public Border Root;
