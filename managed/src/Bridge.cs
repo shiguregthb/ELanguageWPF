@@ -163,6 +163,7 @@ namespace ELanguageWPF
                 var titleBar = new Border
                 {
                     Background = Shade(bg, 0.04),
+                    CornerRadius = new CornerRadius(radius, radius, 0, 0),
                     Visibility = borderless ? Visibility.Collapsed : Visibility.Visible
                 };
                 var titleText = new TextBlock
@@ -188,6 +189,8 @@ namespace ELanguageWPF
                     BorderBrush = borderBrush,
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(radius),
+                    UseLayoutRounding = true,
+                    SnapsToDevicePixels = true,
                     Child = grid
                 };
                 unit.TitleBar = titleBar;
@@ -214,7 +217,7 @@ namespace ELanguageWPF
                 var button = new Button
                 {
                     Content = text,
-                    Background = bgBrush,
+                    Background = Brushes.Transparent,
                     Foreground = fgBrush,
                     BorderThickness = new Thickness(0),
                     FontSize = fontSize,
@@ -228,8 +231,10 @@ namespace ELanguageWPF
                 };
                 unit.Root = new Border
                 {
-                    Background = Brushes.Transparent,
+                    Background = bgBrush,
                     CornerRadius = new CornerRadius(radius),
+                    UseLayoutRounding = true,
+                    SnapsToDevicePixels = true,
                     Child = button
                 };
                 unit.Button = button;
@@ -239,8 +244,6 @@ namespace ELanguageWPF
             host.Children.Add(unit.Root);
             source.RootVisual = host;
             unit.Host = host;
-            unit.Root.SizeChanged += delegate { UpdateClip(unit); };
-            UpdateClip(unit);
 
             int handle = source.Handle.ToInt32();
             unit.Handle = handle;
@@ -285,7 +288,8 @@ namespace ELanguageWPF
                     break;
                 case 4: // 圆角
                     if (unit.Root != null) unit.Root.CornerRadius = new CornerRadius(value);
-                    UpdateClip(unit);
+                    if (unit.TitleBar != null)
+                        unit.TitleBar.CornerRadius = new CornerRadius(value, value, 0, 0);
                     break;
                 case 5: // 文本
                     if (unit.Button != null) unit.Button.Content = text;
@@ -357,15 +361,6 @@ namespace ELanguageWPF
             if (cb == null) return;
             try { cb(unit.Kind, unit.Handle, eventId, arg, IntPtr.Zero); }
             catch { }
-        }
-
-        private static void UpdateClip(Unit unit)
-        {
-            if (unit.Root == null) return;
-            double r = unit.Root.CornerRadius.TopLeft;
-            if (r <= 0) { unit.Root.Clip = null; return; }
-            unit.Root.Clip = new RectangleGeometry(
-                new Rect(0, 0, unit.Root.ActualWidth, unit.Root.ActualHeight), r, r);
         }
 
         private sealed class Unit
