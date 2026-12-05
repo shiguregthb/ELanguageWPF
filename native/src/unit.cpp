@@ -30,7 +30,9 @@ void Trace(const char* fmt, ...)
     va_end(ap);
 
     char path[MAX_PATH];
-    GetTempPathA(MAX_PATH, path);
+    GetModuleFileNameA(g_hInst, path, MAX_PATH);
+    char* slash = strrchr(path, '\\');
+    if (slash) slash[1] = 0;
     lstrcatA(path, "ELanguageWPF-trace.log");
 
     HANDLE f = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -734,8 +736,17 @@ static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE
 {
     __try
     {
+        // 先清零，避免 IDE 忽略返回值时读到未初始化的字符串指针
+        if (pValue)
+            ZeroMemory(pValue, sizeof(UNIT_PROPERTY_VALUE));
+        CUnit* u = FindUnitByHUnit(hUnit);
+        if (u == NULL)
+        {
+            Trace("getprop: unit not found hUnit=%p idx=%d", (void*)hUnit, nIndex);
+            return FALSE;
+        }
         Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
-        BOOL ok = GetPropertyValue(FindUnitByHUnit(hUnit), nIndex, pValue);
+        BOOL ok = GetPropertyValue(u, nIndex, pValue);
         if (nIndex <= 3 && pValue)
             Trace("getprop idx=%d -> %d ok=%d", nIndex, pValue->m_int, ok);
         return ok;
