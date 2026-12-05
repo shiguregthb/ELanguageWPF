@@ -75,4 +75,19 @@ if (-not $SkipManaged) {
     Write-Host "managed -> $dll"
 }
 
+# --- 4. dev tools ----------------------------------------------------------
+$outTools = Join-Path $root 'build\tools'
+New-Item -ItemType Directory -Force $outTools | Out-Null
+
+foreach ($cpp in Get-ChildItem (Join-Path $root 'tools') -Filter *.cpp) {
+    $exe = Join-Path $outTools ($cpp.BaseName + '.exe')
+    $cmd = '"{0}" >nul 2>&1 && cd /d "{1}" && cl /nologo /MT /O2 /EHsc /wd4828 ' +
+           '/source-charset:utf-8 /execution-charset:.936 /I"{2}" /I"{3}" "{4}" ' +
+           '/Fe:"{5}" /link user32.lib'
+    $cmd = $cmd -f $vcvars, $root, $sdkOut, $sdkInc, $cpp.FullName, $exe
+    cmd /c $cmd | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "tool build failed: $($cpp.Name)" }
+    Write-Host "tool    -> $exe"
+}
+
 Write-Host 'done.'

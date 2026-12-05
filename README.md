@@ -14,9 +14,10 @@
 | 原生支持库 `.fne`（3 个组件、设计期占位、属性/事件表） | 完成（M0，可编译） |
 | C# WPF 桥接（`ELanguageWPF.Core.dll`，net48 x86） | 完成（M0） |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
-| 结构校验（`fnetest`）与运行时冒烟（`smoke`） | 通过 |
-| 易语言 IDE 内实测 | 待做（需要真机加载 `.fne`） |
-| GitHub 同步 | 完成（`main` @ `f79b38c`） |
+| 结构校验（`fnetest`）、运行时冒烟（`smoke`）、协议模拟（`fnesim`） | 全部通过 |
+| 示例工程（拖放步骤 + 可粘贴代码） | 完成（`samples/A01-A03`） |
+| 易语言 IDE 内实测 | 待做（清单见 `docs/ide-test.md`） |
+| GitHub 同步 | 完成（`main`） |
 
 详细进度见 [docs/progress.md](docs/progress.md)。
 
@@ -32,9 +33,11 @@
 native/     原生支持库（C++ / MSVC x86），产出 ELanguageWPF.fne
 managed/    C# WPF 桥接（.NET Framework 4.8 x86），产出 ELanguageWPF.Core.dll
 docs/       架构、组件规格、路线图、进度
-samples/    易语言示例工程（后续）
+samples/    易语言示例（拖放步骤 + 可粘贴代码）
 tools/      构建与辅助脚本
 ```
+
+示例入口：[samples/A01-A03](samples/A01-A03/README.md)。
 
 ## 构建
 
@@ -57,8 +60,9 @@ build.cmd
 
 - `build\fne\ELanguageWPF.fne`
 - `build\managed\ELanguageWPF.Core.dll`（构建脚本会复制到 `build\fne`）
+- `build\tools\*.exe`（`fnetest` 结构校验、`smoke` 运行时冒烟、`fnesim` 协议模拟）
 
-将两个文件放在同一目录，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载），并把 `Core.dll` 放在 `.fne` 旁边，即可在工具箱看到组件。
+将 `.fne` 与 `Core.dll` 放在同一目录，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载），即可在工具箱看到组件。
 
 ## 许可
 
