@@ -59,5 +59,28 @@ int main(int argc, char** argv)
     }
 
     printf("OK\n");
+
+    HMODULE data = LoadLibraryExA(argv[1], NULL, LOAD_LIBRARY_AS_DATAFILE);
+    if (data)
+    {
+        const int ids[3] = { 1001, 1002, 1003 };
+        for (int i = 0; i < 3; i++)
+        {
+            HBITMAP bmp = (HBITMAP)LoadImageA(data, MAKEINTRESOURCEA(ids[i]), IMAGE_BITMAP, 0, 0,
+                                              LR_CREATEDIBSECTION);
+            if (bmp)
+            {
+                BITMAP bm;
+                GetObject(bmp, sizeof(bm), &bm);
+                printf("icon %d: %dx%d\n", ids[i], (int)bm.bmWidth, (int)bm.bmHeight);
+                DeleteObject(bmp);
+            }
+            else
+            {
+                printf("icon %d: MISSING\n", ids[i]);
+            }
+        }
+    }
+
     return 0;
 }

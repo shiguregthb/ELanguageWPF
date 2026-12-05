@@ -1,12 +1,14 @@
 #include <windows.h>
 
-// 组件图标暂不启用（m_dwUnitBmpID = 0 表示无图标）。
-// 启用时需为每个组件提供 24x24 的位图资源，并把类型表里的
-// m_dwUnitBmpID 指向对应的数字资源 ID（参考 SDK 的 HtmlView 示例）。
+// 组件图标：每个组件一个 24x24 BMP，资源 ID 必须是数字（SDK 示例用 1000）
+// 类型表里的 m_dwUnitBmpID 指向这里的 ID
+1001 BITMAP "native\\res\\icon_window.bmp"
+1002 BITMAP "native\\res\\icon_panel.bmp"
+1003 BITMAP "native\\res\\icon_button.bmp"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,0,0
- PRODUCTVERSION 0,1,0,0
+ FILEVERSION 0,1,0,3
+ PRODUCTVERSION 0,1,0,3
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -19,11 +21,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ELanguageWPF"
             VALUE "FileDescription", "ELanguageWPF support library for E-language"
-            VALUE "FileVersion", "0.1.0.0"
+            VALUE "FileVersion", "0.1.0.3"
             VALUE "InternalName", "ELanguageWPF"
             VALUE "OriginalFilename", "ELanguageWPF.fne"
             VALUE "ProductName", "ELanguageWPF"
-            VALUE "ProductVersion", "0.1.0.0"
+            VALUE "ProductVersion", "0.1.0.3"
         END
     END
     BLOCK "VarFileInfo"

@@ -148,7 +148,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
 {
     {
         _WT("WPF窗口"), _WT("WpfWindow"), _WT("WPF 窗体外观容器"), 
-        2, s_winCmdIdx, LDT_WIN_UNIT, 0,
+        2, s_winCmdIdx, LDT_WIN_UNIT, 1001,
         1, s_winEvents,
         14, s_winProps,
         Interface_Window,
@@ -156,7 +156,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF容器"), _WT("WpfPanel"), _WT("WPF 圆角面板容器"),
-        1, s_panelCmdIdx, LDT_WIN_UNIT, 0,
+        1, s_panelCmdIdx, LDT_WIN_UNIT, 1002,
         1, s_panelEvents,
         12, s_panelProps,
         Interface_Panel,
@@ -164,7 +164,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF按钮"), _WT("WpfButton"), _WT("WPF 按钮"),
-        2, s_buttonCmdIdx, LDT_WIN_UNIT, 0,
+        2, s_buttonCmdIdx, LDT_WIN_UNIT, 1003,
         1, s_buttonEvents,
         14, s_buttonProps,
         Interface_Button,
@@ -182,7 +182,7 @@ static LIB_INFO s_libInfo =
     LIB_FORMAT_VER,
     _T("7E2F4C1A9B3D4A6E8C215D0F1B2A3C4D"),
     1, 0,
-    2,
+    3,
     3, 0, 3, 0,
     _T("易语言WPF组件库"),
     1,
