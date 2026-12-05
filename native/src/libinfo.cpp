@@ -111,9 +111,9 @@ static EVENT_INFO2 s_buttonEvents[] =
 
 static CMD_INFO s_cmds[] =
 {
-    { _WT("取句柄"), _WT("GetHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取句柄"), _WT("GetHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取句柄"), _WT("GetHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取窗口句柄"), _WT("GetWindowHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取容器句柄"), _WT("GetPanelHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取按钮句柄"), _WT("GetButtonHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取标题"), _WT("GetTitle"),  _WT("返回窗口标题"),     -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取文本"), _WT("GetText"),   _WT("返回按钮文本"),     -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
@@ -182,7 +182,7 @@ static LIB_INFO s_libInfo =
     LIB_FORMAT_VER,
     _T("7E2F4C1A9B3D4A6E8C215D0F1B2A3C4D"),
     1, 0,
-    3,
+    4,
     3, 0, 3, 0,
     _T("易语言WPF组件库"),
     1,

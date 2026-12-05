@@ -449,6 +449,10 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
         }
         return 0;
+    case WU_GET_WND_PTR:
+        // 支持库/IDE 通过该消息由 HWND 反查组件指针，设计期选中、运行期事件反馈都要用
+        Trace("wndptr hwnd=%p unit=%p", (void*)hWnd, (void*)u);
+        return (LRESULT)u;
     case WM_APP + 1:
         if (u)
         {
@@ -465,6 +469,15 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
             SetWindowLongPtrA(hWnd, GWLP_USERDATA, 0);
             delete u;
         }
+        break;
+    }
+    switch (msg)
+    {
+    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
+    case WM_RBUTTONDOWN:
+    case WM_NCHITTEST: case WM_MOUSEACTIVATE: case WM_GETDLGCODE:
+    case WM_SETFOCUS: case WM_KILLFOCUS:
+        Trace("msg 0x%04X hwnd=%p", msg, (void*)hWnd);
         break;
     }
     return DefWindowProcA(hWnd, msg, wParam, lParam);
@@ -491,16 +504,23 @@ static BOOL EnsureClass()
 // ---------------------------------------------------------------------------
 // 创建（ITF_CREATE_UNIT 的三种实现）
 
-static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize,
+static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                               HWND hParentWnd, UINT uID,
                               INT x, INT y, INT cx, INT cy,
                               DWORD dwWinFormID, DWORD dwUnitID, BOOL blInDesignMode)
 {
     if (!EnsureClass())
         return NULL;
+    if (hParentWnd == NULL)
+    {
+        Trace("create: null parent, abort");
+        return NULL;
+    }
+    if (cx < 0) cx = 0;
+    if (cy < 0) cy = 0;
 
-    Trace("create kind=%d design=%d parent=%p rect=%d,%d,%d,%d blob=%d",
-          kind, blInDesignMode, (void*)hParentWnd, x, y, cx, cy, nAllDataSize);
+    Trace("create kind=%d design=%d style=0x%08X parent=%p rect=%d,%d,%d,%d blob=%d",
+          kind, blInDesignMode, dwStyle, (void*)hParentWnd, x, y, cx, cy, nAllDataSize);
 
     CUnit* u = new CUnit;
     if (u == NULL)
@@ -521,7 +541,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize,
     u->unitId = dwUnitID;
 
     u->hWnd = CreateWindowExA(0, kUnitClass, "",
-                              WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                              dwStyle | WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
                               x, y, cx, cy, hParentWnd,
                               (HMENU)(UINT_PTR)uID, g_hInst, NULL);
     if (u->hWnd == NULL)
@@ -530,6 +550,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize,
         return NULL;
     }
 
+    Trace("create: hwnd=%p", (void*)u->hWnd);
     SetWindowLongPtrA(u->hWnd, GWLP_USERDATA, (LONG_PTR)u);
     RegisterUnit(u);
 
@@ -551,7 +572,7 @@ static HUNIT WINAPI Create_Window(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
                                   HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)dwStyle; (void)hMenu; (void)hDesignWnd;
-    return CreateUnitCommon(K_WINDOW, pAllData, nAllDataSize, hParentWnd, uID,
+    return CreateUnitCommon(K_WINDOW, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
                             x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
@@ -562,7 +583,7 @@ static HUNIT WINAPI Create_Panel(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
                                  HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)dwStyle; (void)hMenu; (void)hDesignWnd;
-    return CreateUnitCommon(K_PANEL, pAllData, nAllDataSize, hParentWnd, uID,
+    return CreateUnitCommon(K_PANEL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
                             x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
@@ -573,7 +594,7 @@ static HUNIT WINAPI Create_Button(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
                                   HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)dwStyle; (void)hMenu; (void)hDesignWnd;
-    return CreateUnitCommon(K_BUTTON, pAllData, nAllDataSize, hParentWnd, uID,
+    return CreateUnitCommon(K_BUTTON, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
                             x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
