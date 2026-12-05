@@ -76,6 +76,7 @@ struct CUnit
     HUNIT     eUnit;      // 易系统 CWnd*（NAS_CREATE_CWND_OBJECT_FROM_HWND），即返回给 IDE 的 HUNIT
     COLORREF  parentBg;   // 父窗口底色，用于绘制圆角/运行时填角
     BOOL      bgSampled;  // 是否已经采样过父窗口底色
+    BOOL      suppressShow; // 创建时隐藏占位窗口，避免把透明覆盖层一起隐藏
     INT       bridge;     // 托管侧返回的句柄，0 表示未创建
 };
 
@@ -89,6 +90,7 @@ void  CopyText(char* dst, size_t cap, const char* src);
 void  Trace(const char* fmt, ...);
 void  ApplyWindowRegion(HWND h, int w, int hgt, int radius);
 void  BridgeSetParentBg(CUnit* u, COLORREF color);
+void  BridgeSyncGeometry(CUnit* u);
 
 CUnit* UnitFromArg(PMDATA_INF pArgInf);
 void   FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args);

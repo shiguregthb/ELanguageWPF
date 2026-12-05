@@ -520,6 +520,17 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
     }
     case WM_ERASEBKGND:
         return 1;
+    case WM_WINDOWPOSCHANGED:
+        if (u && u->bridge)
+            BridgeSyncGeometry(u);
+        break;
+    case WM_SHOWWINDOW:
+        if (u && u->bridge)
+        {
+            if (u->suppressShow) break;
+            ShowWindow((HWND)(INT_PTR)u->bridge, wParam ? SW_SHOWNOACTIVATE : SW_HIDE);
+        }
+        break;
     case WM_SIZE:
         if (u)
         {

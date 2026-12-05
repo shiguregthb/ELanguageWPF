@@ -330,19 +330,21 @@ INT BridgeCreate(CUnit* u)
 
     HWND wpf = (HWND)(INT_PTR)r;
 
-    // 先把窗口样式改成子窗口，再 SetParent：反过来时 WS_POPUP -> WS_CHILD 会把刚建立的
-    // 父子关系丢掉，窗口又变回桌面上的顶层窗口（按钮“跳出界面”就是这个原因）。
-    LONG_PTR style = GetWindowLongPtrA(wpf, GWL_STYLE);
-    style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU);
-    style |= WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
-    SetWindowLongPtrA(wpf, GWL_STYLE, style);
-
-    // 由父窗口线程完成重挂接，避免在托管线程里 SetParent 造成跨线程死锁
-    SetLastError(0);
-    SetParent(wpf, u->hWnd);
-    Trace("setparent err=%d parent=%p expect=%p", GetLastError(), (void*)GetParent(wpf), (void*)u->hWnd);
-    SetWindowPos(wpf, NULL, 0, 0, cw, ch,
-                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    // 组件是“顶层透明 WPF 窗口”，由易语言窗体拥有（owner），不是子窗口：
+    // 这样 WPF 可以做逐像素透明，圆角外是真正的透明，且圆角由 WPF 抗锯齿绘制。
+    HWND form = GetAncestor(u->hWnd, GA_ROOT);
+    if (form == NULL) form = GetParent(u->hWnd);
+    SetWindowLongPtrA(wpf, GWLP_HWNDPARENT, (LONG_PTR)form);
+    LONG_PTR ex = GetWindowLongPtrA(wpf, GWL_EXSTYLE);
+    ex |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+    SetWindowLongPtrA(wpf, GWL_EXSTYLE, ex);
+    RECT wr;
+    GetWindowRect(u->hWnd, &wr);
+    SetWindowPos(wpf, HWND_TOP, wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    u->suppressShow = TRUE;
+    ShowWindow(u->hWnd, SW_HIDE);
+    u->suppressShow = FALSE;
 
     Trace("bridge create unit=%p handle=%d", (void*)u, (int)r);
     return (INT)r;
@@ -392,6 +394,15 @@ void BridgeSetParentBg(CUnit* u, COLORREF color)
     AppendInt(cmd, (INT)color);
     DWORD r = 0;
     Invoke(cmd, &r);
+}
+
+void BridgeSyncGeometry(CUnit* u)
+{
+    if (!g_ok || u == NULL || u->bridge == 0) return;
+    RECT wr;
+    GetWindowRect(u->hWnd, &wr);
+    SetWindowPos((HWND)(INT_PTR)u->bridge, HWND_TOP, wr.left, wr.top,
+                 wr.right - wr.left, wr.bottom - wr.top, SWP_NOACTIVATE);
 }
 
 void BridgeDestroy(CUnit* u)

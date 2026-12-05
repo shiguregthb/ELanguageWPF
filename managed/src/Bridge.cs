@@ -151,16 +151,20 @@ namespace ELanguageWPF
             string title, string text, int bg, int fg, int borderColor, int radius,
             bool enabled, bool borderless, int padding, int fontSize, int parentBg)
         {
-            var source = new HwndSource(new HwndSourceParameters("ELanguageWPF")
+            var win = new Window
             {
-                WindowStyle = WS_POPUP,
-                PositionX = x,
-                PositionY = y,
-                Width = w,
-                Height = h
-            });
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                ResizeMode = ResizeMode.NoResize,
+                Focusable = false,
+                Width = Math.Max(1, w),
+                Height = Math.Max(1, h)
+            };
 
-            var unit = new Unit { Kind = kind, Source = source };
+            var unit = new Unit { Kind = kind, Source = win };
 
             Brush bgBrush = ToBrush(bg);
             Brush fgBrush = ToBrush(fg);
@@ -281,12 +285,10 @@ namespace ELanguageWPF
                 unit.Label = label;
             }
 
-            var host = new Grid { Background = ToBrush(parentBg) };
-            host.Children.Add(unit.Root);
-            source.RootVisual = host;
-            unit.Host = host;
+            win.Content = unit.Root;
+            win.Show();
 
-            int handle = source.Handle.ToInt32();
+            int handle = new WindowInteropHelper(win).Handle.ToInt32();
             unit.Handle = handle;
             s_units[handle] = unit;
             return handle;
@@ -372,7 +374,8 @@ namespace ELanguageWPF
             {
                 Unit unit;
                 if (!s_units.TryGetValue(handle, out unit)) return;
-                SetWindowPos(unit.Source.Handle, IntPtr.Zero, 0, 0, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+                unit.Source.Width = w;
+                unit.Source.Height = h;
             }));
             return 1;
         }
@@ -404,7 +407,7 @@ namespace ELanguageWPF
                 Unit unit;
                 if (!s_units.TryGetValue(handle, out unit)) return;
                 s_units.Remove(handle);
-                try { unit.Source.Dispose(); } catch { }
+                try { unit.Source.Close(); } catch { }
             }));
             return 1;
         }
@@ -438,7 +441,7 @@ namespace ELanguageWPF
             public bool Pressed;
             public bool Focused;
             public int Handle;
-            public HwndSource Source;
+            public Window Source;
             public Border Root;
             public Grid Host;
             public Border TitleBar;
