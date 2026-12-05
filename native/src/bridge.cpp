@@ -177,25 +177,13 @@ static void __stdcall OnManagedEvent(INT kind, INT handle, INT eventId, INT arg,
 // ---------------------------------------------------------------------------
 // 初始化
 
+static int GetHostAwareness();
+
 BOOL BridgeInit()
 {
     if (g_ok)
         return TRUE;
 
-    // 保持 DPI 非感知：WPF 若把进程改成感知，WPF 子窗口与易语言父窗口的感知级别会不一致，
-    // SetParent 会失败，窗口会跑到桌面左上角（且尺寸错乱）。
-    {
-        HMODULE u32 = GetModuleHandleA("user32.dll");
-        if (u32)
-        {
-            typedef BOOL (WINAPI *PFN_SETPROC)(HANDLE);
-            typedef HANDLE (WINAPI *PFN_SETTHREAD)(HANDLE);
-            PFN_SETPROC sp = (PFN_SETPROC)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
-            PFN_SETTHREAD st = (PFN_SETTHREAD)GetProcAddress(u32, "SetThreadDpiAwarenessContext");
-            if (sp) sp((HANDLE)-1);
-            if (st) st((HANDLE)-1);
-        }
-    }
 
     if (!FindAssemblyPath())
     {
@@ -240,6 +228,9 @@ BOOL BridgeInit()
 
     std::string init = "init|";
     AppendInt(init, (INT)(INT_PTR)&OnManagedEvent);
+    init += "|";
+    AppendInt(init, GetHostAwareness());
+    Trace("dpi awareness=%d", GetHostAwareness());
     DWORD r = 0;
     if (!Invoke(init, &r) || r != 1)
     {
@@ -257,6 +248,20 @@ BOOL BridgeInit()
 
 // 系统缩放百分比：宿主进程 DPI 非感知时，EnumDisplaySettings 返回物理分辨率，
 // GetSystemMetrics 返回虚拟分辨率，两者比值就是缩放比例（如 200%）。
+static int GetHostAwareness()
+{
+    HMODULE u32 = GetModuleHandleA("user32.dll");
+    if (u32)
+    {
+        typedef HANDLE (WINAPI *PFN_GETCTX)();
+        typedef int (WINAPI *PFN_GETAW)(HANDLE);
+        PFN_GETCTX gc = (PFN_GETCTX)GetProcAddress(u32, "GetThreadDpiAwarenessContext");
+        PFN_GETAW ga = (PFN_GETAW)GetProcAddress(u32, "GetAwarenessFromDpiAwarenessContext");
+        if (gc && ga) return ga(gc());
+    }
+    return 0;
+}
+
 static int GetSysScalePercent()
 {
     DEVMODEA dm;

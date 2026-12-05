@@ -29,6 +29,7 @@ namespace ELanguageWPF
         private static readonly Dictionary<int, Unit> s_units = new Dictionary<int, Unit>();
         private static EventCallback s_cb;
         private static Dispatcher s_ui;
+        private static int s_awareness = 0;
         private static readonly ManualResetEventSlim s_ready = new ManualResetEventSlim(false);
 
         [DllImport("user32.dll")]
@@ -82,6 +83,7 @@ namespace ELanguageWPF
             if (s_cb != null) return 1;
 
             long ptr = long.Parse(p[1]);
+            if (p.Length > 2) int.TryParse(p[2], out s_awareness);
             s_cb = (EventCallback)Marshal.GetDelegateForFunctionPointer(
                 new IntPtr(ptr), typeof(EventCallback));
 
@@ -95,7 +97,12 @@ namespace ELanguageWPF
 
         private static void UiThread()
         {
-            try { SetThreadDpiAwarenessContext(new IntPtr(-1)); } catch { }
+            try
+            {
+                IntPtr ctx = s_awareness >= 2 ? new IntPtr(-4) : (s_awareness == 1 ? new IntPtr(-2) : new IntPtr(-1));
+                SetThreadDpiAwarenessContext(ctx);
+            }
+            catch { }
             try
             {
                 s_ui = Dispatcher.CurrentDispatcher;
