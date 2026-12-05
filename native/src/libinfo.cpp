@@ -163,7 +163,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
     },
     {
-        _WT("按钮"), _WT("WpfButton"), _WT("WPF 按钮"),
+        _WT("WPF按钮"), _WT("WpfButton"), _WT("WPF 按钮"),
         2, s_buttonCmdIdx, LDT_WIN_UNIT, 0,
         1, s_buttonEvents,
         14, s_buttonProps,

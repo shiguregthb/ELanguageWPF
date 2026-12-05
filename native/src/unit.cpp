@@ -1,12 +1,50 @@
 // ELanguageWPF - 组件窗口、属性与事件
 #include "fne.h"
 #include <string.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 HINSTANCE      g_hInst = NULL;
 PFN_NOTIFY_SYS g_notifySys = NULL;
 
 static const char* kUnitClass = "ELanguageWPF.UnitWnd";
 static BOOL        s_classReady = FALSE;
+static int         s_trace = -1;
+
+// 诊断跟踪：设置环境变量 ELWP_TRACE=1 后写入 %TEMP%\ELanguageWPF-trace.log
+void Trace(const char* fmt, ...)
+{
+    if (s_trace < 0)
+    {
+        const char* v = getenv("ELWP_TRACE");
+        s_trace = (v && v[0] == '1') ? 1 : 0;
+    }
+    if (!s_trace)
+        return;
+
+    char buf[768];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf_s(buf, sizeof(buf), _TRUNCATE, fmt, ap);
+    va_end(ap);
+
+    char path[MAX_PATH];
+    GetTempPathA(MAX_PATH, path);
+    lstrcatA(path, "ELanguageWPF-trace.log");
+
+    HANDLE f = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE)
+    {
+        char line[896];
+        wsprintfA(line, "[%lu] %s\r\n", GetTickCount(), buf);
+        DWORD written = 0;
+        SetFilePointer(f, 0, NULL, FILE_END);
+        WriteFile(f, line, (DWORD)strlen(line), &written, NULL);
+        CloseHandle(f);
+    }
+}
 
 // ---------------------------------------------------------------------------
 // 基础工具
@@ -38,17 +76,6 @@ void CopyText(char* dst, size_t cap, const char* src)
         return;
     lstrcpynA(dst, src, (int)cap);
     dst[cap - 1] = '\0';
-}
-
-static LPTSTR MAllocStr(const char* src)
-{
-    if (src == NULL)
-        src = "";
-    size_t n = strlen(src) + 1;
-    char* p = (char*)MAlloc(n);
-    if (p)
-        memcpy(p, src, n);
-    return p;
 }
 
 CUnit* UnitFromArg(PMDATA_INF pArgInf)
@@ -236,7 +263,7 @@ static BOOL GetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         else               v->m_int = (INT)(rc.bottom - rc.top);
         return TRUE;
     }
-    case 4: v->m_szText = MAllocStr(u->prop.tag); return TRUE;
+    case 4: v->m_szText = u->prop.tag; return TRUE;
     case 5: v->m_bool = IsWindowVisible(u->hWnd) ? TRUE : FALSE; return TRUE;
     case 6: v->m_bool = IsWindowEnabled(u->hWnd) ? FALSE : TRUE; return TRUE;
     case 7: v->m_int = 0; return TRUE;
@@ -245,8 +272,8 @@ static BOOL GetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     INT pid = PropIdForIndex(u->kind, idx);
     switch (pid)
     {
-    case P_TITLE:      v->m_szText = MAllocStr(u->prop.title); return TRUE;
-    case P_TEXT:       v->m_szText = MAllocStr(u->prop.text);  return TRUE;
+    case P_TITLE:      v->m_szText = u->prop.title; return TRUE;
+    case P_TEXT:       v->m_szText = u->prop.text;  return TRUE;
     case P_BG:         v->m_clr = u->prop.bg; return TRUE;
     case P_FG:         v->m_clr = u->prop.fg; return TRUE;
     case P_BORDER:     v->m_clr = u->prop.border; return TRUE;
@@ -328,6 +355,8 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args)
 {
     if (u == NULL || g_notifySys == NULL)
         return;
+
+    Trace("event unit=%p idx=%d args=%d", (void*)u, eventIndex, argCount);
 
     EVENT_NOTIFY2 ev(u->formId, u->unitId, eventIndex);
     ev.m_nArgCount = argCount;
@@ -443,6 +472,9 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize,
     if (!EnsureClass())
         return NULL;
 
+    Trace("create kind=%d design=%d parent=%p rect=%d,%d,%d,%d blob=%d",
+          kind, blInDesignMode, (void*)hParentWnd, x, y, cx, cy, nAllDataSize);
+
     CUnit* u = new CUnit;
     if (u == NULL)
         return NULL;
@@ -481,6 +513,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize,
         InvalidateRect(u->hWnd, NULL, TRUE);
     }
 
+    Trace("create ok hwnd=%p unit=%p bridge=%d", (void*)u->hWnd, (void*)u, u->bridge);
     return (HUNIT)u;
 }
 
@@ -525,11 +558,13 @@ static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
 {
     if (ppszTip)
         *ppszTip = NULL;
+    Trace("setprop unit=%p idx=%d", (void*)hUnit, nIndex);
     return SetPropertyValue((CUnit*)hUnit, nIndex, pValue);
 }
 
 static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE pValue)
 {
+    Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
     return GetPropertyValue((CUnit*)hUnit, nIndex, pValue);
 }
 
@@ -538,6 +573,7 @@ static HGLOBAL WINAPI GetAllPropertyData(HUNIT hUnit)
     CUnit* u = (CUnit*)hUnit;
     if (u == NULL)
         return NULL;
+    Trace("getall unit=%p size=%d", (void*)hUnit, (int)sizeof(UnitBlob));
     HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof(UnitBlob));
     if (h == NULL)
         return NULL;

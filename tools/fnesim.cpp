@@ -176,7 +176,6 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         case UD_PICK_TEXT:
         case UD_EDIT_PICK_TEXT:
             same = r.m_szText && strcmp(r.m_szText, text) == 0;
-            if (r.m_szText) free(r.m_szText);
             break;
         case UD_BOOL:
             same = r.m_bool == TRUE;

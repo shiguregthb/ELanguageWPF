@@ -83,6 +83,7 @@ INT   WINAPI NotifySys(INT nMsg, DWORD dwParam1 = 0, DWORD dwParam2 = 0);
 void* MAlloc(size_t n);
 void  MFree(void* p);
 void  CopyText(char* dst, size_t cap, const char* src);
+void  Trace(const char* fmt, ...);
 
 CUnit* UnitFromArg(PMDATA_INF pArgInf);
 void   FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args);

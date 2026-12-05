@@ -235,6 +235,7 @@ BOOL BridgeInit()
     }
 
     g_ok = TRUE;
+    Trace("bridge init ok asm=%ls", g_asmPath);
     return TRUE;
 }
 
@@ -284,6 +285,7 @@ INT BridgeCreate(CUnit* u)
     SetWindowPos(wpf, NULL, 0, 0, (int)(rc2.right - rc2.left), (int)(rc2.bottom - rc2.top),
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
+    Trace("bridge create unit=%p handle=%d", (void*)u, (int)r);
     return (INT)r;
 }
 
