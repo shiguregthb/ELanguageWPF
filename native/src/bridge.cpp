@@ -240,6 +240,26 @@ BOOL BridgeInit()
 // ---------------------------------------------------------------------------
 // 命令封装
 
+// 系统缩放百分比：宿主进程 DPI 非感知时，EnumDisplaySettings 返回物理分辨率，
+// GetSystemMetrics 返回虚拟分辨率，两者比值就是缩放比例（如 200%）。
+static int GetSysScalePercent()
+{
+    DEVMODEA dm;
+    ZeroMemory(&dm, sizeof(dm));
+    dm.dmSize = sizeof(dm);
+    int phys = 0;
+    if (EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm))
+        phys = (int)dm.dmPelsWidth;
+    int virt = GetSystemMetrics(SM_CXSCREEN);
+    if (virt > 0 && phys > 0 && phys != virt)
+    {
+        int p = phys * 100 / virt;
+        if (p >= 100 && p <= 400)
+            return p;
+    }
+    return 100;
+}
+
 INT BridgeCreate(CUnit* u)
 {
     if (!g_ok || u == NULL)
@@ -247,14 +267,17 @@ INT BridgeCreate(CUnit* u)
 
     RECT rc;
     GetClientRect(u->hWnd, &rc);
+    int scale = GetSysScalePercent();
+    int cw = (int)(rc.right - rc.left) * scale / 100;
+    int ch = (int)(rc.bottom - rc.top) * scale / 100;
 
     std::string cmd = "create|";
     AppendInt(cmd, u->kind); cmd += "|";
     AppendInt(cmd, (INT)(INT_PTR)u->hWnd); cmd += "|";
     AppendInt(cmd, 0); cmd += "|";
     AppendInt(cmd, 0); cmd += "|";
-    AppendInt(cmd, (INT)(rc.right - rc.left)); cmd += "|";
-    AppendInt(cmd, (INT)(rc.bottom - rc.top)); cmd += "|";
+    AppendInt(cmd, cw); cmd += "|";
+    AppendInt(cmd, ch); cmd += "|";
     AppendText(cmd, u->prop.title); cmd += "|";
     AppendText(cmd, u->prop.text); cmd += "|";
     AppendInt(cmd, (INT)u->prop.bg); cmd += "|";
@@ -272,8 +295,6 @@ INT BridgeCreate(CUnit* u)
         return 0;
 
     HWND wpf = (HWND)(INT_PTR)r;
-    RECT rc2;
-    GetClientRect(u->hWnd, &rc2);
 
     // 由父窗口线程完成重挂接，避免在托管线程里 SetParent 造成跨线程死锁
     SetParent(wpf, u->hWnd);
@@ -281,7 +302,7 @@ INT BridgeCreate(CUnit* u)
     style &= ~WS_POPUP;
     style |= WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
     SetWindowLongPtrA(wpf, GWL_STYLE, style);
-    SetWindowPos(wpf, NULL, 0, 0, (int)(rc2.right - rc2.left), (int)(rc2.bottom - rc2.top),
+    SetWindowPos(wpf, NULL, 0, 0, cw, ch,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
     Trace("bridge create unit=%p handle=%d", (void*)u, (int)r);
@@ -310,11 +331,14 @@ void BridgeResize(CUnit* u)
 
     RECT rc;
     GetClientRect(u->hWnd, &rc);
+    int scale = GetSysScalePercent();
+    int cw = (int)(rc.right - rc.left) * scale / 100;
+    int ch = (int)(rc.bottom - rc.top) * scale / 100;
 
     std::string cmd = "resize|";
     AppendInt(cmd, u->bridge); cmd += "|";
-    AppendInt(cmd, (INT)(rc.right - rc.left)); cmd += "|";
-    AppendInt(cmd, (INT)(rc.bottom - rc.top));
+    AppendInt(cmd, cw); cmd += "|";
+    AppendInt(cmd, ch);
 
     DWORD r = 0;
     Invoke(cmd, &r);

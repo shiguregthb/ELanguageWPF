@@ -34,6 +34,9 @@ namespace ELanguageWPF
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+
         // ------------------------------------------------------------------
         // 入口
 
@@ -91,6 +94,7 @@ namespace ELanguageWPF
 
         private static void UiThread()
         {
+            try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
             try
             {
                 s_ui = Dispatcher.CurrentDispatcher;
@@ -214,30 +218,33 @@ namespace ELanguageWPF
             }
             else
             {
-                var button = new Button
+                var label = new TextBlock
                 {
-                    Content = text,
-                    Background = Brushes.Transparent,
+                    Text = text,
                     Foreground = fgBrush,
-                    BorderThickness = new Thickness(0),
                     FontSize = fontSize,
-                    Padding = new Thickness(12, 6, 12, 6),
-                    IsEnabled = enabled,
-                    Cursor = Cursors.Hand
+                    FontFamily = new FontFamily("Microsoft YaHei"),
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    IsHitTestVisible = false
                 };
-                button.Click += delegate
-                {
-                    RaiseEvent(unit, 0, 0);
-                };
-                unit.Root = new Border
+                var btn = new Border
                 {
                     Background = bgBrush,
                     CornerRadius = new CornerRadius(radius),
                     UseLayoutRounding = true,
                     SnapsToDevicePixels = true,
-                    Child = button
+                    Cursor = Cursors.Hand,
+                    Child = label,
+                    IsEnabled = enabled,
+                    Opacity = enabled ? 1.0 : 0.55
                 };
-                unit.Button = button;
+                btn.MouseLeftButtonDown += delegate
+                {
+                    RaiseEvent(unit, 0, 0);
+                };
+                unit.Root = btn;
+                unit.Label = label;
             }
 
             var host = new Grid { Background = ToBrush(parentBg) };
@@ -284,7 +291,7 @@ namespace ELanguageWPF
                     break;
                 case 3: // 前景色
                     if (unit.TitleText != null) unit.TitleText.Foreground = ToBrush(value);
-                    if (unit.Button != null) unit.Button.Foreground = ToBrush(value);
+                    if (unit.Label != null) unit.Label.Foreground = ToBrush(value);
                     break;
                 case 4: // 圆角
                     if (unit.Root != null) unit.Root.CornerRadius = new CornerRadius(value);
@@ -292,10 +299,10 @@ namespace ELanguageWPF
                         unit.TitleBar.CornerRadius = new CornerRadius(value, value, 0, 0);
                     break;
                 case 5: // 文本
-                    if (unit.Button != null) unit.Button.Content = text;
+                    if (unit.Label != null) unit.Label.Text = text;
                     break;
                 case 6: // 启用
-                    if (unit.Button != null) unit.Button.IsEnabled = value != 0;
+                    if (unit.Root != null) { unit.Root.IsEnabled = value != 0; unit.Root.Opacity = value != 0 ? 1.0 : 0.55; }
                     break;
                 case 7: // 无边框
                     if (unit.TitleBar != null)
@@ -308,7 +315,7 @@ namespace ELanguageWPF
                     if (unit.Root != null) unit.Root.Padding = new Thickness(value);
                     break;
                 case 10: // 字号
-                    if (unit.Button != null) unit.Button.FontSize = value;
+                    if (unit.Label != null) unit.Label.FontSize = value;
                     if (unit.TitleText != null) unit.TitleText.FontSize = value;
                     break;
             }
@@ -372,7 +379,7 @@ namespace ELanguageWPF
             public Grid Host;
             public Border TitleBar;
             public TextBlock TitleText;
-            public Button Button;
+            public TextBlock Label;
         }
 
         private static string DecodeText(string b64)
