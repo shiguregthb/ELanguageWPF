@@ -33,6 +33,17 @@
 - `fnesim`：模拟易语言运行时的完整调用序列，3 个组件全部通过 —— 设计期创建、属性逐项往返（14/12/14）、属性数据块保存与重建、成员命令、运行期创建（WPF 子窗口出现）、事件（窗口尺寸 2 参数 / 按钮与容器单击 0 参数）、销毁。
 - 待验证：在易语言 5.95 IDE 中加载 `.fne`、工具箱拖放、属性面板、事件表、运行期交互（清单见 [ide-test.md](ide-test.md)）。
 
+### 2026-12-05 · 按钮浮到桌面的真正原因（build 20）
+
+用户运行日志显示：`setparent err=0 parent=00000000 expect=00E70A54` —— SetParent 调用后 GetParent 仍是 0，窗口没有真正挂接。
+
+原因：代码先 `SetParent` 再把 `WS_POPUP` 改成 `WS_CHILD`。对 WS_POPUP 窗口先 SetParent 不会真正改变父子关系，随后改样式时窗口又回到桌面顶层。
+
+- 修复：先改样式（去掉 WS_POPUP/WS_CAPTION，加上 WS_CHILD|WS_VISIBLE），再 SetParent；
+- demo 验证 `setparent err=0 parent=... expect=...` 一致；
+- 用户进程 `dpi awareness=0`（非感知），WPF 线程固定为非感知；
+- 构建号 20。
+
 ### 2026-12-05 · 宿主 DPI 感知对齐（build 19）
 
 用户反馈 demo 外观正常、但放进易语言就“很奇怪”，怀疑调用方式。

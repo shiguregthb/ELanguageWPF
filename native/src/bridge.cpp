@@ -185,6 +185,21 @@ BOOL BridgeInit()
         return TRUE;
 
 
+    // 必须在 CLR/WPF 初始化之前把进程固定为非感知：WPF 初始化时会把进程改成 DPI 感知，
+    // 与易语言的非感知父窗口不一致，SetParent 会失败，WPF 窗口就留在桌面左上角。
+    {
+        HMODULE u32 = GetModuleHandleA("user32.dll");
+        if (u32)
+        {
+            typedef BOOL (WINAPI *PFN_SETPROC)(HANDLE);
+            typedef HANDLE (WINAPI *PFN_SETTHREAD)(HANDLE);
+            PFN_SETPROC sp = (PFN_SETPROC)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
+            PFN_SETTHREAD st = (PFN_SETTHREAD)GetProcAddress(u32, "SetThreadDpiAwarenessContext");
+            if (sp) sp((HANDLE)-1);
+            if (st) st((HANDLE)-1);
+        }
+    }
+
     if (!FindAssemblyPath())
     {
         NLog("assembly not found\n");
@@ -315,12 +330,17 @@ INT BridgeCreate(CUnit* u)
 
     HWND wpf = (HWND)(INT_PTR)r;
 
-    // 由父窗口线程完成重挂接，避免在托管线程里 SetParent 造成跨线程死锁
-    SetParent(wpf, u->hWnd);
+    // 先把窗口样式改成子窗口，再 SetParent：反过来时 WS_POPUP -> WS_CHILD 会把刚建立的
+    // 父子关系丢掉，窗口又变回桌面上的顶层窗口（按钮“跳出界面”就是这个原因）。
     LONG_PTR style = GetWindowLongPtrA(wpf, GWL_STYLE);
-    style &= ~WS_POPUP;
+    style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU);
     style |= WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
     SetWindowLongPtrA(wpf, GWL_STYLE, style);
+
+    // 由父窗口线程完成重挂接，避免在托管线程里 SetParent 造成跨线程死锁
+    SetLastError(0);
+    SetParent(wpf, u->hWnd);
+    Trace("setparent err=%d parent=%p expect=%p", GetLastError(), (void*)GetParent(wpf), (void*)u->hWnd);
     SetWindowPos(wpf, NULL, 0, 0, cw, ch,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 

@@ -99,7 +99,7 @@ namespace ELanguageWPF
         {
             try
             {
-                IntPtr ctx = s_awareness >= 2 ? new IntPtr(-4) : (s_awareness == 1 ? new IntPtr(-2) : new IntPtr(-1));
+                IntPtr ctx = new IntPtr(-1);   // 与易语言保持一致，固定非感知
                 SetThreadDpiAwarenessContext(ctx);
             }
             catch { }
