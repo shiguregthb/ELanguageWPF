@@ -59,10 +59,5 @@ int main(int argc, char** argv)
     }
 
     printf("OK\n");
-
-    HMODULE data = LoadLibraryExA(argv[1], NULL, LOAD_LIBRARY_AS_DATAFILE);
-    HRSRC res = data ? FindResourceA(data, "LIB_BITMAP", RT_BITMAP) : NULL;
-    printf("bitmap=%s\n", res ? "yes" : "no");
-
     return 0;
 }

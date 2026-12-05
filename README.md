@@ -16,7 +16,7 @@
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | 结构校验（`fnetest`）、运行时冒烟（`smoke`）、协议模拟（`fnesim`） | 全部通过 |
 | 示例工程（拖放步骤 + 可粘贴代码） | 完成（`samples/A01-A03`） |
-| 易语言 IDE 内实测 | 待做（清单见 `docs/ide-test.md`） |
+| 易语言 IDE 内实测 | 首次反馈工具箱无组件，已按“位图资源 ID”修复，等待复测 |
 | GitHub 同步 | 完成（`main`） |
 
 详细进度见 [docs/progress.md](docs/progress.md)。

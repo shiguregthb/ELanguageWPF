@@ -1,8 +1,8 @@
 #include <windows.h>
 
-// 组件图标条：16x13 一格，共 3 格（窗口 / 容器 / 按钮）
-// 资源名必须是 LIB_BITMAP，见支持库 SDK 的 LIB_BMP_RESOURCE
-LIB_BITMAP BITMAP "native\\res\\units.bmp"
+// 组件图标暂不启用（m_dwUnitBmpID = 0 表示无图标）。
+// 启用时需为每个组件提供 24x24 的位图资源，并把类型表里的
+// m_dwUnitBmpID 指向对应的数字资源 ID（参考 SDK 的 HtmlView 示例）。
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 0,1,0,0
