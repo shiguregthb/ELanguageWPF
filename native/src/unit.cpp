@@ -269,37 +269,40 @@ static void SetDefaults(CUnit* u, INT kind)
 
 static INT PropIdForIndex(INT kind, INT idx)
 {
+    // 注意：idx 是“自定义属性”的 0 基索引。固定属性（左边/顶边/宽度/高度/标记/可视/
+    // 禁止/鼠标指针）由易语言系统自己处理，不会传给支持库的回调。
+    // 与 SDK 的 HtmlView 示例一致：属性表里固定 8 项 + 自定义项，回调收到的 idx 从 0 开始。
     switch (kind)
     {
     case K_WINDOW:
         switch (idx)
         {
-        case 8:  return P_TITLE;
-        case 9:  return P_BG;
-        case 10: return P_FG;
-        case 11: return P_RADIUS;
-        case 12: return P_BORDERLESS;
-        case 13: return P_BORDER;
+        case 0: return P_TITLE;
+        case 1: return P_BG;
+        case 2: return P_FG;
+        case 3: return P_RADIUS;
+        case 4: return P_BORDERLESS;
+        case 5: return P_BORDER;
         }
         break;
     case K_PANEL:
         switch (idx)
         {
-        case 8:  return P_BG;
-        case 9:  return P_BORDER;
-        case 10: return P_RADIUS;
-        case 11: return P_PADDING;
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
         }
         break;
     case K_BUTTON:
         switch (idx)
         {
-        case 8:   return P_TEXT;
-        case 9:   return P_BG;
-        case 10:  return P_FG;
-        case 11:  return P_RADIUS;
-        case 12:  return P_ENABLED;
-        case 13:  return P_FONTSIZE;
+        case 0: return P_TEXT;
+        case 1: return P_BG;
+        case 2: return P_FG;
+        case 3: return P_RADIUS;
+        case 4: return P_ENABLED;
+        case 5: return P_FONTSIZE;
         }
         break;
     }
@@ -324,35 +327,6 @@ static BOOL GetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     if (u == NULL || v == NULL)
         return FALSE;
 
-    RECT rc;
-    switch (idx)
-    {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    {
-        GetWindowRect(u->hWnd, &rc);
-        HWND parent = GetParent(u->hWnd);
-        POINT pt = { rc.left, rc.top };
-        if (parent)
-            ScreenToClient(parent, &pt);
-        if (idx == 0)      v->m_int = pt.x;
-        else if (idx == 1) v->m_int = pt.y;
-        else if (idx == 2) v->m_int = (INT)(rc.right - rc.left);
-        else               v->m_int = (INT)(rc.bottom - rc.top);
-        return TRUE;
-    }
-    case 4: v->m_szText = u->prop.tag; return TRUE;
-    case 5: v->m_bool = IsWindowVisible(u->hWnd) ? TRUE : FALSE; return TRUE;
-    case 6: v->m_bool = IsWindowEnabled(u->hWnd) ? FALSE : TRUE; return TRUE;
-    case 7:
-        // UD_CURSOR：需要 pData/size 两个字段，只写 m_int 会留下未初始化的 size
-        v->m_data.m_pData = NULL;
-        v->m_data.m_nDataSize = 0;
-        return TRUE;
-    }
-
     INT pid = PropIdForIndex(u->kind, idx);
     switch (pid)
     {
@@ -374,34 +348,6 @@ static BOOL SetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {
     if (u == NULL || v == NULL)
         return FALSE;
-
-    switch (idx)
-    {
-    case 0:
-    case 1:
-    case 2:
-    case 3:
-    {
-        RECT rc;
-        GetWindowRect(u->hWnd, &rc);
-        HWND parent = GetParent(u->hWnd);
-        POINT pt = { rc.left, rc.top };
-        if (parent)
-            ScreenToClient(parent, &pt);
-        INT x = pt.x, y = pt.y, cx = (INT)(rc.right - rc.left), cy = (INT)(rc.bottom - rc.top);
-        if (idx == 0)      x = v->m_int;
-        else if (idx == 1) y = v->m_int;
-        else if (idx == 2) cx = v->m_int;
-        else               cy = v->m_int;
-        Trace("geom idx=%d new x=%d y=%d cx=%d cy=%d", idx, x, y, cx, cy);
-        SetWindowPos(u->hWnd, NULL, x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE);
-        return TRUE;
-    }
-    case 4: CopyText(u->prop.tag, sizeof(u->prop.tag), v->m_szText); return TRUE;
-    case 5: ShowWindow(u->hWnd, v->m_bool ? SW_SHOW : SW_HIDE); return TRUE;
-    case 6: EnableWindow(u->hWnd, v->m_bool ? FALSE : TRUE); return TRUE;
-    case 7: return TRUE;
-    }
 
     INT pid = PropIdForIndex(u->kind, idx);
     INT ival = 0;

@@ -141,8 +141,12 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     g_map[g_mapCount].hUnit = h;
     g_mapCount++;
 
-    for (int i = 0; i < t->m_nPropertyCount; i++)
+    // 固定 8 个属性由易语言系统处理，回调只收到自定义属性的 0 基索引
+    int customCount = 0;
+    for (int i = FIXED_WIN_UNIT_PROPERTY_COUNT; i < t->m_nPropertyCount; i++)
     {
+        INT idx = i - FIXED_WIN_UNIT_PROPERTY_COUNT;
+        customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
         UNIT_PROPERTY_VALUE r;
@@ -172,8 +176,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         }
 
         // 返回值语义：是否需要重建组件。本库必须始终返回 FALSE。
-        if (notify(h, i, &v, NULL) != FALSE) { Fail("notify asked for recreate"); continue; }
-        if (!get(h, i, &r)) { Fail("get property"); continue; }
+        if (notify(h, idx, &v, NULL) != FALSE) { Fail("notify asked for recreate"); continue; }
+        if (!get(h, idx, &r)) { Fail("get property"); continue; }
 
         BOOL same = FALSE;
         switch (t->m_pPropertyBegin[i].m_shtType)
@@ -197,7 +201,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         }
         if (!same) Fail(t->m_pPropertyBegin[i].m_szEgName ? t->m_pPropertyBegin[i].m_szEgName : "property roundtrip");
     }
-    printf("  property roundtrip done (%d props)\n", t->m_nPropertyCount);
+    printf("  property roundtrip done (%d custom props)\n", customCount);
 
     // 全量属性数据 + 用该数据重建
     HGLOBAL blob = getAll(h);
