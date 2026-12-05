@@ -182,6 +182,21 @@ BOOL BridgeInit()
     if (g_ok)
         return TRUE;
 
+    // 保持 DPI 非感知：WPF 若把进程改成感知，WPF 子窗口与易语言父窗口的感知级别会不一致，
+    // SetParent 会失败，窗口会跑到桌面左上角（且尺寸错乱）。
+    {
+        HMODULE u32 = GetModuleHandleA("user32.dll");
+        if (u32)
+        {
+            typedef BOOL (WINAPI *PFN_SETPROC)(HANDLE);
+            typedef HANDLE (WINAPI *PFN_SETTHREAD)(HANDLE);
+            PFN_SETPROC sp = (PFN_SETPROC)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
+            PFN_SETTHREAD st = (PFN_SETTHREAD)GetProcAddress(u32, "SetThreadDpiAwarenessContext");
+            if (sp) sp((HANDLE)-1);
+            if (st) st((HANDLE)-1);
+        }
+    }
+
     if (!FindAssemblyPath())
     {
         NLog("assembly not found\n");
@@ -267,9 +282,8 @@ INT BridgeCreate(CUnit* u)
 
     RECT rc;
     GetClientRect(u->hWnd, &rc);
-    int scale = GetSysScalePercent();
-    int cw = (int)(rc.right - rc.left) * scale / 100;
-    int ch = (int)(rc.bottom - rc.top) * scale / 100;
+    int cw = (int)(rc.right - rc.left);
+    int ch = (int)(rc.bottom - rc.top);
 
     std::string cmd = "create|";
     AppendInt(cmd, u->kind); cmd += "|";
@@ -304,6 +318,7 @@ INT BridgeCreate(CUnit* u)
     SetWindowLongPtrA(wpf, GWL_STYLE, style);
     SetWindowPos(wpf, NULL, 0, 0, cw, ch,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    ApplyWindowRegion(wpf, cw, ch, u->prop.radius);
 
     Trace("bridge create unit=%p handle=%d", (void*)u, (int)r);
     return (INT)r;
@@ -322,6 +337,14 @@ void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText)
 
     DWORD r = 0;
     Invoke(cmd, &r);
+
+    if (propId == P_RADIUS)
+    {
+        RECT rc;
+        GetClientRect(u->hWnd, &rc);
+        ApplyWindowRegion((HWND)(INT_PTR)u->bridge, (int)(rc.right - rc.left),
+                           (int)(rc.bottom - rc.top), u->prop.radius);
+    }
 }
 
 void BridgeResize(CUnit* u)
@@ -331,9 +354,8 @@ void BridgeResize(CUnit* u)
 
     RECT rc;
     GetClientRect(u->hWnd, &rc);
-    int scale = GetSysScalePercent();
-    int cw = (int)(rc.right - rc.left) * scale / 100;
-    int ch = (int)(rc.bottom - rc.top) * scale / 100;
+    int cw = (int)(rc.right - rc.left);
+    int ch = (int)(rc.bottom - rc.top);
 
     std::string cmd = "resize|";
     AppendInt(cmd, u->bridge); cmd += "|";
@@ -342,6 +364,7 @@ void BridgeResize(CUnit* u)
 
     DWORD r = 0;
     Invoke(cmd, &r);
+    ApplyWindowRegion((HWND)(INT_PTR)u->bridge, cw, ch, u->prop.radius);
 }
 
 void BridgeDestroy(CUnit* u)

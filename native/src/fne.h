@@ -86,6 +86,7 @@ void* MAlloc(size_t n);
 void  MFree(void* p);
 void  CopyText(char* dst, size_t cap, const char* src);
 void  Trace(const char* fmt, ...);
+void  ApplyWindowRegion(HWND h, int w, int hgt, int radius);
 
 CUnit* UnitFromArg(PMDATA_INF pArgInf);
 void   FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args);

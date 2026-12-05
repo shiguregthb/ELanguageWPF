@@ -94,7 +94,7 @@ namespace ELanguageWPF
 
         private static void UiThread()
         {
-            try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+            try { SetThreadDpiAwarenessContext(new IntPtr(-1)); } catch { }
             try
             {
                 s_ui = Dispatcher.CurrentDispatcher;

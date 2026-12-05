@@ -190,6 +190,21 @@ CUnit* FindUnitByHUnit(HUNIT hUnit)
 }
 
 // 按 formID/unitID 查（成员命令、事件都用它）
+// 给窗口设置圆角区域：子窗口没有逐像素透明，只能靠窗口区域把四角挖掉
+void ApplyWindowRegion(HWND h, int w, int hgt, int radius)
+{
+    if (h == NULL) return;
+    if (radius <= 0 || w <= 0 || hgt <= 0)
+    {
+        SetWindowRgn(h, NULL, TRUE);
+        return;
+    }
+    HRGN rgn = CreateRoundRectRgn(0, 0, w + 1, hgt + 1, radius * 2, radius * 2);
+    if (rgn == NULL) return;
+    if (!SetWindowRgn(h, rgn, TRUE))
+        DeleteObject(rgn);
+}
+
 CUnit* FindUnitByIDs(DWORD formId, DWORD unitId)
 {
     if (!s_lockReady)
@@ -462,6 +477,7 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
     case WM_SIZE:
         if (u)
         {
+            ApplyWindowRegion(u->hWnd, (int)LOWORD(lParam), (int)HIWORD(lParam), u->prop.radius);
             if (u->bridge)
                 BridgeResize(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0)
@@ -628,6 +644,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     }
 
     RegisterUnit(u);
+    ApplyWindowRegion(u->hWnd, cx, cy, u->prop.radius);
 
     if (!blInDesignMode)
     {
