@@ -1,0 +1,5 @@
+#include <windows.h>
+
+// 组件图标条：16x13 一格，共 3 格（窗口 / 容器 / 按钮）
+// 资源名必须是 LIB_BITMAP，见支持库 SDK 的 LIB_BMP_RESOURCE
+LIB_BITMAP BITMAP "native\\res\\units.bmp"

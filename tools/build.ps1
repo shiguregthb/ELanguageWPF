@@ -46,11 +46,18 @@ $srcs = (Get-ChildItem (Join-Path $root 'native\src') -Filter *.cpp |
          ForEach-Object { '"' + $_.FullName + '"' }) -join ' '
 
 $fne = Join-Path $outFne 'ELanguageWPF.fne'
+$res = Join-Path $outFne 'ELanguageWPF.res'
+
+$rcCmd = '"{0}" >nul 2>&1 && cd /d "{1}" && rc /nologo /fo "{2}" "native\ELanguageWPF.rc"'
+$rcCmd = $rcCmd -f $vcvars, $root, $res
+cmd /c $rcCmd
+if ($LASTEXITCODE -ne 0) { throw "resource build failed: $LASTEXITCODE" }
+
 $cmd = '"{0}" >nul 2>&1 && cd /d "{1}" && cl /nologo /LD /MT /O2 /EHsc /W3 /wd4828 /wd4838 ' +
        '/source-charset:utf-8 /execution-charset:.936 /D_CRT_SECURE_NO_WARNINGS ' +
-       '/I"{2}" /I"{3}" {4} /Fe:"{5}" /link /DEF:native\ELanguageWPF.def ' +
+       '/I"{2}" /I"{3}" {4} /Fe:"{5}" /link "{6}" /DEF:native\ELanguageWPF.def ' +
        'user32.lib gdi32.lib ole32.lib oleaut32.lib mscoree.lib'
-$cmd = $cmd -f $vcvars, $root, $sdkOut, $sdkInc, $srcs, $fne
+$cmd = $cmd -f $vcvars, $root, $sdkOut, $sdkInc, $srcs, $fne, $res
 
 cmd /c $cmd
 if ($LASTEXITCODE -ne 0) { throw "native build failed: $LASTEXITCODE" }
@@ -89,5 +96,17 @@ foreach ($cpp in Get-ChildItem (Join-Path $root 'tools') -Filter *.cpp) {
     if ($LASTEXITCODE -ne 0) { throw "tool build failed: $($cpp.Name)" }
     Write-Host "tool    -> $exe"
 }
+
+# --- 5. release package ----------------------------------------------------
+$dist = Join-Path $root 'build\dist'
+$pkg = Join-Path $dist 'ELanguageWPF-0.1.0'
+New-Item -ItemType Directory -Force $pkg | Out-Null
+Copy-Item (Join-Path $outFne 'ELanguageWPF.fne') $pkg -Force
+Copy-Item (Join-Path $outFne 'ELanguageWPF.Core.dll') $pkg -Force
+
+$zip = Join-Path $dist 'ELanguageWPF-0.1.0.zip'
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path (Join-Path $pkg '*') -DestinationPath $zip
+Write-Host "dist    -> $zip"
 
 Write-Host 'done.'

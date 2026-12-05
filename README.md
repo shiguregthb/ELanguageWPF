@@ -61,6 +61,7 @@ build.cmd
 - `build\fne\ELanguageWPF.fne`
 - `build\managed\ELanguageWPF.Core.dll`（构建脚本会复制到 `build\fne`）
 - `build\tools\*.exe`（`fnetest` 结构校验、`smoke` 运行时冒烟、`fnesim` 协议模拟、`demo` 可视化演示）
+- `build\dist\ELanguageWPF-0.1.0.zip`（发布包：`.fne` + `Core.dll`）
 
 将 `.fne` 与 `Core.dll` 放在同一目录，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载），即可在工具箱看到组件。
 
