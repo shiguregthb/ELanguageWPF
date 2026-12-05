@@ -92,6 +92,7 @@ void   FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args);
 void   RegisterUnit(CUnit* u);
 void   UnregisterUnit(CUnit* u);
 CUnit* FindUnitByBridge(INT bridgeHandle);
+HWND   FindHwndByBridge(INT bridgeHandle);
 
 // 托管桥
 BOOL BridgeInit();

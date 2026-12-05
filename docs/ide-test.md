@@ -8,6 +8,14 @@
 - `.fne` 放入 `D:\Language-E\lib`
 - 支持库配置中勾选「易语言WPF组件库」
 
+建议先不打开易语言，运行一次可视化演示，确认 WPF 侧单独是正常的：
+
+```bat
+build\tools\demo.exe build\fne\ELanguageWPF.fne
+```
+
+应出现一个带标题栏的白色圆角面板、一个浅灰圆角容器和一个蓝色按钮，8 秒后自动退出。
+
 ## 检查项
 
 | # | 检查 | 预期 | 实际 |

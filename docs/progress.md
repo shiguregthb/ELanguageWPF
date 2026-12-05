@@ -38,6 +38,9 @@
 - 文本属性 `ITF_GET_PROPERTY_DATA` 改为返回组件内部缓冲区（与 SDK 的 HtmlView 示例一致），不再依赖设计期的 `NRS_MALLOC`，避免 IDE 属性面板文本显示为空；
 - 第三个组件中文名 `按钮` → `WPF按钮`，避免与系统自带「按钮」在工具箱重名；
 - 新增 `ELWP_TRACE=1` 环境变量开关，记录创建/属性读写/事件调用到 `%TEMP%\ELanguageWPF-trace.log`，便于根据 IDE 实测日志定位问题；
+- 修复销毁路径死锁：`WM_NCDESTROY` 中同步调用托管销毁会与父窗口销毁互相等待，改为 `BeginInvoke` 异步清理；该问题在独立演示程序关闭窗口时复现并已排除；
+- 事件回调线程改为只取窗口句柄（`FindHwndByBridge`），避免持锁后解引用已释放的组件；
+- 新增 `tools\demo.cpp`：在普通 Win32 窗口里直接显示三个 WPF 组件，用于把“WPF 侧问题”和“易语言集成问题”分开；
 - `fnesim` 回归通过（含跟踪日志验证）。
 
 ### 同步记录

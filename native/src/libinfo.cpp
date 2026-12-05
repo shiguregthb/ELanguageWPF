@@ -215,12 +215,14 @@ static LIB_INFO s_libInfo =
 
 extern "C" __declspec(dllexport) PLIB_INFO WINAPI GetNewInf()
 {
+    Trace("GetNewInf");
     return &s_libInfo;
 }
 
 static INT WINAPI ELWP_Notify(INT nMsg, DWORD dwParam1, DWORD dwParam2)
 {
     (void)dwParam2;
+    Trace("notify %d", nMsg);
     switch (nMsg)
     {
     case NL_SYS_NOTIFY_FUNCTION:

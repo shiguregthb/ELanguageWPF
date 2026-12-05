@@ -148,6 +148,25 @@ CUnit* FindUnitByBridge(INT bridgeHandle)
     return found;
 }
 
+// 回调线程使用：只取窗口句柄，避免持锁后再解引用
+HWND FindHwndByBridge(INT bridgeHandle)
+{
+    if (bridgeHandle == 0 || !s_lockReady)
+        return NULL;
+    HWND hWnd = NULL;
+    EnterCriticalSection(&s_lock);
+    for (INT i = 0; i < s_unitCount; i++)
+    {
+        if (s_units[i]->bridge == bridgeHandle)
+        {
+            hWnd = s_units[i]->hWnd;
+            break;
+        }
+    }
+    LeaveCriticalSection(&s_lock);
+    return hWnd;
+}
+
 // ---------------------------------------------------------------------------
 // 默认值与属性映射
 
@@ -410,6 +429,8 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
         EndPaint(hWnd, &ps);
         return 0;
     }
+    case WM_ERASEBKGND:
+        return 1;
     case WM_SIZE:
         if (u)
         {

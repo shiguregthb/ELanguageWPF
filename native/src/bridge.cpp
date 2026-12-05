@@ -169,10 +169,10 @@ static BOOL Invoke(const std::string& cmd, DWORD* ret)
 static void __stdcall OnManagedEvent(INT kind, INT handle, INT eventId, INT arg, LPCSTR utf8Text)
 {
     (void)kind; (void)utf8Text;
-    CUnit* u = FindUnitByBridge(handle);
-    if (u == NULL || u->hWnd == NULL)
+    HWND hWnd = FindHwndByBridge(handle);
+    if (hWnd == NULL)
         return;
-    PostMessageA(u->hWnd, WM_APP + 1, (WPARAM)eventId, (LPARAM)arg);
+    PostMessageA(hWnd, WM_APP + 1, (WPARAM)eventId, (LPARAM)arg);
 }
 
 // ---------------------------------------------------------------------------

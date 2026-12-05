@@ -328,7 +328,10 @@ namespace ELanguageWPF
             if (s_ui == null) return 0;
 
             int handle = int.Parse(p[1]);
-            s_ui.Invoke(new Action(delegate
+
+            // 不能用 Invoke：此时父窗口正在销毁，WPF 线程可能在等原生线程，
+            // 同步等待会死锁。异步清理，立即返回。
+            s_ui.BeginInvoke(new Action(delegate
             {
                 Unit unit;
                 if (!s_units.TryGetValue(handle, out unit)) return;
