@@ -9,7 +9,6 @@
 #pragma comment(lib, "mscoree.lib")
 
 static ICLRRuntimeHost* g_host = NULL;
-static BOOL             g_tried = FALSE;
 static BOOL             g_ok = FALSE;
 static WCHAR            g_asmPath[MAX_PATH] = { 0 };
 
@@ -180,9 +179,8 @@ static void __stdcall OnManagedEvent(INT kind, INT handle, INT eventId, INT arg,
 
 BOOL BridgeInit()
 {
-    if (g_tried)
-        return g_ok;
-    g_tried = TRUE;
+    if (g_ok)
+        return TRUE;
 
     if (!FindAssemblyPath())
     {

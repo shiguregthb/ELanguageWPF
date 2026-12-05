@@ -423,6 +423,12 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->kind == K_BUTTON)      label = u->prop.text;
             else if (u->kind == K_WINDOW) label = u->prop.title;
 
+            if (!u->design && u->bridge == 0)
+            {
+                label = "WPF 初始化失败";
+                SetTextColor(dc, RGB(192, 0, 0));
+            }
+
             DrawTextA(dc, label, -1, &rc,
                       DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
