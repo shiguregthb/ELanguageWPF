@@ -1,0 +1,4 @@
+LIBRARY ELanguageWPF
+
+EXPORTS
+    GetNewInf=_GetNewInf@0

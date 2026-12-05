@@ -1,0 +1,333 @@
+// ELanguageWPF - CLR 宿主与托管桥
+#include "fne.h"
+#include <mscoree.h>
+#include <metahost.h>
+#include <string>
+#include <stdarg.h>
+#include <stdio.h>
+
+#pragma comment(lib, "mscoree.lib")
+
+static ICLRRuntimeHost* g_host = NULL;
+static BOOL             g_tried = FALSE;
+static BOOL             g_ok = FALSE;
+static WCHAR            g_asmPath[MAX_PATH] = { 0 };
+
+// 诊断日志：%TEMP%\ELanguageWPF-native.log
+static void NLog(const char* fmt, ...)
+{
+    char buf[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf_s(buf, sizeof(buf), _TRUNCATE, fmt, ap);
+    va_end(ap);
+
+    char path[MAX_PATH];
+    GetTempPathA(MAX_PATH, path);
+    lstrcatA(path, "ELanguageWPF-native.log");
+
+    HANDLE f = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                           NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (f != INVALID_HANDLE_VALUE)
+    {
+        DWORD written = 0;
+        SetFilePointer(f, 0, NULL, FILE_END);
+        WriteFile(f, buf, (DWORD)strlen(buf), &written, NULL);
+        CloseHandle(f);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 工具
+
+static const char* kB64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static void Base64Encode(const char* data, int len, std::string& out)
+{
+    out.clear();
+    if (data == NULL || len <= 0)
+        return;
+    for (int i = 0; i < len; i += 3)
+    {
+        unsigned char b0 = (unsigned char)data[i];
+        unsigned char b1 = (i + 1 < len) ? (unsigned char)data[i + 1] : 0;
+        unsigned char b2 = (i + 2 < len) ? (unsigned char)data[i + 2] : 0;
+
+        out += kB64[b0 >> 2];
+        out += kB64[((b0 & 0x03) << 4) | (b1 >> 4)];
+        out += (i + 1 < len) ? kB64[((b1 & 0x0F) << 2) | (b2 >> 6)] : '=';
+        out += (i + 2 < len) ? kB64[b2 & 0x3F] : '=';
+    }
+}
+
+static void AppendInt(std::string& s, INT v)
+{
+    char buf[32];
+    wsprintfA(buf, "%d", v);
+    s += buf;
+}
+
+// 把 GBK 文本转 UTF-8 后再 base64
+static void AppendText(std::string& s, const char* gbk)
+{
+    if (gbk == NULL || gbk[0] == '\0')
+    {
+        s += "-";
+        return;
+    }
+    int wlen = MultiByteToWideChar(936, 0, gbk, -1, NULL, 0);
+    if (wlen <= 0)
+    {
+        s += "-";
+        return;
+    }
+    WCHAR* w = new WCHAR[wlen];
+    MultiByteToWideChar(936, 0, gbk, -1, w, wlen);
+
+    int ulen = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char* u = new char[ulen];
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, u, ulen, NULL, NULL);
+
+    std::string b64;
+    Base64Encode(u, ulen - 1, b64);
+    s += b64;
+
+    delete[] u;
+    delete[] w;
+}
+
+static BOOL FindAssemblyPath()
+{
+    if (g_asmPath[0] != L'\0')
+        return TRUE;
+
+    WCHAR exeDir[MAX_PATH] = { 0 };
+    GetModuleFileNameW(NULL, exeDir, MAX_PATH);
+    WCHAR* slash = wcsrchr(exeDir, L'\\');
+    if (slash)
+        *slash = L'\0';
+
+    // 1) 与 .fne 同目录  2) 与宿主 EXE 同目录
+    WCHAR modPath[MAX_PATH] = { 0 };
+    GetModuleFileNameW(g_hInst, modPath, MAX_PATH);
+
+    const WCHAR* kName = L"\\ELanguageWPF.Core.dll";
+
+    WCHAR cand[MAX_PATH];
+    lstrcpynW(cand, modPath, MAX_PATH);
+    WCHAR* s1 = wcsrchr(cand, L'\\');
+    if (s1)
+    {
+        *s1 = L'\0';
+        lstrcatW(cand, kName);
+        if (GetFileAttributesW(cand) != INVALID_FILE_ATTRIBUTES)
+        {
+            lstrcpynW(g_asmPath, cand, MAX_PATH);
+            return TRUE;
+        }
+    }
+
+    lstrcpynW(cand, exeDir, MAX_PATH);
+    lstrcatW(cand, kName);
+    if (GetFileAttributesW(cand) != INVALID_FILE_ATTRIBUTES)
+    {
+        lstrcpynW(g_asmPath, cand, MAX_PATH);
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+static BOOL Invoke(const std::string& cmd, DWORD* ret)
+{
+    if (g_host == NULL)
+        return FALSE;
+
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, cmd.c_str(), -1, NULL, 0);
+    if (wlen <= 0)
+        return FALSE;
+    WCHAR* w = new WCHAR[wlen];
+    MultiByteToWideChar(CP_UTF8, 0, cmd.c_str(), -1, w, wlen);
+
+    DWORD r = 0;
+    HRESULT hr = g_host->ExecuteInDefaultAppDomain(g_asmPath, L"ELanguageWPF.Bridge",
+                                                   L"Entry", w, &r);
+    delete[] w;
+    if (FAILED(hr))
+    {
+        NLog("invoke hr=0x%08X cmd=%.20s\n", (unsigned)hr, cmd.c_str());
+        return FALSE;
+    }
+    if (ret)
+        *ret = r;
+    return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// 托管 -> 原生 事件回调
+
+static void __stdcall OnManagedEvent(INT kind, INT handle, INT eventId, INT arg, LPCSTR utf8Text)
+{
+    (void)kind; (void)utf8Text;
+    CUnit* u = FindUnitByBridge(handle);
+    if (u == NULL || u->hWnd == NULL)
+        return;
+    PostMessageA(u->hWnd, WM_APP + 1, (WPARAM)eventId, (LPARAM)arg);
+}
+
+// ---------------------------------------------------------------------------
+// 初始化
+
+BOOL BridgeInit()
+{
+    if (g_tried)
+        return g_ok;
+    g_tried = TRUE;
+
+    if (!FindAssemblyPath())
+    {
+        NLog("assembly not found\n");
+        return FALSE;
+    }
+    NLog("asm=%ls\n", g_asmPath);
+
+    ICLRMetaHost* meta = NULL;
+    ICLRRuntimeInfo* info = NULL;
+
+    HRESULT hr = CLRCreateInstance(CLSID_CLRMetaHost, IID_ICLRMetaHost, (LPVOID*)&meta);
+    if (FAILED(hr) || meta == NULL)
+    {
+        NLog("CLRCreateInstance hr=0x%08X\n", (unsigned)hr);
+        return FALSE;
+    }
+
+    hr = meta->GetRuntime(L"v4.0.30319", IID_ICLRRuntimeInfo, (LPVOID*)&info);
+    if (FAILED(hr) || info == NULL)
+    {
+        NLog("GetRuntime hr=0x%08X\n", (unsigned)hr);
+        meta->Release();
+        return FALSE;
+    }
+
+    hr = info->GetInterface(CLSID_CLRRuntimeHost, IID_ICLRRuntimeHost, (LPVOID*)&g_host);
+    info->Release();
+    meta->Release();
+    if (FAILED(hr) || g_host == NULL)
+    {
+        NLog("GetInterface hr=0x%08X\n", (unsigned)hr);
+        return FALSE;
+    }
+
+    hr = g_host->Start();
+    if (FAILED(hr))
+    {
+        NLog("Start hr=0x%08X\n", (unsigned)hr);
+        return FALSE;
+    }
+
+    std::string init = "init|";
+    AppendInt(init, (INT)(INT_PTR)&OnManagedEvent);
+    DWORD r = 0;
+    if (!Invoke(init, &r) || r != 1)
+    {
+        NLog("init returned %lu\n", r);
+        return FALSE;
+    }
+
+    g_ok = TRUE;
+    return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// 命令封装
+
+INT BridgeCreate(CUnit* u)
+{
+    if (!g_ok || u == NULL)
+        return 0;
+
+    RECT rc;
+    GetClientRect(u->hWnd, &rc);
+
+    std::string cmd = "create|";
+    AppendInt(cmd, u->kind); cmd += "|";
+    AppendInt(cmd, (INT)(INT_PTR)u->hWnd); cmd += "|";
+    AppendInt(cmd, 0); cmd += "|";
+    AppendInt(cmd, 0); cmd += "|";
+    AppendInt(cmd, (INT)(rc.right - rc.left)); cmd += "|";
+    AppendInt(cmd, (INT)(rc.bottom - rc.top)); cmd += "|";
+    AppendText(cmd, u->prop.title); cmd += "|";
+    AppendText(cmd, u->prop.text); cmd += "|";
+    AppendInt(cmd, (INT)u->prop.bg); cmd += "|";
+    AppendInt(cmd, (INT)u->prop.fg); cmd += "|";
+    AppendInt(cmd, (INT)u->prop.border); cmd += "|";
+    AppendInt(cmd, u->prop.radius); cmd += "|";
+    AppendInt(cmd, u->prop.enabled); cmd += "|";
+    AppendInt(cmd, u->prop.borderless); cmd += "|";
+    AppendInt(cmd, u->prop.padding); cmd += "|";
+    AppendInt(cmd, u->prop.fontSize);
+
+    DWORD r = 0;
+    if (!Invoke(cmd, &r) || r == 0)
+        return 0;
+
+    HWND wpf = (HWND)(INT_PTR)r;
+    RECT rc2;
+    GetClientRect(u->hWnd, &rc2);
+
+    // 由父窗口线程完成重挂接，避免在托管线程里 SetParent 造成跨线程死锁
+    SetParent(wpf, u->hWnd);
+    LONG_PTR style = GetWindowLongPtrA(wpf, GWL_STYLE);
+    style &= ~WS_POPUP;
+    style |= WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
+    SetWindowLongPtrA(wpf, GWL_STYLE, style);
+    SetWindowPos(wpf, NULL, 0, 0, (int)(rc2.right - rc2.left), (int)(rc2.bottom - rc2.top),
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
+    return (INT)r;
+}
+
+void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText)
+{
+    if (!g_ok || u == NULL || u->bridge == 0)
+        return;
+
+    std::string cmd = "set|";
+    AppendInt(cmd, u->bridge); cmd += "|";
+    AppendInt(cmd, propId); cmd += "|";
+    AppendInt(cmd, intValue); cmd += "|";
+    AppendText(cmd, gbkText);
+
+    DWORD r = 0;
+    Invoke(cmd, &r);
+}
+
+void BridgeResize(CUnit* u)
+{
+    if (!g_ok || u == NULL || u->bridge == 0)
+        return;
+
+    RECT rc;
+    GetClientRect(u->hWnd, &rc);
+
+    std::string cmd = "resize|";
+    AppendInt(cmd, u->bridge); cmd += "|";
+    AppendInt(cmd, (INT)(rc.right - rc.left)); cmd += "|";
+    AppendInt(cmd, (INT)(rc.bottom - rc.top));
+
+    DWORD r = 0;
+    Invoke(cmd, &r);
+}
+
+void BridgeDestroy(CUnit* u)
+{
+    if (!g_ok || u == NULL || u->bridge == 0)
+        return;
+
+    std::string cmd = "destroy|";
+    AppendInt(cmd, u->bridge);
+
+    DWORD r = 0;
+    Invoke(cmd, &r);
+    u->bridge = 0;
+}

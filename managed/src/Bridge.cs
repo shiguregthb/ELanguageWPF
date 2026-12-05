@@ -1,0 +1,392 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace ELanguageWPF
+{
+    /// <summary>
+    /// 原生支持库的托管入口。协议见 docs/architecture.md 第 5 节。
+    /// </summary>
+    public static class Bridge
+    {
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate void EventCallback(int kind, int handle, int eventId, int arg, IntPtr utf8Text);
+
+        private const int WS_CHILD = 0x40000000;
+        private const int WS_VISIBLE = 0x10000000;
+        private const int WS_POPUP = unchecked((int)0x80000000);
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+
+        private static readonly Dictionary<int, Unit> s_units = new Dictionary<int, Unit>();
+        private static EventCallback s_cb;
+        private static Dispatcher s_ui;
+        private static readonly ManualResetEventSlim s_ready = new ManualResetEventSlim(false);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        // ------------------------------------------------------------------
+        // 入口
+
+        public static int Entry(string command)
+        {
+            try
+            {
+                string[] p = (command ?? string.Empty).Split('|');
+                if (p.Length == 0) return 0;
+
+                switch (p[0])
+                {
+                    case "init":    return CmdInit(p);
+                    case "create":  return CmdCreate(p);
+                    case "set":     return CmdSet(p);
+                    case "resize":  return CmdResize(p);
+                    case "destroy": return CmdDestroy(p);
+                    case "ping":    return 1;
+                }
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Log(ex.ToString());
+                return 0;
+            }
+        }
+
+        private static void Log(string message)
+        {
+            try
+            {
+                System.IO.File.AppendAllText(
+                    System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ELanguageWPF.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " " + message + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        private static int CmdInit(string[] p)
+        {
+            if (s_cb != null) return 1;
+
+            long ptr = long.Parse(p[1]);
+            s_cb = (EventCallback)Marshal.GetDelegateForFunctionPointer(
+                new IntPtr(ptr), typeof(EventCallback));
+
+            var t = new Thread(UiThread) { IsBackground = true, Name = "ELWP.UI" };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+
+            s_ready.Wait(5000);
+            return s_ui != null ? 1 : 0;
+        }
+
+        private static void UiThread()
+        {
+            try
+            {
+                s_ui = Dispatcher.CurrentDispatcher;
+                s_ready.Set();
+                Dispatcher.Run();
+            }
+            catch (Exception ex)
+            {
+                Log("ui-thread: " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 创建
+
+        private static int CmdCreate(string[] p)
+        {
+            if (s_ui == null) return 0;
+
+            int kind = int.Parse(p[1]);
+            int parent = int.Parse(p[2]);
+            int x = int.Parse(p[3]), y = int.Parse(p[4]);
+            int w = int.Parse(p[5]), h = int.Parse(p[6]);
+            string title = DecodeText(p[7]);
+            string text = DecodeText(p[8]);
+            int bg = int.Parse(p[9]);
+            int fg = int.Parse(p[10]);
+            int border = int.Parse(p[11]);
+            int radius = int.Parse(p[12]);
+            bool enabled = int.Parse(p[13]) != 0;
+            bool borderless = int.Parse(p[14]) != 0;
+            int padding = int.Parse(p[15]);
+            int fontSize = int.Parse(p[16]);
+
+            int handle = 0;
+            s_ui.Invoke(new Action(delegate
+            {
+                handle = CreateCore(kind, new IntPtr(parent), x, y, w, h,
+                    title, text, bg, fg, border, radius, enabled, borderless, padding, fontSize);
+            }));
+            return handle;
+        }
+
+        private static int CreateCore(int kind, IntPtr parent, int x, int y, int w, int h,
+            string title, string text, int bg, int fg, int borderColor, int radius,
+            bool enabled, bool borderless, int padding, int fontSize)
+        {
+            var source = new HwndSource(new HwndSourceParameters("ELanguageWPF")
+            {
+                WindowStyle = WS_POPUP,
+                PositionX = x,
+                PositionY = y,
+                Width = w,
+                Height = h
+            });
+
+            var unit = new Unit { Kind = kind, Source = source };
+
+            Brush bgBrush = ToBrush(bg);
+            Brush fgBrush = ToBrush(fg);
+            Brush borderBrush = ToBrush(borderColor);
+
+            if (kind == 0)
+            {
+                var grid = new Grid();
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+                var titleBar = new Border
+                {
+                    Background = Shade(bg, 0.04),
+                    Visibility = borderless ? Visibility.Collapsed : Visibility.Visible
+                };
+                var titleText = new TextBlock
+                {
+                    Text = title,
+                    Foreground = fgBrush,
+                    FontSize = 14,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(12, 0, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                titleBar.Child = titleText;
+                Grid.SetRow(titleBar, 0);
+                grid.Children.Add(titleBar);
+
+                var content = new Border { Background = Brushes.Transparent };
+                Grid.SetRow(content, 1);
+                grid.Children.Add(content);
+
+                unit.Root = new Border
+                {
+                    Background = bgBrush,
+                    BorderBrush = borderBrush,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(radius),
+                    Child = grid
+                };
+                unit.TitleBar = titleBar;
+                unit.TitleText = titleText;
+            }
+            else if (kind == 1)
+            {
+                var panel = new Border
+                {
+                    Background = bgBrush,
+                    BorderBrush = borderBrush,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(radius),
+                    Padding = new Thickness(padding)
+                };
+                panel.MouseLeftButtonDown += delegate
+                {
+                    RaiseEvent(unit, 0, 0);
+                };
+                unit.Root = panel;
+            }
+            else
+            {
+                var button = new Button
+                {
+                    Content = text,
+                    Background = bgBrush,
+                    Foreground = fgBrush,
+                    BorderThickness = new Thickness(0),
+                    FontSize = fontSize,
+                    Padding = new Thickness(12, 6, 12, 6),
+                    IsEnabled = enabled,
+                    Cursor = Cursors.Hand
+                };
+                button.Click += delegate
+                {
+                    RaiseEvent(unit, 0, 0);
+                };
+                unit.Root = new Border
+                {
+                    Background = Brushes.Transparent,
+                    CornerRadius = new CornerRadius(radius),
+                    Child = button
+                };
+                unit.Button = button;
+            }
+
+            source.RootVisual = unit.Root;
+
+            int handle = source.Handle.ToInt32();
+            unit.Handle = handle;
+            s_units[handle] = unit;
+            return handle;
+        }
+
+        // ------------------------------------------------------------------
+        // 属性
+
+        private static int CmdSet(string[] p)
+        {
+            if (s_ui == null) return 0;
+
+            int handle = int.Parse(p[1]);
+            int prop = int.Parse(p[2]);
+            int value = int.Parse(p[3]);
+            string text = p.Length > 4 ? DecodeText(p[4]) : string.Empty;
+
+            s_ui.Invoke(new Action(delegate
+            {
+                Unit unit;
+                if (!s_units.TryGetValue(handle, out unit)) return;
+                Apply(unit, prop, value, text);
+            }));
+            return 1;
+        }
+
+        private static void Apply(Unit unit, int prop, int value, string text)
+        {
+            switch (prop)
+            {
+                case 1: // 标题
+                    if (unit.TitleText != null) unit.TitleText.Text = text;
+                    break;
+                case 2: // 背景色
+                    if (unit.Root != null) unit.Root.Background = ToBrush(value);
+                    break;
+                case 3: // 前景色
+                    if (unit.TitleText != null) unit.TitleText.Foreground = ToBrush(value);
+                    if (unit.Button != null) unit.Button.Foreground = ToBrush(value);
+                    break;
+                case 4: // 圆角
+                    if (unit.Root != null) unit.Root.CornerRadius = new CornerRadius(value);
+                    break;
+                case 5: // 文本
+                    if (unit.Button != null) unit.Button.Content = text;
+                    break;
+                case 6: // 启用
+                    if (unit.Button != null) unit.Button.IsEnabled = value != 0;
+                    break;
+                case 7: // 无边框
+                    if (unit.TitleBar != null)
+                        unit.TitleBar.Visibility = value != 0 ? Visibility.Collapsed : Visibility.Visible;
+                    break;
+                case 8: // 边框色
+                    if (unit.Root != null) unit.Root.BorderBrush = ToBrush(value);
+                    break;
+                case 9: // 内边距
+                    if (unit.Root != null) unit.Root.Padding = new Thickness(value);
+                    break;
+                case 10: // 字号
+                    if (unit.Button != null) unit.Button.FontSize = value;
+                    if (unit.TitleText != null) unit.TitleText.FontSize = value;
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 尺寸与销毁
+
+        private static int CmdResize(string[] p)
+        {
+            if (s_ui == null) return 0;
+
+            int handle = int.Parse(p[1]);
+            int w = int.Parse(p[2]);
+            int h = int.Parse(p[3]);
+
+            s_ui.Invoke(new Action(delegate
+            {
+                Unit unit;
+                if (!s_units.TryGetValue(handle, out unit)) return;
+                SetWindowPos(unit.Source.Handle, IntPtr.Zero, 0, 0, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            }));
+            return 1;
+        }
+
+        private static int CmdDestroy(string[] p)
+        {
+            if (s_ui == null) return 0;
+
+            int handle = int.Parse(p[1]);
+            s_ui.Invoke(new Action(delegate
+            {
+                Unit unit;
+                if (!s_units.TryGetValue(handle, out unit)) return;
+                s_units.Remove(handle);
+                try { unit.Source.Dispose(); } catch { }
+            }));
+            return 1;
+        }
+
+        // ------------------------------------------------------------------
+        // 事件与工具
+
+        private static void RaiseEvent(Unit unit, int eventId, int arg)
+        {
+            EventCallback cb = s_cb;
+            if (cb == null) return;
+            try { cb(unit.Kind, unit.Handle, eventId, arg, IntPtr.Zero); }
+            catch { }
+        }
+
+        private sealed class Unit
+        {
+            public int Kind;
+            public int Handle;
+            public HwndSource Source;
+            public Border Root;
+            public Border TitleBar;
+            public TextBlock TitleText;
+            public Button Button;
+        }
+
+        private static string DecodeText(string b64)
+        {
+            if (string.IsNullOrEmpty(b64) || b64 == "-") return string.Empty;
+            try { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
+            catch { return string.Empty; }
+        }
+
+        private static Color ToColor(int colorref)
+        {
+            return Color.FromRgb(
+                (byte)(colorref & 0xFF),
+                (byte)((colorref >> 8) & 0xFF),
+                (byte)((colorref >> 16) & 0xFF));
+        }
+
+        private static Brush ToBrush(int colorref)
+        {
+            return new SolidColorBrush(ToColor(colorref));
+        }
+
+        private static Brush Shade(int colorref, double amount)
+        {
+            Color c = ToColor(colorref);
+            byte r = (byte)Math.Max(0, c.R - 255 * amount);
+            byte g = (byte)Math.Max(0, c.G - 255 * amount);
+            byte b = (byte)Math.Max(0, c.B - 255 * amount);
+            return new SolidColorBrush(Color.FromRgb(r, g, b));
+        }
+    }
+}

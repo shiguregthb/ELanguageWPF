@@ -1,0 +1,602 @@
+// ELanguageWPF - 组件窗口、属性与事件
+#include "fne.h"
+#include <string.h>
+
+HINSTANCE      g_hInst = NULL;
+PFN_NOTIFY_SYS g_notifySys = NULL;
+
+static const char* kUnitClass = "ELanguageWPF.UnitWnd";
+static BOOL        s_classReady = FALSE;
+
+// ---------------------------------------------------------------------------
+// 基础工具
+
+INT WINAPI NotifySys(INT nMsg, DWORD dwParam1, DWORD dwParam2)
+{
+    if (g_notifySys == NULL)
+        return 0;
+    return g_notifySys(nMsg, dwParam1, dwParam2);
+}
+
+void* MAlloc(size_t n)
+{
+    return (void*)NotifySys(NRS_MALLOC, (DWORD)n, 0);
+}
+
+void MFree(void* p)
+{
+    if (p)
+        NotifySys(NRS_MFREE, (DWORD)p, 0);
+}
+
+void CopyText(char* dst, size_t cap, const char* src)
+{
+    if (dst == NULL || cap == 0)
+        return;
+    dst[0] = '\0';
+    if (src == NULL)
+        return;
+    lstrcpynA(dst, src, (int)cap);
+    dst[cap - 1] = '\0';
+}
+
+static LPTSTR MAllocStr(const char* src)
+{
+    if (src == NULL)
+        src = "";
+    size_t n = strlen(src) + 1;
+    char* p = (char*)MAlloc(n);
+    if (p)
+        memcpy(p, src, n);
+    return p;
+}
+
+CUnit* UnitFromArg(PMDATA_INF pArgInf)
+{
+    if (pArgInf == NULL)
+        return NULL;
+    return (CUnit*)NotifySys(NRS_GET_AND_CHECK_UNIT_PTR,
+                             pArgInf[0].m_unit.m_dwFormID,
+                             pArgInf[0].m_unit.m_dwUnitID);
+}
+
+// ---------------------------------------------------------------------------
+// 组件注册表
+
+#define ELWP_MAX_UNITS 512
+static CUnit*           s_units[ELWP_MAX_UNITS];
+static INT              s_unitCount = 0;
+static CRITICAL_SECTION s_lock;
+static BOOL             s_lockReady = FALSE;
+
+static void EnsureLock()
+{
+    if (!s_lockReady)
+    {
+        InitializeCriticalSection(&s_lock);
+        s_lockReady = TRUE;
+    }
+}
+
+void RegisterUnit(CUnit* u)
+{
+    EnsureLock();
+    EnterCriticalSection(&s_lock);
+    if (s_unitCount < ELWP_MAX_UNITS)
+        s_units[s_unitCount++] = u;
+    LeaveCriticalSection(&s_lock);
+}
+
+void UnregisterUnit(CUnit* u)
+{
+    if (!s_lockReady)
+        return;
+    EnterCriticalSection(&s_lock);
+    for (INT i = 0; i < s_unitCount; i++)
+    {
+        if (s_units[i] == u)
+        {
+            s_units[i] = s_units[--s_unitCount];
+            break;
+        }
+    }
+    LeaveCriticalSection(&s_lock);
+}
+
+CUnit* FindUnitByBridge(INT bridgeHandle)
+{
+    if (bridgeHandle == 0 || !s_lockReady)
+        return NULL;
+    CUnit* found = NULL;
+    EnterCriticalSection(&s_lock);
+    for (INT i = 0; i < s_unitCount; i++)
+    {
+        if (s_units[i]->bridge == bridgeHandle)
+        {
+            found = s_units[i];
+            break;
+        }
+    }
+    LeaveCriticalSection(&s_lock);
+    return found;
+}
+
+// ---------------------------------------------------------------------------
+// 默认值与属性映射
+
+static void SetDefaults(CUnit* u, INT kind)
+{
+    ZeroMemory(&u->prop, sizeof(u->prop));
+    u->prop.magic    = ELWP_MAGIC;
+    u->prop.version  = ELWP_VERSION;
+    u->prop.kind     = kind;
+    u->prop.enabled  = 1;
+    u->prop.fontSize = 14;
+
+    switch (kind)
+    {
+    case K_WINDOW:
+        u->prop.bg     = RGB(255, 255, 255);
+        u->prop.fg     = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        CopyText(u->prop.title, sizeof(u->prop.title), "WPF 窗口");
+        break;
+    case K_PANEL:
+        u->prop.bg      = RGB(247, 247, 247);
+        u->prop.fg      = RGB(31, 31, 31);
+        u->prop.border  = RGB(224, 224, 224);
+        u->prop.radius  = 8;
+        u->prop.padding = 12;
+        break;
+    case K_BUTTON:
+        u->prop.bg       = RGB(15, 108, 189);
+        u->prop.fg       = RGB(255, 255, 255);
+        u->prop.border   = RGB(15, 108, 189);
+        u->prop.radius   = 6;
+        u->prop.fontSize = 14;
+        CopyText(u->prop.text, sizeof(u->prop.text), "按钮");
+        break;
+    }
+}
+
+static INT PropIdForIndex(INT kind, INT idx)
+{
+    switch (kind)
+    {
+    case K_WINDOW:
+        switch (idx)
+        {
+        case 8:  return P_TITLE;
+        case 9:  return P_BG;
+        case 10: return P_FG;
+        case 11: return P_RADIUS;
+        case 12: return P_BORDERLESS;
+        case 13: return P_BORDER;
+        }
+        break;
+    case K_PANEL:
+        switch (idx)
+        {
+        case 8:  return P_BG;
+        case 9:  return P_BORDER;
+        case 10: return P_RADIUS;
+        case 11: return P_PADDING;
+        }
+        break;
+    case K_BUTTON:
+        switch (idx)
+        {
+        case 8:   return P_TEXT;
+        case 9:   return P_BG;
+        case 10:  return P_FG;
+        case 11:  return P_RADIUS;
+        case 12:  return P_ENABLED;
+        case 13:  return P_FONTSIZE;
+        }
+        break;
+    }
+    return 0;
+}
+
+static void ApplyToHost(CUnit* u, INT propId, INT intValue, const char* gbkText)
+{
+    if (u->design || u->bridge == 0)
+    {
+        InvalidateRect(u->hWnd, NULL, TRUE);
+        return;
+    }
+    BridgeSet(u, propId, intValue, gbkText);
+}
+
+// ---------------------------------------------------------------------------
+// 属性读写
+
+static BOOL GetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
+{
+    if (u == NULL || v == NULL)
+        return FALSE;
+
+    RECT rc;
+    switch (idx)
+    {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    {
+        GetWindowRect(u->hWnd, &rc);
+        HWND parent = GetParent(u->hWnd);
+        POINT pt = { rc.left, rc.top };
+        if (parent)
+            ScreenToClient(parent, &pt);
+        if (idx == 0)      v->m_int = pt.x;
+        else if (idx == 1) v->m_int = pt.y;
+        else if (idx == 2) v->m_int = (INT)(rc.right - rc.left);
+        else               v->m_int = (INT)(rc.bottom - rc.top);
+        return TRUE;
+    }
+    case 4: v->m_szText = MAllocStr(u->prop.tag); return TRUE;
+    case 5: v->m_bool = IsWindowVisible(u->hWnd) ? TRUE : FALSE; return TRUE;
+    case 6: v->m_bool = IsWindowEnabled(u->hWnd) ? FALSE : TRUE; return TRUE;
+    case 7: v->m_int = 0; return TRUE;
+    }
+
+    INT pid = PropIdForIndex(u->kind, idx);
+    switch (pid)
+    {
+    case P_TITLE:      v->m_szText = MAllocStr(u->prop.title); return TRUE;
+    case P_TEXT:       v->m_szText = MAllocStr(u->prop.text);  return TRUE;
+    case P_BG:         v->m_clr = u->prop.bg; return TRUE;
+    case P_FG:         v->m_clr = u->prop.fg; return TRUE;
+    case P_BORDER:     v->m_clr = u->prop.border; return TRUE;
+    case P_RADIUS:     v->m_int = u->prop.radius; return TRUE;
+    case P_PADDING:    v->m_int = u->prop.padding; return TRUE;
+    case P_FONTSIZE:   v->m_int = u->prop.fontSize; return TRUE;
+    case P_ENABLED:    v->m_bool = u->prop.enabled ? TRUE : FALSE; return TRUE;
+    case P_BORDERLESS: v->m_bool = u->prop.borderless ? TRUE : FALSE; return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL SetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
+{
+    if (u == NULL || v == NULL)
+        return FALSE;
+
+    switch (idx)
+    {
+    case 0:
+    case 1:
+    case 2:
+    case 3:
+    {
+        RECT rc;
+        GetWindowRect(u->hWnd, &rc);
+        HWND parent = GetParent(u->hWnd);
+        POINT pt = { rc.left, rc.top };
+        if (parent)
+            ScreenToClient(parent, &pt);
+        INT x = pt.x, y = pt.y, cx = (INT)(rc.right - rc.left), cy = (INT)(rc.bottom - rc.top);
+        if (idx == 0)      x = v->m_int;
+        else if (idx == 1) y = v->m_int;
+        else if (idx == 2) cx = v->m_int;
+        else               cy = v->m_int;
+        SetWindowPos(u->hWnd, NULL, x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+        return TRUE;
+    }
+    case 4: CopyText(u->prop.tag, sizeof(u->prop.tag), v->m_szText); return TRUE;
+    case 5: ShowWindow(u->hWnd, v->m_bool ? SW_SHOW : SW_HIDE); return TRUE;
+    case 6: EnableWindow(u->hWnd, v->m_bool ? FALSE : TRUE); return TRUE;
+    case 7: return TRUE;
+    }
+
+    INT pid = PropIdForIndex(u->kind, idx);
+    INT ival = 0;
+    const char* text = NULL;
+
+    switch (pid)
+    {
+    case P_TITLE:
+        text = v->m_szText;
+        CopyText(u->prop.title, sizeof(u->prop.title), text);
+        break;
+    case P_TEXT:
+        text = v->m_szText;
+        CopyText(u->prop.text, sizeof(u->prop.text), text);
+        break;
+    case P_BG:         u->prop.bg = v->m_clr;      ival = (INT)v->m_clr; break;
+    case P_FG:         u->prop.fg = v->m_clr;      ival = (INT)v->m_clr; break;
+    case P_BORDER:     u->prop.border = v->m_clr;  ival = (INT)v->m_clr; break;
+    case P_RADIUS:     u->prop.radius = v->m_int;  ival = v->m_int; break;
+    case P_PADDING:    u->prop.padding = v->m_int; ival = v->m_int; break;
+    case P_FONTSIZE:   u->prop.fontSize = v->m_int; ival = v->m_int; break;
+    case P_ENABLED:    u->prop.enabled = v->m_bool ? 1 : 0; ival = u->prop.enabled; break;
+    case P_BORDERLESS: u->prop.borderless = v->m_bool ? 1 : 0; ival = u->prop.borderless; break;
+    default:
+        return FALSE;
+    }
+
+    ApplyToHost(u, pid, ival, text);
+    return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// 事件
+
+void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args)
+{
+    if (u == NULL || g_notifySys == NULL)
+        return;
+
+    EVENT_NOTIFY2 ev(u->formId, u->unitId, eventIndex);
+    ev.m_nArgCount = argCount;
+    for (INT i = 0; i < argCount && i < MAX_EVENT2_ARG_COUNT; i++)
+    {
+        ev.m_arg[i].m_inf.m_int = args[i];
+        ev.m_arg[i].m_inf.m_dtDataType = SDT_INT;
+        ev.m_arg[i].m_dwState = 0;
+    }
+    ev.m_blHasRetVal = FALSE;
+    ev.m_infRetData.m_dtDataType = _SDT_NULL;
+    NotifySys(NRS_EVENT_NOTIFY2, (DWORD)&ev, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 窗口过程
+
+static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    CUnit* u = (CUnit*)GetWindowLongPtrA(hWnd, GWLP_USERDATA);
+
+    switch (msg)
+    {
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hWnd, &ps);
+        RECT rc;
+        GetClientRect(hWnd, &rc);
+
+        if (u)
+        {
+            HBRUSH back = CreateSolidBrush(u->prop.bg);
+            FillRect(dc, &rc, back);
+            DeleteObject(back);
+
+            HBRUSH frame = CreateSolidBrush(u->prop.border);
+            FrameRect(dc, &rc, frame);
+            DeleteObject(frame);
+
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, u->prop.fg);
+
+            const char* label = "";
+            if (u->kind == K_BUTTON)      label = u->prop.text;
+            else if (u->kind == K_WINDOW) label = u->prop.title;
+
+            DrawTextA(dc, label, -1, &rc,
+                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        }
+        EndPaint(hWnd, &ps);
+        return 0;
+    }
+    case WM_SIZE:
+        if (u)
+        {
+            if (u->bridge)
+                BridgeResize(u);
+            if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0)
+            {
+                INT args[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
+                FireEvent(u, E_SIZE, 2, args);
+            }
+        }
+        return 0;
+    case WM_APP + 1:
+        if (u)
+        {
+            INT args[1] = { (INT)lParam };
+            FireEvent(u, (INT)wParam, 0, args);
+        }
+        return 0;
+    case WM_NCDESTROY:
+        if (u)
+        {
+            UnregisterUnit(u);
+            if (u->bridge)
+                BridgeDestroy(u);
+            SetWindowLongPtrA(hWnd, GWLP_USERDATA, 0);
+            delete u;
+        }
+        break;
+    }
+    return DefWindowProcA(hWnd, msg, wParam, lParam);
+}
+
+static BOOL EnsureClass()
+{
+    if (s_classReady)
+        return TRUE;
+    WNDCLASSEXA wc;
+    ZeroMemory(&wc, sizeof(wc));
+    wc.cbSize        = sizeof(wc);
+    wc.style         = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc   = UnitProc;
+    wc.hInstance     = g_hInst;
+    wc.hCursor       = LoadCursor(NULL, IDC_ARROW);
+    wc.lpszClassName = kUnitClass;
+    if (RegisterClassExA(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return FALSE;
+    s_classReady = TRUE;
+    return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// 创建（ITF_CREATE_UNIT 的三种实现）
+
+static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize,
+                              HWND hParentWnd, UINT uID,
+                              INT x, INT y, INT cx, INT cy,
+                              DWORD dwWinFormID, DWORD dwUnitID, BOOL blInDesignMode)
+{
+    if (!EnsureClass())
+        return NULL;
+
+    CUnit* u = new CUnit;
+    if (u == NULL)
+        return NULL;
+    ZeroMemory(u, sizeof(CUnit));
+
+    SetDefaults(u, kind);
+    if (pAllData && nAllDataSize == (INT)sizeof(UnitBlob))
+    {
+        UnitBlob* b = (UnitBlob*)pAllData;
+        if (b->magic == ELWP_MAGIC && b->version == ELWP_VERSION && b->kind == kind)
+            memcpy(&u->prop, b, sizeof(UnitBlob));
+    }
+
+    u->kind   = kind;
+    u->design = blInDesignMode;
+    u->formId = dwWinFormID;
+    u->unitId = dwUnitID;
+
+    u->hWnd = CreateWindowExA(0, kUnitClass, "",
+                              WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+                              x, y, cx, cy, hParentWnd,
+                              (HMENU)(UINT_PTR)uID, g_hInst, NULL);
+    if (u->hWnd == NULL)
+    {
+        delete u;
+        return NULL;
+    }
+
+    SetWindowLongPtrA(u->hWnd, GWLP_USERDATA, (LONG_PTR)u);
+    RegisterUnit(u);
+
+    if (!blInDesignMode)
+    {
+        if (BridgeInit())
+            u->bridge = BridgeCreate(u);
+        InvalidateRect(u->hWnd, NULL, TRUE);
+    }
+
+    return (HUNIT)u;
+}
+
+static HUNIT WINAPI Create_Window(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                  HWND hParentWnd, UINT uID, HMENU hMenu,
+                                  INT x, INT y, INT cx, INT cy,
+                                  DWORD dwWinFormID, DWORD dwUnitID,
+                                  HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)dwStyle; (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_WINDOW, pAllData, nAllDataSize, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Panel(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                 HWND hParentWnd, UINT uID, HMENU hMenu,
+                                 INT x, INT y, INT cx, INT cy,
+                                 DWORD dwWinFormID, DWORD dwUnitID,
+                                 HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)dwStyle; (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_PANEL, pAllData, nAllDataSize, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Button(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                  HWND hParentWnd, UINT uID, HMENU hMenu,
+                                  INT x, INT y, INT cx, INT cy,
+                                  DWORD dwWinFormID, DWORD dwUnitID,
+                                  HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)dwStyle; (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_BUTTON, pAllData, nAllDataSize, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+// ---------------------------------------------------------------------------
+// 其余接口
+
+static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
+                                         PUNIT_PROPERTY_VALUE pValue, LPTSTR* ppszTip)
+{
+    if (ppszTip)
+        *ppszTip = NULL;
+    return SetPropertyValue((CUnit*)hUnit, nIndex, pValue);
+}
+
+static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE pValue)
+{
+    return GetPropertyValue((CUnit*)hUnit, nIndex, pValue);
+}
+
+static HGLOBAL WINAPI GetAllPropertyData(HUNIT hUnit)
+{
+    CUnit* u = (CUnit*)hUnit;
+    if (u == NULL)
+        return NULL;
+    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof(UnitBlob));
+    if (h == NULL)
+        return NULL;
+    void* p = GlobalLock(h);
+    if (p)
+    {
+        memcpy(p, &u->prop, sizeof(UnitBlob));
+        GlobalUnlock(h);
+    }
+    return h;
+}
+
+static BOOL WINAPI PropertyUpdateUI(HUNIT hUnit, INT nIndex)
+{
+    (void)hUnit; (void)nIndex;
+    return TRUE;
+}
+
+static BOOL WINAPI NeedThisKey(HUNIT hUnit, WORD wKey)
+{
+    (void)hUnit; (void)wKey;
+    return FALSE;
+}
+
+static INT WINAPI NotifyReceiver(INT nMsg, DWORD dwParam1, DWORD dwParam2)
+{
+    if (nMsg == NU_GET_CREATE_SIZE_IN_DESIGNER)
+    {
+        if (dwParam1) *(INT*)dwParam1 = 240;
+        if (dwParam2) *(INT*)dwParam2 = 80;
+        return 1;
+    }
+    return 0;
+}
+
+static PFN_INTERFACE WINAPI MakeInterface(INT nInterfaceNO, PFN_CREATE_UNIT create)
+{
+    switch (nInterfaceNO)
+    {
+    case ITF_CREATE_UNIT:                 return (PFN_INTERFACE)create;
+    case ITF_NOTIFY_PROPERTY_CHANGED:     return (PFN_INTERFACE)NotifyPropertyChanged;
+    case ITF_GET_PROPERTY_DATA:           return (PFN_INTERFACE)GetPropertyData;
+    case ITF_GET_ALL_PROPERTY_DATA:       return (PFN_INTERFACE)GetAllPropertyData;
+    case ITF_PROPERTY_UPDATE_UI:          return (PFN_INTERFACE)PropertyUpdateUI;
+    case ITF_IS_NEED_THIS_KEY:            return (PFN_INTERFACE)NeedThisKey;
+    case ITF_GET_NOTIFY_RECEIVER:         return (PFN_INTERFACE)NotifyReceiver;
+    }
+    return NULL;
+}
+
+PFN_INTERFACE WINAPI Interface_Window(INT no)
+{
+    return MakeInterface(no, Create_Window);
+}
+PFN_INTERFACE WINAPI Interface_Panel(INT no)
+{
+    return MakeInterface(no, Create_Panel);
+}
+PFN_INTERFACE WINAPI Interface_Button(INT no)
+{
+    return MakeInterface(no, Create_Button);
+}

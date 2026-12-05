@@ -1,0 +1,33 @@
+# 本地 SDK 参考副本（由构建脚本从易语言安装目录生成，不分发）
+.sdk-ref/
+
+# 构建产物
+build/
+out/
+bin/
+obj/
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.res
+*.fne
+*.dll
+*.exe
+*.bak
+
+# 易语言工程临时文件
+*.e.bak
+*.ec.bak
+*.frm.bak
+
+# 编辑器
+.vs/
+.vscode/
+*.user
+*.suo
+
+# 系统
+Thumbs.db
+desktop.ini
