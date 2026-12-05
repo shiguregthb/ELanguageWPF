@@ -167,6 +167,26 @@ HWND FindHwndByBridge(INT bridgeHandle)
     return hWnd;
 }
 
+// 窗口过程里由 HWND 反查组件指针。
+// 注意：不能用 GWLP_USERDATA 存放，易语言的设计器/运行时会占用该槽位。
+CUnit* FindUnitByHwnd(HWND hWnd)
+{
+    if (hWnd == NULL || !s_lockReady)
+        return NULL;
+    CUnit* found = NULL;
+    EnterCriticalSection(&s_lock);
+    for (INT i = 0; i < s_unitCount; i++)
+    {
+        if (s_units[i]->hWnd == hWnd)
+        {
+            found = s_units[i];
+            break;
+        }
+    }
+    LeaveCriticalSection(&s_lock);
+    return found;
+}
+
 // ---------------------------------------------------------------------------
 // 默认值与属性映射
 
@@ -285,7 +305,11 @@ static BOOL GetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case 4: v->m_szText = u->prop.tag; return TRUE;
     case 5: v->m_bool = IsWindowVisible(u->hWnd) ? TRUE : FALSE; return TRUE;
     case 6: v->m_bool = IsWindowEnabled(u->hWnd) ? FALSE : TRUE; return TRUE;
-    case 7: v->m_int = 0; return TRUE;
+    case 7:
+        // UD_CURSOR：需要 pData/size 两个字段，只写 m_int 会留下未初始化的 size
+        v->m_data.m_pData = NULL;
+        v->m_data.m_nDataSize = 0;
+        return TRUE;
     }
 
     INT pid = PropIdForIndex(u->kind, idx);
@@ -395,7 +419,7 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args)
 
 static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
-    CUnit* u = (CUnit*)GetWindowLongPtrA(hWnd, GWLP_USERDATA);
+    CUnit* u = FindUnitByHwnd(hWnd);
 
     switch (msg)
     {
@@ -466,7 +490,6 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
             UnregisterUnit(u);
             if (u->bridge)
                 BridgeDestroy(u);
-            SetWindowLongPtrA(hWnd, GWLP_USERDATA, 0);
             delete u;
         }
         break;
@@ -555,7 +578,6 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     }
 
     Trace("create: hwnd=%p", (void*)u->hWnd);
-    SetWindowLongPtrA(u->hWnd, GWLP_USERDATA, (LONG_PTR)u);
     RegisterUnit(u);
 
     if (!blInDesignMode)
@@ -608,47 +630,69 @@ static HUNIT WINAPI Create_Button(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
 static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
                                          PUNIT_PROPERTY_VALUE pValue, LPTSTR* ppszTip)
 {
-    if (ppszTip)
-        *ppszTip = NULL;
-    Trace("setprop unit=%p idx=%d", (void*)hUnit, nIndex);
-
-    // 返回值含义是“是否需要重新创建组件才能应用该属性”。
-    // 本库所有属性都能原地生效，必须返回 FALSE，否则 IDE 会在每次改属性后重建组件。
-    CUnit* u = (CUnit*)hUnit;
-    if (u == NULL)
+    __try
+    {
+        if (ppszTip)
+            *ppszTip = NULL;
+        CUnit* u = (CUnit*)hUnit;
+        Trace("setprop unit=%p idx=%d int=%d ptr=%p", (void*)u, nIndex,
+              pValue ? pValue->m_int : 0, pValue ? (void*)pValue->m_szText : NULL);
+        if (u == NULL)
+            return FALSE;
+        SetPropertyValue(u, nIndex, pValue);
+        InvalidateRect(u->hWnd, NULL, TRUE);
         return FALSE;
-    SetPropertyValue(u, nIndex, pValue);
-    InvalidateRect(u->hWnd, NULL, TRUE);
-    return FALSE;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Trace("SEH setprop idx=%d", nIndex);
+        return FALSE;
+    }
 }
 
 static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE pValue)
 {
-    Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
-    return GetPropertyValue((CUnit*)hUnit, nIndex, pValue);
+    __try
+    {
+        Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
+        return GetPropertyValue((CUnit*)hUnit, nIndex, pValue);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Trace("SEH getprop idx=%d", nIndex);
+        return FALSE;
+    }
 }
 
 static HGLOBAL WINAPI GetAllPropertyData(HUNIT hUnit)
 {
-    CUnit* u = (CUnit*)hUnit;
-    if (u == NULL)
-        return NULL;
-    Trace("getall unit=%p size=%d", (void*)hUnit, (int)sizeof(UnitBlob));
-    HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof(UnitBlob));
-    if (h == NULL)
-        return NULL;
-    void* p = GlobalLock(h);
-    if (p)
+    __try
     {
-        memcpy(p, &u->prop, sizeof(UnitBlob));
-        GlobalUnlock(h);
+        CUnit* u = (CUnit*)hUnit;
+        if (u == NULL)
+            return NULL;
+        Trace("getall unit=%p size=%d", (void*)hUnit, (int)sizeof(UnitBlob));
+        HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof(UnitBlob));
+        if (h == NULL)
+            return NULL;
+        void* p = GlobalLock(h);
+        if (p)
+        {
+            memcpy(p, &u->prop, sizeof(UnitBlob));
+            GlobalUnlock(h);
+        }
+        return h;
     }
-    return h;
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Trace("SEH getall");
+        return NULL;
+    }
 }
 
 static BOOL WINAPI PropertyUpdateUI(HUNIT hUnit, INT nIndex)
 {
-    (void)hUnit; (void)nIndex;
+    Trace("updateui unit=%p idx=%d", (void*)hUnit, nIndex);
     return TRUE;
 }
 
@@ -660,6 +704,7 @@ static BOOL WINAPI NeedThisKey(HUNIT hUnit, WORD wKey)
 
 static INT WINAPI NotifyReceiver(INT nMsg, DWORD dwParam1, DWORD dwParam2)
 {
+    Trace("notifyrecv msg=%d p1=%p p2=%p", nMsg, (void*)dwParam1, (void*)dwParam2);
     if (nMsg == NU_GET_CREATE_SIZE_IN_DESIGNER)
     {
         if (dwParam1) *(INT*)dwParam1 = 240;
