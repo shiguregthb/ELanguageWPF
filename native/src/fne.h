@@ -73,6 +73,7 @@ struct CUnit
     DWORD     formId;
     DWORD     unitId;
     UnitBlob  prop;
+    HUNIT     eUnit;      // 易系统 CWnd*（NAS_CREATE_CWND_OBJECT_FROM_HWND），即返回给 IDE 的 HUNIT
     INT       bridge;     // 托管侧返回的句柄，0 表示未创建
 };
 

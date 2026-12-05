@@ -25,6 +25,10 @@ static INT WINAPI DemoNotify(INT nMsg, DWORD p1, DWORD p2)
                ((PEVENT_NOTIFY2)(INT_PTR)p1)->m_nEventIndex,
                ((PEVENT_NOTIFY2)(INT_PTR)p1)->m_nArgCount);
         return 1;
+    case NAS_CREATE_CWND_OBJECT_FROM_HWND:
+        return (INT)p1;
+    case NAS_DELETE_CWND_OBJECT:
+        return 1;
     }
     return 0;
 }

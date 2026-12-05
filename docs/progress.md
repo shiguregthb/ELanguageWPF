@@ -33,6 +33,20 @@
 - `fnesim`：模拟易语言运行时的完整调用序列，3 个组件全部通过 —— 设计期创建、属性逐项往返（14/12/14）、属性数据块保存与重建、成员命令、运行期创建（WPF 子窗口出现）、事件（窗口尺寸 2 参数 / 按钮与容器单击 0 参数）、销毁。
 - 待验证：在易语言 5.95 IDE 中加载 `.fne`、工具箱拖放、属性面板、事件表、运行期交互（清单见 [ide-test.md](ide-test.md)）。
 
+### 2026-12-05 · 真正根因：HUNIT 必须是易系统创建的 CWnd*
+
+对照 Delphi SDK 的 `ELib_RegControl` 实现发现关键约定：库不能把自己的对象指针当作 HUNIT 返回，必须先调用 `NAS_CREATE_CWND_OBJECT_FROM_HWND` 让易系统为组件窗口创建 CWnd 对象，并以该对象作为 HUNIT；后续所有 `ITF_*` 回调收到的 `hUnit` 也是这个 CWnd*，需要库自己映射回内部对象。
+
+我们之前直接把 `CUnit*` 当 HUNIT 返回，IDE 把它当成 CWnd*/内部结构使用，于是出现：无法选中、改属性崩溃、容器拖入崩溃、保存后位置错乱。之前的 `GWLP_USERDATA` 冲突是次要问题。
+
+修复（build 8）：
+
+- 创建时调用 `NAS_CREATE_CWND_OBJECT_FROM_HWND` 取得 `eUnit` 并作为 HUNIT 返回；销毁时 `NAS_DELETE_CWND_OBJECT`；
+- 所有属性回调按 `eUnit` 反查组件（`FindUnitByHUnit`）；
+- 成员命令按 `formID/unitID` 反查（`FindUnitByIDs`），不再依赖 `NRS_GET_AND_CHECK_UNIT_PTR`；
+- `WU_GET_WND_PTR` 返回 `eUnit`；
+- `fnesim` 模拟 `NAS_*` 并回归通过；构建号 8。
+
 ### 2026-12-05 · 设计期崩溃复盘：疑似 GWLP_USERDATA 冲突
 
 现象（build 4 实测）：`WPF容器` 拖入即崩、进程消失；`WPF窗口`/`WPF按钮` 无法选中/移动/改属性。

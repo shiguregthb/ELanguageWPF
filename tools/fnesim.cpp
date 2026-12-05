@@ -67,6 +67,11 @@ static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
     case NRS_RUNTIME_ERR:
         printf("  runtime error: %s\n", (const char*)(INT_PTR)p1);
         return 1;
+
+    case NAS_CREATE_CWND_OBJECT_FROM_HWND:
+        return (INT)p1;   // 测试环境用 HWND 冒充 CWnd*
+    case NAS_DELETE_CWND_OBJECT:
+        return 1;
     }
     return 0;
 }

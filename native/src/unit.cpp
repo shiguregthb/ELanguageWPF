@@ -78,13 +78,14 @@ void CopyText(char* dst, size_t cap, const char* src)
     dst[cap - 1] = '\0';
 }
 
+static CUnit* FindUnitByIDs(DWORD formId, DWORD unitId);
+
 CUnit* UnitFromArg(PMDATA_INF pArgInf)
 {
     if (pArgInf == NULL)
         return NULL;
-    return (CUnit*)NotifySys(NRS_GET_AND_CHECK_UNIT_PTR,
-                             pArgInf[0].m_unit.m_dwFormID,
-                             pArgInf[0].m_unit.m_dwUnitID);
+    return FindUnitByIDs(pArgInf[0].m_unit.m_dwFormID,
+                         pArgInf[0].m_unit.m_dwUnitID);
 }
 
 // ---------------------------------------------------------------------------
@@ -165,6 +166,44 @@ HWND FindHwndByBridge(INT bridgeHandle)
     }
     LeaveCriticalSection(&s_lock);
     return hWnd;
+}
+
+// 按 HUNIT（易系统 CWnd*）反查组件：所有接口回调收到的是这个句柄，不是 CUnit*
+CUnit* FindUnitByHUnit(HUNIT hUnit)
+{
+    if (hUnit == 0 || !s_lockReady)
+        return NULL;
+    CUnit* found = NULL;
+    EnterCriticalSection(&s_lock);
+    for (INT i = 0; i < s_unitCount; i++)
+    {
+        if (s_units[i]->eUnit == hUnit)
+        {
+            found = s_units[i];
+            break;
+        }
+    }
+    LeaveCriticalSection(&s_lock);
+    return found;
+}
+
+// 按 formID/unitID 查（成员命令、事件都用它）
+CUnit* FindUnitByIDs(DWORD formId, DWORD unitId)
+{
+    if (!s_lockReady)
+        return NULL;
+    CUnit* found = NULL;
+    EnterCriticalSection(&s_lock);
+    for (INT i = 0; i < s_unitCount; i++)
+    {
+        if (s_units[i]->formId == formId && s_units[i]->unitId == unitId)
+        {
+            found = s_units[i];
+            break;
+        }
+    }
+    LeaveCriticalSection(&s_lock);
+    return found;
 }
 
 // 窗口过程里由 HWND 反查组件指针。
@@ -474,9 +513,10 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         return 0;
     case WU_GET_WND_PTR:
-        // 支持库/IDE 通过该消息由 HWND 反查组件指针，设计期选中、运行期事件反馈都要用
-        Trace("wndptr hwnd=%p unit=%p", (void*)hWnd, (void*)u);
-        return (LRESULT)u;
+        // 运行时/IDE 通过该消息由 HWND 反查“组件对象”，必须返回易系统创建的 CWnd*（即 HUNIT）
+        Trace("wndptr hwnd=%p unit=%p eunit=%p", (void*)hWnd, (void*)u,
+              u ? (void*)(UINT_PTR)u->eUnit : NULL);
+        return u ? (LRESULT)u->eUnit : 0;
     case WM_APP + 1:
         if (u)
         {
@@ -490,6 +530,8 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
             UnregisterUnit(u);
             if (u->bridge)
                 BridgeDestroy(u);
+            if (u->eUnit)
+                NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eUnit, 0);
             delete u;
         }
         break;
@@ -578,17 +620,39 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     }
 
     Trace("create: hwnd=%p", (void*)u->hWnd);
+
+    // 让易系统为这个 HWND 创建一个 CWnd 对象，作为返回给 IDE 的 HUNIT。
+    // 直接返回自己的指针会让 IDE 把它当 CWnd* 用，导致选中/属性操作崩溃。
+    u->eUnit = (HUNIT)NotifySys(NAS_CREATE_CWND_OBJECT_FROM_HWND,
+                                (DWORD)(UINT_PTR)u->hWnd, 0);
+    if (u->eUnit == 0)
+    {
+        if (g_notifySys == NULL)
+        {
+            // 独立测试环境（没有易运行时）用 HWND 顶替
+            u->eUnit = (HUNIT)(UINT_PTR)u->hWnd;
+        }
+        else
+        {
+            Trace("create: NAS_CREATE_CWND_OBJECT_FROM_HWND failed");
+            DestroyWindow(u->hWnd);
+            delete u;
+            return NULL;
+        }
+    }
+
     RegisterUnit(u);
 
     if (!blInDesignMode)
     {
         if (BridgeInit())
             u->bridge = BridgeCreate(u);
-        InvalidateRect(u->hWnd, NULL, TRUE);
     }
+    InvalidateRect(u->hWnd, NULL, TRUE);
 
-    Trace("create ok hwnd=%p unit=%p bridge=%d", (void*)u->hWnd, (void*)u, u->bridge);
-    return (HUNIT)u;
+    Trace("create ok hwnd=%p unit=%p eunit=%p bridge=%d",
+          (void*)u->hWnd, (void*)u, (void*)(UINT_PTR)u->eUnit, u->bridge);
+    return (HUNIT)u->eUnit;
 }
 
 static HUNIT WINAPI Create_Window(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
@@ -634,7 +698,7 @@ static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
     {
         if (ppszTip)
             *ppszTip = NULL;
-        CUnit* u = (CUnit*)hUnit;
+        CUnit* u = FindUnitByHUnit(hUnit);
         Trace("setprop unit=%p idx=%d int=%d ptr=%p", (void*)u, nIndex,
               pValue ? pValue->m_int : 0, pValue ? (void*)pValue->m_szText : NULL);
         if (u == NULL)
@@ -655,7 +719,7 @@ static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE
     __try
     {
         Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
-        return GetPropertyValue((CUnit*)hUnit, nIndex, pValue);
+        return GetPropertyValue(FindUnitByHUnit(hUnit), nIndex, pValue);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -668,7 +732,7 @@ static HGLOBAL WINAPI GetAllPropertyData(HUNIT hUnit)
 {
     __try
     {
-        CUnit* u = (CUnit*)hUnit;
+        CUnit* u = FindUnitByHUnit(hUnit);
         if (u == NULL)
             return NULL;
         Trace("getall unit=%p size=%d", (void*)hUnit, (int)sizeof(UnitBlob));
