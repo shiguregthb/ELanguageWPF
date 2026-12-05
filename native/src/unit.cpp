@@ -468,6 +468,32 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
 
             DrawTextA(dc, label, -1, &rc,
                       DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+            if (!u->bgSampled)
+            {
+                HWND parent = GetParent(hWnd);
+                if (parent)
+                {
+                    HDC pdc = GetDC(parent);
+                    if (pdc)
+                    {
+                        POINT pt = { 2, 2 };
+                        ClientToScreen(hWnd, &pt);
+                        ScreenToClient(parent, &pt);
+                        COLORREF c = GetPixel(pdc, pt.x, pt.y);
+                        ReleaseDC(parent, pdc);
+                        if (c != CLR_INVALID)
+                        {
+                            u->parentBg = c;
+                            if (u->bridge)
+                                BridgeSetParentBg(u, c);
+                            if (u->design)
+                                InvalidateRect(hWnd, NULL, TRUE);
+                        }
+                    }
+                }
+                u->bgSampled = TRUE;
+            }
         }
         EndPaint(hWnd, &ps);
         return 0;
@@ -477,7 +503,6 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
     case WM_SIZE:
         if (u)
         {
-            ApplyWindowRegion(u->hWnd, (int)LOWORD(lParam), (int)HIWORD(lParam), u->prop.radius);
             if (u->bridge)
                 BridgeResize(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0)
@@ -644,7 +669,6 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     }
 
     RegisterUnit(u);
-    ApplyWindowRegion(u->hWnd, cx, cy, u->prop.radius);
 
     if (!blInDesignMode)
     {

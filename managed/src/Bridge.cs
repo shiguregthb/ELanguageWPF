@@ -54,6 +54,7 @@ namespace ELanguageWPF
                     case "set":     return CmdSet(p);
                     case "resize":  return CmdResize(p);
                     case "destroy": return CmdDestroy(p);
+                    case "bgp":     return CmdParentBg(p);
                     case "ping":    return 1;
                 }
                 return 0;
@@ -237,13 +238,46 @@ namespace ELanguageWPF
                     Cursor = Cursors.Hand,
                     Child = label,
                     IsEnabled = enabled,
+                    Focusable = true,
                     Opacity = enabled ? 1.0 : 0.55
                 };
+                btn.MouseEnter += delegate { unit.Hover = true; UpdateButtonBg(unit); };
+                btn.MouseLeave += delegate { unit.Hover = false; unit.Pressed = false; UpdateButtonBg(unit); };
                 btn.MouseLeftButtonDown += delegate
                 {
+                    if (!btn.IsEnabled) return;
+                    unit.Pressed = true;
+                    UpdateButtonBg(unit);
+                    btn.CaptureMouse();
+                    btn.Focus();
+                };
+                btn.MouseLeftButtonUp += delegate
+                {
+                    if (!unit.Pressed) return;
+                    unit.Pressed = false;
+                    btn.ReleaseMouseCapture();
+                    UpdateButtonBg(unit);
                     RaiseEvent(unit, 0, 0);
                 };
+                btn.GotFocus += delegate
+                {
+                    btn.BorderThickness = new Thickness(1);
+                    btn.BorderBrush = fgBrush;
+                };
+                btn.LostFocus += delegate
+                {
+                    btn.BorderThickness = new Thickness(0);
+                };
+                btn.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
+                {
+                    if (e.Key == Key.Enter || e.Key == Key.Space)
+                    {
+                        RaiseEvent(unit, 0, 0);
+                        e.Handled = true;
+                    }
+                };
                 unit.Root = btn;
+                unit.BgColor = bg;
                 unit.Label = label;
             }
 
@@ -287,7 +321,9 @@ namespace ELanguageWPF
                     if (unit.TitleText != null) unit.TitleText.Text = text;
                     break;
                 case 2: // 背景色
-                    if (unit.Root != null) unit.Root.Background = ToBrush(value);
+                    unit.BgColor = value;
+                    if (unit.Label != null) UpdateButtonBg(unit);
+                    else if (unit.Root != null) unit.Root.Background = ToBrush(value);
                     break;
                 case 3: // 前景色
                     if (unit.TitleText != null) unit.TitleText.Foreground = ToBrush(value);
@@ -341,6 +377,20 @@ namespace ELanguageWPF
             return 1;
         }
 
+        private static int CmdParentBg(string[] p)
+        {
+            if (s_ui == null) return 0;
+            int handle = int.Parse(p[1]);
+            int color = int.Parse(p[2]);
+            s_ui.Invoke(new Action(delegate
+            {
+                Unit unit;
+                if (!s_units.TryGetValue(handle, out unit)) return;
+                if (unit.Host != null) unit.Host.Background = ToBrush(color);
+            }));
+            return 1;
+        }
+
         private static int CmdDestroy(string[] p)
         {
             if (s_ui == null) return 0;
@@ -370,9 +420,21 @@ namespace ELanguageWPF
             catch { }
         }
 
+        private static void UpdateButtonBg(Unit unit)
+        {
+            if (unit.Root == null || unit.Label == null) return;
+            Color c = ToColor(unit.BgColor);
+            double f = unit.Pressed ? 0.80 : (unit.Hover ? 0.92 : 1.0);
+            unit.Root.Background = new SolidColorBrush(Color.FromRgb(
+                (byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f)));
+        }
+
         private sealed class Unit
         {
             public int Kind;
+            public int BgColor;
+            public bool Hover;
+            public bool Pressed;
             public int Handle;
             public HwndSource Source;
             public Border Root;

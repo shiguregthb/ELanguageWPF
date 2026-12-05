@@ -318,7 +318,6 @@ INT BridgeCreate(CUnit* u)
     SetWindowLongPtrA(wpf, GWL_STYLE, style);
     SetWindowPos(wpf, NULL, 0, 0, cw, ch,
                  SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    ApplyWindowRegion(wpf, cw, ch, u->prop.radius);
 
     Trace("bridge create unit=%p handle=%d", (void*)u, (int)r);
     return (INT)r;
@@ -338,13 +337,6 @@ void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText)
     DWORD r = 0;
     Invoke(cmd, &r);
 
-    if (propId == P_RADIUS)
-    {
-        RECT rc;
-        GetClientRect(u->hWnd, &rc);
-        ApplyWindowRegion((HWND)(INT_PTR)u->bridge, (int)(rc.right - rc.left),
-                           (int)(rc.bottom - rc.top), u->prop.radius);
-    }
 }
 
 void BridgeResize(CUnit* u)
@@ -364,7 +356,17 @@ void BridgeResize(CUnit* u)
 
     DWORD r = 0;
     Invoke(cmd, &r);
-    ApplyWindowRegion((HWND)(INT_PTR)u->bridge, cw, ch, u->prop.radius);
+}
+
+void BridgeSetParentBg(CUnit* u, COLORREF color)
+{
+    if (!g_ok || u == NULL || u->bridge == 0)
+        return;
+    std::string cmd = "bgp|";
+    AppendInt(cmd, u->bridge); cmd += "|";
+    AppendInt(cmd, (INT)color);
+    DWORD r = 0;
+    Invoke(cmd, &r);
 }
 
 void BridgeDestroy(CUnit* u)
