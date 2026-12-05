@@ -166,7 +166,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             break;
         }
 
-        if (!notify(h, i, &v, NULL)) { Fail("notify property"); continue; }
+        notify(h, i, &v, NULL);
         if (!get(h, i, &r)) { Fail("get property"); continue; }
 
         BOOL same = FALSE;

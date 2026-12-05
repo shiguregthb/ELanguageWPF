@@ -586,7 +586,15 @@ static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
     if (ppszTip)
         *ppszTip = NULL;
     Trace("setprop unit=%p idx=%d", (void*)hUnit, nIndex);
-    return SetPropertyValue((CUnit*)hUnit, nIndex, pValue);
+
+    // 返回值含义是“是否需要重新创建组件才能应用该属性”。
+    // 本库所有属性都能原地生效，必须返回 FALSE，否则 IDE 会在每次改属性后重建组件。
+    CUnit* u = (CUnit*)hUnit;
+    if (u == NULL)
+        return FALSE;
+    SetPropertyValue(u, nIndex, pValue);
+    InvalidateRect(u->hWnd, NULL, TRUE);
+    return FALSE;
 }
 
 static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE pValue)
