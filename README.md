@@ -37,7 +37,7 @@ samples/    易语言示例（拖放步骤 + 可粘贴代码）
 tools/      构建与辅助脚本
 ```
 
-示例入口：[samples/A01-A03](samples/A01-A03/README.md)。
+示例入口：[samples/A01-A03](samples/A01-A03/README.md)。新增组件见 [docs/contributing.md](docs/contributing.md)。
 
 ## 构建
 

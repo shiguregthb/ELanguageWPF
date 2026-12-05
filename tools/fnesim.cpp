@@ -166,7 +166,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             break;
         }
 
-        notify(h, i, &v, NULL);
+        // 返回值语义：是否需要重建组件。本库必须始终返回 FALSE。
+        if (notify(h, i, &v, NULL) != FALSE) { Fail("notify asked for recreate"); continue; }
         if (!get(h, i, &r)) { Fail("get property"); continue; }
 
         BOOL same = FALSE;
@@ -201,13 +202,21 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     {
         LPBYTE data = (LPBYTE)GlobalLock(blob);
         DWORD magic = data ? *(DWORD*)data : 0;
-        GlobalUnlock(blob);
         if (magic != 0x50574C45) Fail("blob magic");
 
         HUNIT h2 = create(data, (INT)blobSize, 0, parent, 200 + index, NULL,
                           10, 10, 200, 80, 1, 200 + index, NULL, TRUE);
+        GlobalUnlock(blob);
         if (!h2) Fail("create from saved blob");
         GlobalFree(blob);
+    }
+
+    // 非法/过短属性块：必须回退默认值而不是崩溃
+    {
+        BYTE junk[16] = { 0 };
+        HUNIT h3 = create(junk, (INT)sizeof(junk), 0, parent, 250 + index, NULL,
+                          10, 10, 120, 40, 1, 250 + index, NULL, TRUE);
+        if (!h3) Fail("create with junk blob");
     }
 
     // 成员命令：取句柄（参数 [0] 为 MUNIT）
