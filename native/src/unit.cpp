@@ -474,10 +474,14 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
     switch (msg)
     {
     case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
-    case WM_RBUTTONDOWN:
+    case WM_RBUTTONDOWN: case WM_RBUTTONUP:
     case WM_NCHITTEST: case WM_MOUSEACTIVATE: case WM_GETDLGCODE:
-    case WM_SETFOCUS: case WM_KILLFOCUS:
+    case WM_SETFOCUS: case WM_KILLFOCUS: case WM_CREATE: case WM_DESTROY:
         Trace("msg 0x%04X hwnd=%p", msg, (void*)hWnd);
+        break;
+    default:
+        if (msg >= WM_APP && msg <= WM_APP + 200)
+            Trace("appmsg 0x%04X hwnd=%p", msg, (void*)hWnd);
         break;
     }
     return DefWindowProcA(hWnd, msg, wParam, lParam);
@@ -667,6 +671,7 @@ static INT WINAPI NotifyReceiver(INT nMsg, DWORD dwParam1, DWORD dwParam2)
 
 static PFN_INTERFACE WINAPI MakeInterface(INT nInterfaceNO, PFN_CREATE_UNIT create)
 {
+    Trace("itf %d", nInterfaceNO);
     switch (nInterfaceNO)
     {
     case ITF_CREATE_UNIT:                 return (PFN_INTERFACE)create;
