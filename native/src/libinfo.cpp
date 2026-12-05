@@ -182,7 +182,7 @@ static LIB_INFO s_libInfo =
     LIB_FORMAT_VER,
     _T("7E2F4C1A9B3D4A6E8C215D0F1B2A3C4D"),
     1, 0,
-    20,
+    21,
     3, 0, 3, 0,
     _T("易语言WPF组件库"),
     1,

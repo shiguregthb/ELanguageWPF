@@ -205,6 +205,41 @@ void ApplyWindowRegion(HWND h, int w, int hgt, int radius)
         DeleteObject(rgn);
 }
 
+// 采样组件四周的屏幕颜色：按钮叠在容器上时也能取到容器底色，而不是父窗体底色
+static COLORREF SampleSurroundColor(HWND hWnd)
+{
+    RECT wr;
+    GetWindowRect(hWnd, &wr);
+    HDC sdc = GetDC(NULL);
+    if (sdc == NULL) return RGB(240, 240, 240);
+    POINT pts[8] =
+    {
+        { wr.left - 3, wr.top + 3 }, { wr.right + 3, wr.top + 3 },
+        { wr.left - 3, wr.bottom - 3 }, { wr.right + 3, wr.bottom - 3 },
+        { wr.left + 3, wr.top - 3 }, { wr.right - 3, wr.top - 3 },
+        { wr.left + 3, wr.bottom + 3 }, { wr.right - 3, wr.bottom + 3 }
+    };
+    COLORREF vals[8];
+    int n = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        COLORREF c = GetPixel(sdc, pts[i].x, pts[i].y);
+        if (c != CLR_INVALID)
+            vals[n++] = c;
+    }
+    ReleaseDC(NULL, sdc);
+    if (n == 0) return RGB(240, 240, 240);
+    int best = 0, bestCount = 0;
+    for (int i = 0; i < n; i++)
+    {
+        int cnt = 0;
+        for (int j = 0; j < n; j++)
+            if (vals[j] == vals[i]) cnt++;
+        if (cnt > bestCount) { bestCount = cnt; best = i; }
+    }
+    return vals[best];
+}
+
 CUnit* FindUnitByIDs(DWORD formId, DWORD unitId)
 {
     if (!s_lockReady)
@@ -471,27 +506,12 @@ static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
 
             if (!u->bgSampled)
             {
-                HWND parent = GetParent(hWnd);
-                if (parent)
-                {
-                    HDC pdc = GetDC(parent);
-                    if (pdc)
-                    {
-                        POINT pt = { 2, 2 };
-                        ClientToScreen(hWnd, &pt);
-                        ScreenToClient(parent, &pt);
-                        COLORREF c = GetPixel(pdc, pt.x, pt.y);
-                        ReleaseDC(parent, pdc);
-                        if (c != CLR_INVALID)
-                        {
-                            u->parentBg = c;
-                            if (u->bridge)
-                                BridgeSetParentBg(u, c);
-                            if (u->design)
-                                InvalidateRect(hWnd, NULL, TRUE);
-                        }
-                    }
-                }
+                COLORREF c = SampleSurroundColor(hWnd);
+                u->parentBg = c;
+                if (u->bridge)
+                    BridgeSetParentBg(u, c);
+                if (u->design)
+                    InvalidateRect(hWnd, NULL, TRUE);
                 u->bgSampled = TRUE;
             }
         }
