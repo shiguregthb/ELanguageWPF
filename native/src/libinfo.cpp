@@ -618,7 +618,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF标签"), _WT("WpfLabel"), _WT("显示文字的标签"),
         1, s_labelCmdIdx, LDT_WIN_UNIT, 1017,
         1, s_labelEvents,
-        41, s_labelProps,
+        35, s_labelProps,
         Interface_Label,
         0, NULL,
     },
