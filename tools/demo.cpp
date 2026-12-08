@@ -878,7 +878,9 @@ int main(int argc, char** argv)
             GetFullPathNameA("build\\tools\\test.gaf", 260, gaf, NULL);
             lstrcpyA(url, "http://127.0.0.1:8877/test.gaf");
             SetTextProp(27, g_units[1], 0, png);
-            SetTextProp(27, g_units[1], 25, "IDLE");            SetIntProp(27, g_units[1], 1, 1);
+            SetTextProp(27, g_units[1], 25, "IDLE");
+            MDATA_INF seq = CallMember(27, 2001, 4, png);
+            printf("sequences:\n%s\n", seq.m_pText ? seq.m_pText : "(empty)");            SetIntProp(27, g_units[1], 1, 1);
             SetTextProp(27, g_units[2], 0, apng);
             SetIntProp(27, g_units[2], 1, 1);
             SetTextProp(27, g_units[3], 0, gaf);

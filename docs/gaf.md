@@ -36,7 +36,6 @@ C:\Users\HUAWEI\Downloads\D3449_1_3.png
 - GAF atlas `displayScale=1.667` 时，图集像素坐标换算到内容坐标（pivot/宽高除以 displayScale）；
 - 图集矩形对比：D3445 的 21 个元素矩形与 atlas 图像内容一致；
 - build 138 对齐 roco 页游播放器：根 timeline `Spirit`、`sequences.IDLE` 帧区间、内容包围盒居中、atlas `displayScale`；
-- D3445 的 `sequences.IDLE = 1–5`，所以只循环 5 帧是文件本身如此；完整动作可试 `ATTACK`（22–29）等；
 - 网络 GAF：自动解析图集相对路径并下载全部 PNG；
 - 网络缓存：`%LOCALAPPDATA%\ELanguageWPF\imagecache`；
 - TLS 1.2（网络图片/GAF）；

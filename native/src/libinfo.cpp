@@ -56,6 +56,7 @@ extern "C" void __cdecl Cmd_GetProgressText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetImageHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetImageSource(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetImageSource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetImageSequences(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ReloadImage(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetLinkHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetLinkText(PMDATA_INF, INT, PMDATA_INF);
@@ -1070,6 +1071,7 @@ static CMD_INFO s_cmds[] =
     { _WT("显示提示"), _WT("ShowTip"), _WT("显示提示气泡"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("隐藏提示"), _WT("HideTip"), _WT("隐藏提示气泡"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置提示文本"), _WT("SetTipText"), _WT("设置提示文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("导出动画序列表"), _WT("GetImageSequences"), _WT("返回本地 GAF 的 sequences 表：代码块名 + TAB + 帧数；可选参数 GAF 路径"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1162,6 +1164,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ShowTip,
     Cmd_HideTip,
     Cmd_SetTipText,
+    Cmd_GetImageSequences,
 };
 
 static const char* const s_cmdNames[] =
@@ -1254,6 +1257,7 @@ static const char* const s_cmdNames[] =
     "Cmd_ShowTip",
     "Cmd_HideTip",
     "Cmd_SetTipText",
+    "Cmd_GetImageSequences",
     NULL,
 };
 
@@ -1284,7 +1288,7 @@ static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 6
 static INT s_numberCmdIdx[] = { 67, 64, 65, 66 };
 static INT s_sliderCmdIdx[] = { 68, 69, 70, 71 };
 static INT s_progressCmdIdx[] = { 72, 73, 74, 75 };
-static INT s_imageBoxCmdIdx[] = { 76, 77, 78, 79 };
+static INT s_imageBoxCmdIdx[] = { 76, 77, 78, 79, 88 };
 static INT s_linkCmdIdx[] = { 80, 81, 82, 83 };
 static INT s_tipCmdIdx[] = { 84, 85, 86, 87 };
 
@@ -1511,7 +1515,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF图片框"), _WT("WpfImage"), _WT("本地/网络图片，支持 GIF/APNG/GAF"),
-        4, s_imageBoxCmdIdx, LDT_WIN_UNIT, 1028,
+        5, s_imageBoxCmdIdx, LDT_WIN_UNIT, 1028,
         2, s_imageEvents,
         34, s_imageProps,
         Interface_Image,

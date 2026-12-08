@@ -16,6 +16,9 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
+#include <vector>
+#include <set>
 #include <windowsx.h>
 #pragma comment(lib, "advapi32.lib")
 
@@ -5967,6 +5970,140 @@ extern "C" void __cdecl Cmd_SetImageSource(PMDATA_INF pRet, INT nArgCount, PMDAT
     CopyApiText(u->prop.imageSource, sizeof(u->prop.imageSource), text);
     UpdateImageChild(u);
     if (u->bridgeId) BridgeSet(u, P_IMAGE_SOURCE, 0, u->prop.imageSource);
+}
+
+static unsigned int GafU32(const std::vector<unsigned char>& d, size_t o)
+{
+    if (o + 4 > d.size()) return 0;
+    return (unsigned int)d[o] | ((unsigned int)d[o + 1] << 8) |
+           ((unsigned int)d[o + 2] << 16) | ((unsigned int)d[o + 3] << 24);
+}
+
+static unsigned short GafU16(const std::vector<unsigned char>& d, size_t o)
+{
+    if (o + 2 > d.size()) return 0;
+    return (unsigned short)((unsigned int)d[o] | ((unsigned int)d[o + 1] << 8));
+}
+
+static void ParseGafSequences(const std::vector<unsigned char>& d, size_t pos, size_t end,
+                              std::set<std::string>& seen, std::string& out)
+{
+    if (pos + 4 > end) return;
+    unsigned int count = GafU32(d, pos);
+    pos += 4;
+    for (unsigned int i = 0; i < count && pos + 2 <= end; i++)
+    {
+        unsigned int n = GafU16(d, pos);
+        pos += 2;
+        if (pos + n > end) return;
+        std::string name((const char*)&d[pos], n);
+        pos += n;
+        if (pos + 4 > end) return;
+        unsigned short start = GafU16(d, pos);
+        unsigned short stop = GafU16(d, pos + 2);
+        pos += 4;
+        if (name.empty() || seen.count(name)) continue;
+        seen.insert(name);
+        unsigned int frames = stop >= start ? (unsigned int)(stop - start + 1) : 0;
+        char line[256];
+        wsprintfA(line, "%s\t%u", name.c_str(), frames);
+        out += line;
+        out += "\r\n";
+    }
+}
+
+static void WalkGafTags(const std::vector<unsigned char>& d, size_t pos, size_t end,
+                        std::set<std::string>& seen, std::string& out, int depth)
+{
+    if (depth > 6) return;
+    while (pos + 6 <= end)
+    {
+        short type = (short)GafU16(d, pos);
+        int len = (int)GafU32(d, pos + 2);
+        if (type == 0 || len < 0 || pos + 6 + (size_t)len > end) break;
+        size_t payload = pos + 6;
+        size_t tagEnd = payload + (size_t)len;
+        if (type == 6)
+        {
+            ParseGafSequences(d, payload, tagEnd, seen, out);
+        }
+        else if (type == 13)
+        {
+            size_t p = payload + 32; // id + frameCount + bounds rect + pivot point
+            if (p < tagEnd)
+            {
+                unsigned char hasLink = d[p++];
+                if (hasLink)
+                {
+                    unsigned int n = GafU16(d, p);
+                    p += 2 + n;
+                }
+                WalkGafTags(d, p, tagEnd, seen, out, depth + 1);
+            }
+        }
+        pos = tagEnd;
+    }
+}
+
+// 读取 GAF 的 sequences 表：每行“代码块名 <TAB> 帧数”。
+static bool ReadGafSequenceTable(const char* path, std::string& out)
+{
+    out.clear();
+    if (path == NULL || path[0] == 0) return false;
+    FILE* f = NULL;
+    int wn = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+    if (wn > 0)
+    {
+        std::vector<wchar_t> wp(wn);
+        MultiByteToWideChar(CP_UTF8, 0, path, -1, &wp[0], wn);
+        f = _wfopen(&wp[0], L"rb");
+    }
+    if (f == NULL) f = fopen(path, "rb");
+    if (f == NULL) return false;
+
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size < 12 || size > 64 * 1024 * 1024)
+    {
+        fclose(f);
+        return false;
+    }
+    std::vector<unsigned char> data((size_t)size);
+    if (fread(&data[0], 1, (size_t)size, f) != (size_t)size)
+    {
+        fclose(f);
+        return false;
+    }
+    fclose(f);
+
+    size_t pos = 10;
+    {
+        unsigned int n = GafU32(data, pos);
+        pos += 4 + (size_t)n * 4;
+        if (pos + 4 > data.size()) return false;
+        n = GafU32(data, pos);
+        pos += 4 + (size_t)n * 4;
+    }
+    if (pos >= data.size()) return false;
+
+    std::set<std::string> seen;
+    WalkGafTags(data, pos, data.size(), seen, out, 0);
+    return !out.empty();
+}
+
+extern "C" void __cdecl Cmd_GetImageSequences(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    std::string table;
+    const char* pathArg = nArgCount > 1 ? CmdTextArg(nArgCount, pArgInf) : NULL;
+    if (pathArg != NULL && pathArg[0] != 0)
+        ReadGafSequenceTable(pathArg, table);
+    else if (u != NULL && u->kind == K_IMAGE)
+        ReadGafSequenceTable(u->prop.imageSource, table);
+    pRet->m_pText = CloneGbkText(table.c_str());
+    pRet->m_dtDataType = SDT_TEXT;
 }
 
 extern "C" void __cdecl Cmd_GetImageSource(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
