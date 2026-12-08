@@ -569,6 +569,7 @@ static void ClampProps(CUnit* u)
     u->prop.progressSystemStyle = u->prop.progressSystemStyle ? 1 : 0;
     u->prop.progressImageMode = u->prop.progressImageMode ? 1 : 0;
     ClampText(u->prop.imageSource, sizeof(u->prop.imageSource));
+    ClampText(u->prop.imageAnim, sizeof(u->prop.imageAnim));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
@@ -900,6 +901,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.labelBorderWidth = 1;
         u->prop.imageMode = 0;
         CopyGbk(u->prop.imageSource, sizeof(u->prop.imageSource), "");
+        CopyGbk(u->prop.imageAnim, sizeof(u->prop.imageAnim), "");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1608,6 +1610,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 22: return P_TRANSPARENT_BG;
         case 23: return P_LABEL_FROST;
         case 24: return P_FROST_BLUR;
+        case 25: return P_IMAGE_ANIM;
         }
         break;
     case K_POPUP:
@@ -1858,6 +1861,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_PROGRESS_THUMBIMAGE:v->m_szText = u->prop.progressThumbImage; return TRUE;
     case P_PROGRESS_IMAGEMODE:v->m_int = u->prop.progressImageMode; return TRUE;
     case P_IMAGE_SOURCE:   v->m_szText = u->prop.imageSource; return TRUE;
+    case P_IMAGE_ANIM:     v->m_szText = u->prop.imageAnim; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2829,6 +2833,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_IMAGE_SOURCE:
         text = v->m_szText;
         CopyApiText(u->prop.imageSource, sizeof(u->prop.imageSource), text);
+        break;
+    case P_IMAGE_ANIM:
+        text = v->m_szText;
+        CopyApiText(u->prop.imageAnim, sizeof(u->prop.imageAnim), text);
         break;
     case P_RADIO_GROUP:
         text = v->m_szText;

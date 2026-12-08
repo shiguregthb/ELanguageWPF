@@ -2570,10 +2570,11 @@ namespace ELanguageWPF
             };
 
             string source = TrimPath(Text.FromBytes(c.Prop.ImageSource));
+            string animName = TrimPath(Text.FromBytes(c.Prop.ImageAnim));
             if (source.Length == 0)
                 status.Text = "未设置图片";
             else
-                ImageSourceLoader.Load(source, apply);
+                ImageSourceLoader.Load(source, apply, animName);
 
             content.MouseLeftButtonUp += delegate { Raise(c.Id, Const.EV_CLICK, 0, null); };
             return root;
@@ -3277,6 +3278,7 @@ namespace ELanguageWPF
                 case Const.P_PROGRESS_THUMBIMAGE:CopyString(ref c.Prop.ProgressThumbImage, text); break;
                 case Const.P_PROGRESS_IMAGEMODE:c.Prop.ProgressImageMode = cmd.IntValue; break;
                 case Const.P_IMAGE_SOURCE:    CopyString(ref c.Prop.ImageSource, text); break;
+                case Const.P_IMAGE_ANIM:      CopyString(ref c.Prop.ImageAnim, text); break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

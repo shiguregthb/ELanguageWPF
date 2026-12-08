@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 22
+#define ELWP_BLOB_VERSION 23
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        128
+#define ELWP_BUILD        129
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -204,7 +204,8 @@ enum ELWP_PROP
     P_PROGRESS_FILLIMAGE = 131,
     P_PROGRESS_THUMBIMAGE = 132,
     P_PROGRESS_IMAGEMODE = 133,
-    P_IMAGE_SOURCE    = 134
+    P_IMAGE_SOURCE    = 134,
+    P_IMAGE_ANIM      = 136
 };
 
 enum ELWP_EFFECT
@@ -379,6 +380,7 @@ struct UnitBlob
 
     // ---- v22：图片框 ----
     char     imageSource[520];
+    char     imageAnim[64];
 };
 #pragma pack(pop)
 

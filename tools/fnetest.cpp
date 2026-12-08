@@ -70,7 +70,7 @@ int main(int argc, char** argv)
     Expect(li->m_pCmdsFunc != NULL, "command functions");
     Expect(li->m_pfnNotify != NULL, "notify function");
 
-    static const int kPropCount[28] = { 38, 24, 39, 32, 26, 25, 22, 25, 22, 22, 22, 31, 43, 32, 22, 28, 41, 43, 40, 41, 41, 42, 42, 42, 43, 44, 49, 33 };
+    static const int kPropCount[28] = { 38, 24, 39, 32, 26, 25, 22, 25, 22, 22, 22, 31, 43, 32, 22, 28, 41, 43, 40, 41, 41, 42, 42, 42, 43, 44, 49, 34 };
     static const int kEventCount[28] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 2, 1, 1, 1, 2 };
     static const int kCmdCount[28] = { 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 6, 6, 12, 2, 2, 2, 13, 4, 4, 4, 4 };
     static const unsigned kIcon[28] = { 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028 };

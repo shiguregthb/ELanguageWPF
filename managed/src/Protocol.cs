@@ -261,6 +261,8 @@ namespace ELanguageWPF
         public int ProgressImageMode;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
         public byte[] ImageSource;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+        public byte[] ImageAnim;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -467,6 +469,7 @@ namespace ELanguageWPF
         public const int P_PROGRESS_THUMBIMAGE = 132;
         public const int P_PROGRESS_IMAGEMODE = 133;
         public const int P_IMAGE_SOURCE = 134;
+        public const int P_IMAGE_ANIM = 136;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

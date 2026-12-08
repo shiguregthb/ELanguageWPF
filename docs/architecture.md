@@ -1,4 +1,4 @@
-# 架构设计（build 128，从零重写）
+# 架构设计（build 129，从零重写）
 
 ## 1. 目标
 
@@ -151,13 +151,13 @@ tabHideHeader, tabHeaderBg, tabHeaderSel, tabHeaderFg, tabImageFile[260],
 tabPageBg, tabDefaultColors, tabHeaderW, tabHeaderH, tabHeaderNav,
 labelTransparent, labelBorderless, labelBorderWidth, labelFrost, labelFrostBlur,
 editHint[128], editMultiline, editReadOnly, editMaxLength,
-passwordChar[32], checkedState, radioGroup[32], checkedBg, checkedFg, comboItems[512], selectedIndex, comboEditable, numberValue, numberMin, numberMax, numberStep, numberDecimals, sliderMin, sliderMax, sliderValue, sliderStep, sliderOrient, sliderShowValue, progressMin, progressMax, progressValue, progressOrient, progressShowText, progressIndeterminate, progressSystemStyle, progressBgImage[260], progressFillImage[260], progressThumbImage[260], progressImageMode, imageSource[520]
+passwordChar[32], checkedState, radioGroup[32], checkedBg, checkedFg, comboItems[512], selectedIndex, comboEditable, numberValue, numberMin, numberMax, numberStep, numberDecimals, sliderMin, sliderMax, sliderValue, sliderStep, sliderOrient, sliderShowValue, progressMin, progressMax, progressValue, progressOrient, progressShowText, progressIndeterminate, progressSystemStyle, progressBgImage[260], progressFillImage[260], progressThumbImage[260], progressImageMode, imageSource[520], imageAnim[64]
 ```
 
 - 布局附加属性（`dockEdge` / `gridRow` / `gridCol` / 行跨 / 列跨 / `pageIndex`）**所有子组件共用**；
 - v7 追加标签页当前页、展开状态、标签项文本；随后追加表头位置/文字方向/隐藏表头/表头配色/底图/底色/默认配色/表头宽高/翻页按钮；
 - v8–v11 追加标签的透明/无边框/边框粗细/磨砂/模糊半径；build 105 起 `labelFrost/labelFrostBlur` 作为**所有非窗口组件**的通用磨砂字段复用；
-- v12 追加编辑框的提示文字、多行、只读、最大长度；v13 追加密码框掩码字符；v14 追加复选框选中状态；v15 追加单选按钮组名；v16 追加切换按钮选中背景色/前景色；v17 起文本按全局 UTF-8/GBK 模式编码；v18 追加组合框项目/选中项/可编辑；v19 追加数值框数值/最小/最大/步长/小数位；v20 追加滑块范围/数值/步长/方向/显示数值；v21 追加进度条范围/数值/方向/图片/系统样式；v22 追加图片框地址。
+- v12 追加编辑框的提示文字、多行、只读、最大长度；v13 追加密码框掩码字符；v14 追加复选框选中状态；v15 追加单选按钮组名；v16 追加切换按钮选中背景色/前景色；v17 起文本按全局 UTF-8/GBK 模式编码；v18 追加组合框项目/选中项/可编辑；v19 追加数值框数值/最小/最大/步长/小数位；v20 追加滑块范围/数值/步长/方向/显示数值；v21 追加进度条范围/数值/方向/图片/系统样式；v22 追加图片框地址；v23 追加图片框 GAF 动画名。
 - `gridCols` / `gridRows` 是网格的行列定义文本，其余是堆叠/换行参数；
 - `imageFile` 为 PNG 路径，窗口/容器/按钮/标签共用；设置后自动关闭特效；
 - `menuOrient`/`menuImage`/`menuImageMode`/`menuOpacity`/`menuBlur` 控制菜单栏方向、底图、背景不透明度与磨砂；`menuOrient` 的 bit1 表示“置入标题栏”；

@@ -22,6 +22,11 @@ namespace ELanguageWPF
 
         public static AnimatedImage Load(string path)
         {
+            return Load(path, null);
+        }
+
+        public static AnimatedImage Load(string path, string animName)
+        {
             AnimatedImage result = new AnimatedImage();
             try
             {
@@ -42,7 +47,7 @@ namespace ELanguageWPF
                     return result;
                 }
                 if (isGaf)
-                    return GafDecoder.Decode(path);
+                    return GafDecoder.Decode(path, animName);
                 if (ext == ".gif")
                 {
                     GifBitmapDecoder dec = new GifBitmapDecoder(new Uri(path, UriKind.Absolute),

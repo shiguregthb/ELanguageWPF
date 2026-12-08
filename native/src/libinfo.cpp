@@ -654,7 +654,8 @@ static UNIT_PROPERTY s_imageProps[] =
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
     { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
-    FROST_PROPS
+    FROST_PROPS,
+    { _WT("动画"), _WT("animation"), _WT("GAF 的 timeline 名/ID，如 IDLE、ATTACK；空=自动选择"), UD_TEXT, _PROP_OS(OS_ALL), NULL }
 };
 
 static UNIT_PROPERTY s_groupProps[] =
@@ -1419,7 +1420,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF图片框"), _WT("WpfImage"), _WT("本地/网络图片，支持 GIF/APNG/GAF"),
         4, s_imageBoxCmdIdx, LDT_WIN_UNIT, 1028,
         2, s_imageEvents,
-        33, s_imageProps,
+        34, s_imageProps,
         Interface_Image,
         0, NULL,
     },

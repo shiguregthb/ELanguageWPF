@@ -40,6 +40,7 @@ namespace ELanguageWPF
         private sealed class Timeline
         {
             public int Id, FrameCount;
+            public string Linkage;
             public double X, Y, W, H;
             public List<AtlasElement> Elements = new List<AtlasElement>();
             public List<AtlasSource> Sources = new List<AtlasSource>();
@@ -48,6 +49,11 @@ namespace ELanguageWPF
         }
 
         public static AnimatedImage Decode(string path)
+        {
+            return Decode(path, null);
+        }
+
+        public static AnimatedImage Decode(string path, string animName)
         {
             AnimatedImage result = new AnimatedImage();
             try
@@ -100,6 +106,21 @@ namespace ELanguageWPF
                     }
 
                     Timeline chosen = null;
+                    if (!string.IsNullOrEmpty(animName))
+                    {
+                        foreach (Timeline t in timelines)
+                        {
+                            if (t.Frames.Count == 0 || t.Elements.Count == 0)
+                                continue;
+                            if (string.Equals(t.Linkage, animName, StringComparison.OrdinalIgnoreCase) ||
+                                t.Id.ToString() == animName)
+                            {
+                                chosen = t;
+                                break;
+                            }
+                        }
+                    }
+                    if (chosen == null)
                     foreach (Timeline t in timelines)
                     {
                         if (t.Elements.Count == 0 || t.Frames.Count == 0)
@@ -278,7 +299,7 @@ namespace ELanguageWPF
             tl.H = r.ReadSingle();
             r.ReadSingle(); r.ReadSingle(); // pivot
             bool hasLinkage = r.ReadByte() != 0;
-            if (hasLinkage) ReadString(r);
+            tl.Linkage = hasLinkage ? ReadString(r) : string.Empty;
             while (r.BaseStream.Position + 6 <= end)
             {
                 long tagStart = r.BaseStream.Position;

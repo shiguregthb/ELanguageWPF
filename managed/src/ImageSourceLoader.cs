@@ -37,15 +37,21 @@ namespace ELanguageWPF
 
         public static void Load(string source, Action<AnimatedImage> done)
         {
+            Load(source, done, null);
+        }
+
+        public static void Load(string source, Action<AnimatedImage> done, string animName)
+        {
             if (string.IsNullOrEmpty(source))
             {
                 done(null);
                 return;
             }
+            string cacheKey = source + "|" + (animName ?? string.Empty);
             AnimatedImage cached;
             lock (s_cache)
             {
-                if (s_cache.TryGetValue(source, out cached))
+                if (s_cache.TryGetValue(cacheKey, out cached))
                 {
                     done(cached);
                     return;
@@ -57,8 +63,8 @@ namespace ELanguageWPF
             {
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    AnimatedImage img = LoadRemote(uri);
-                    lock (s_cache) { s_cache[source] = img; }
+                    AnimatedImage img = LoadRemote(uri, animName);
+                    lock (s_cache) { s_cache[cacheKey] = img; }
                     if (Application.Current != null)
                         Application.Current.Dispatcher.BeginInvoke(new Action(delegate { done(img); }));
                     else
@@ -66,8 +72,8 @@ namespace ELanguageWPF
                 });
                 return;
             }
-            AnimatedImage local = AnimatedImage.Load(source);
-            lock (s_cache) { s_cache[source] = local; }
+            AnimatedImage local = AnimatedImage.Load(source, animName);
+            lock (s_cache) { s_cache[cacheKey] = local; }
             done(local);
         }
 
@@ -92,14 +98,15 @@ namespace ELanguageWPF
             }
         }
 
-        private static AnimatedImage LoadRemote(Uri uri)
+        private static AnimatedImage LoadRemote(Uri uri, string animName)
         {
-            string cacheDir = Path.Combine(GetCacheRoot(), Hash(uri.AbsoluteUri));
+            string cacheDir = Path.Combine(GetCacheRoot(),
+                Hash(uri.AbsoluteUri + "|" + (animName ?? string.Empty)));
             string gafCache = Path.Combine(cacheDir, "anim.gaf");
             try
             {
                 if (File.Exists(gafCache))
-                    return AnimatedImage.Load(gafCache);
+                    return AnimatedImage.Load(gafCache, animName);
                 Directory.CreateDirectory(cacheDir);
                 using (WebClient wc = NewClient())
                 {
@@ -125,7 +132,7 @@ namespace ELanguageWPF
                             }
                             catch { }
                         }
-                        return AnimatedImage.Load(gafCache);
+                        return AnimatedImage.Load(gafCache, animName);
                     }
 
                     string ext = Path.GetExtension(uri.AbsolutePath);
