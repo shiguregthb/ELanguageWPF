@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 111）
+# IDE 实测清单（易语言 5.95，build 112）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -52,6 +52,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne editdesign
 build\tools\demo.exe build\fne\ELanguageWPF.fne frost
 build\tools\demo.exe build\fne\ELanguageWPF.fne pwd
 build\tools\demo.exe build\fne\ELanguageWPF.fne rich
+build\tools\demo.exe build\fne\ELanguageWPF.fne richpaste
+build\tools\demo.exe build\fne\ELanguageWPF.fne richrtf
 build\tools\demo.exe build\fne\ELanguageWPF.fne check
 build\tools\demo.exe build\fne\ELanguageWPF.fne radio
 ```
@@ -79,7 +81,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne radio
 | 11g | 组件磨砂 | 编辑框/边框/分组框/标签页/按钮/菜单背景模糊、前景清晰；改「模糊半径」有变化 | `demo frost` 已验证 |
 | 11h | 编辑框透明背景 | 勾选「透明背景」后背景透出、边框保留 | `demo edit` 已验证 |
 | 11i | 密码框 | 掩码显示、「取文本」返回真实密码、提示/只读/透明/磨砂 | `demo pwd` / `pwdnative` / `pwdesign` 已验证 |
-| 11j | 富文本框 | 多行富文本、粗体/斜体/下划线/对齐、只读、提示/透明/磨砂 | `demo rich` / `richnative` / `richdesign` 已验证 |
+| 11j | 富文本框 | 多行富文本、粗体/斜体/下划线/对齐、只读、提示/透明/磨砂；粘贴 RTF 和图片、拖放、右键菜单 | `demo rich` / `richnative` / `richdesign` / `richpaste` / `richrtf` 已验证 |
 | 11k | 复选框 | 点击切换、「选中被改变」参数 1/0、禁用/背景/磨砂 | `demo check` / `checknative` / `checkdesign` 已验证 |
 | 11l | 单选按钮 | 同路径互斥（分组框内 + 窗口直连）、事件 0/1、磨砂 | `demo radio` / `radionative` / `radiodesign` 已验证 |
 | 12 | 运行（F5） | 占位框消失，出现真实 WPF 窗口；`_启动窗口` 默认隐藏 | 已验证（日志：`create kind=0` → `shown` → 子元素创建） |

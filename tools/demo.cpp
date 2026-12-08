@@ -64,6 +64,34 @@ static void SetTestClipboardImage()
     }
 }
 
+static void SetTestClipboardRtf()
+{
+    const char* rtf =
+        "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Microsoft YaHei;}}\\f0\\fs28 "
+        "普通文本  \\b 粗体\\b0   \\i 斜体\\i0   \\ul 下划线\\ulnone}";
+    if (!OpenClipboard(NULL))
+        return;
+    EmptyClipboard();
+    UINT fmt = RegisterClipboardFormatA("Rich Text Format");
+    if (fmt != 0)
+    {
+        int len = (int)strlen(rtf) + 1;
+        HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, len);
+        if (mem != NULL)
+        {
+            void* dst = GlobalLock(mem);
+            if (dst != NULL)
+            {
+                memcpy(dst, rtf, len);
+                GlobalUnlock(mem);
+                SetClipboardData(fmt, mem);
+            }
+        }
+    }
+    CloseClipboard();
+    printf("clipboard rtf set\n");
+}
+
 static void Pump(int ms)
 {
     DWORD end = GetTickCount() + ms;
@@ -237,6 +265,7 @@ int main(int argc, char** argv)
     if (radioDesignMode) { design = TRUE; radioMode = TRUE; }
     if (radioNativeMode) { nativeOnly = TRUE; radioMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
+    BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -254,9 +283,9 @@ int main(int argc, char** argv)
     }
 
     if (richPasteMode)
-    {
         SetTestClipboardImage();
-    }
+    if (richRtfMode)
+        SetTestClipboardRtf();
 
     // demo 进程自己感知 DPI，保证屏幕截图坐标与窗口坐标一致。
     {
@@ -569,6 +598,14 @@ int main(int argc, char** argv)
             SetBoolProp(19, g_units[5], 31, TRUE);
             SetIntProp(19, g_units[5], 32, 12);
         }
+    }
+    else if (richRtfMode)
+    {
+        // 富文本 RTF 粘贴：普通/粗体/斜体/下划线
+        Make(0, host, 40, 40, 620, 420, 101, design);
+        Make(19, host, 70, 100, 420, 200, 1202, design);
+        if (!design && g_unitCount >= 2)
+            SetTextProp(19, g_units[1], 0, "RTF 粘贴测试：");
     }
     else if (richPasteMode)
     {
@@ -1053,7 +1090,7 @@ int main(int argc, char** argv)
         Pump(400);
     }
 
-    if (richPasteMode && !design && g_unitCount >= 2)
+    if ((richPasteMode || richRtfMode) && !design && g_unitCount >= 2)
     {
         RECT cr;
         GetWindowRect((HWND)g_units[1], &cr);
@@ -1074,11 +1111,14 @@ int main(int argc, char** argv)
         keybd_event('V', 0, 0, 0);
         keybd_event('V', 0, KEYEVENTF_KEYUP, 0);
         keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
-        Pump(4000);
+        Pump(2000);
+        // 改提示文字会重建富文本框，用来验证 RTF/图片在重建后仍保留
+        SetTextProp(19, g_units[1], 1, richRtfMode ? "RTF 重建" : "重建后图片应保留");
+        Pump(1500);
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1140,6 +1180,7 @@ int main(int argc, char** argv)
                        richMode && nativeOnly ? "demo-rich-native.bmp" :
                        richMode ? "demo-rich.bmp" :
                        richPasteMode ? "demo-richpaste.bmp" :
+                       richRtfMode ? "demo-richrtf.bmp" :
                        pwdMode && design ? "demo-pwd-design.bmp" :
                        pwdMode && nativeOnly ? "demo-pwd-native.bmp" :
                        pwdMode ? "demo-pwd.bmp" :

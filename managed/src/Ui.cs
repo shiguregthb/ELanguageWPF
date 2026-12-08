@@ -64,6 +64,11 @@ namespace ELanguageWPF
             public readonly List<TextBlock> CaptionGlyphs = new List<TextBlock>();
             public TextBlock MaxGlyph;
             public RadioButton RadioControl;
+            public RichTextBox RichBox;
+            public Border RichFrame;
+            public TextBlock RichHint;
+            public string RichRtf;
+            public bool SuppressRichChanged;
 
             public Window Win;
             public Border Skin;
@@ -1508,7 +1513,15 @@ namespace ELanguageWPF
             frame.Child = content;
 
             RichTextBox rtb = new RichTextBox();
-            rtb.Document = CreateRichDocument(c, size);
+            rtb.Document = new FlowDocument { PagePadding = new Thickness(0) };
+            if (!string.IsNullOrEmpty(c.RichRtf) && LoadRichRtf(rtb, c.RichRtf))
+            {
+                // 保留上一次的富文本内容（含格式与图片）
+            }
+            else
+            {
+                rtb.Document = CreateRichDocument(c, size);
+            }
             rtb.IsReadOnly = c.Prop.EditReadOnly != 0;
             rtb.Background = Brushes.Transparent;
             rtb.BorderThickness = new Thickness(0);
@@ -1524,8 +1537,21 @@ namespace ELanguageWPF
                 default: rtb.VerticalContentAlignment = VerticalAlignment.Center; break;
             }
             rtb.SpellCheck.IsEnabled = false;
-            rtb.AllowDrop = false;   // 拖入图片同样会走 WPF 图片负载路径，直接禁用拖放
+            rtb.AllowDrop = true;
+            rtb.PreviewDrop += delegate(object s, DragEventArgs e)
+            {
+                e.Handled = true;
+                TextPointer pos = rtb.GetPositionFromPoint(e.GetPosition(rtb), true);
+                if (pos != null)
+                {
+                    rtb.CaretPosition = pos;
+                    rtb.Selection.Select(pos, pos);
+                }
+                PasteRichData(rtb, e.Data);
+            };
             content.Children.Add(rtb);
+            c.RichBox = rtb;
+            c.RichFrame = frame;
 
             TextBlock hint = null;
             string hintText = Text.FromBytes(c.Prop.EditHint);
@@ -1541,24 +1567,24 @@ namespace ELanguageWPF
                 hint.IsHitTestVisible = false;
                 hint.Visibility = RichTextOf(rtb).Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 content.Children.Add(hint);
+                c.RichHint = hint;
             }
 
             rtb.TextChanged += delegate
             {
+                if (c.SuppressRichChanged)
+                    return;
                 string text = RichTextOf(rtb);
                 CopyString(ref c.Prop.Text, text);
                 if (hint != null)
                     hint.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 Raise(c.Id, Const.EV_TEXT, 0, text);
             };
-            // WPF RichTextBox 粘贴图片会走 WpfPayload/IsolatedStorage，在部分环境直接卡死；
-            // 本组件只同步纯文本，图片粘贴没有持久化意义，直接安全忽略。
-            DataObject.AddPastingHandler(rtb, RichTextPasting);
-            CommandManager.AddPreviewExecutedHandler(rtb, RichTextPreviewExecuted);
+
+            // 不用 WPF 默认的 Paste：图片会走 WpfPayload/IsolatedStorage，部分环境直接卡死。
+            // 这里自己实现：位图/图片文件 -> InlineUIContainer，RTF -> TextRange.Load，纯文本 -> Selection.Text。
             rtb.Loaded += delegate
             {
-                // TextEditor 的 Paste 命令在模板应用后才挂上，必须在 Loaded 之后再替换，
-                // 否则它会把粘贴重新接回 WPF 的图片/IsolatedStorage 路径。
                 for (int i = rtb.CommandBindings.Count - 1; i >= 0; i--)
                 {
                     if (rtb.CommandBindings[i].Command == ApplicationCommands.Paste)
@@ -1580,7 +1606,7 @@ namespace ELanguageWPF
                         if ((ctrl && e.Key == Key.V) || (shift && e.Key == Key.Insert))
                         {
                             e.Handled = true;
-                            PasteRichPlainText(rtb);
+                            PasteRich(rtb);
                         }
                     };
                     win.PreviewKeyDown += keyHandler;
@@ -1591,94 +1617,380 @@ namespace ELanguageWPF
             {
                 bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
                 bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-                bool pasteKey = (ctrl && e.Key == Key.V) || (shift && e.Key == Key.Insert);
-                if (pasteKey)
+                if ((ctrl && e.Key == Key.V) || (shift && e.Key == Key.Insert))
                 {
                     e.Handled = true;
-                    PasteRichPlainText(rtb);
+                    PasteRich(rtb);
                 }
             };
-            // 去掉默认右键菜单里的「粘贴」，避免走 WPF 图片粘贴路径。
-            rtb.ContextMenu = null;
+            // 自定义右键菜单，保留剪切/复制/粘贴（粘贴走我们的富文本实现）。
+            ContextMenu menu = new ContextMenu();
+            menu.Items.Add(new MenuItem { Header = "剪切", Command = ApplicationCommands.Cut, CommandTarget = rtb });
+            menu.Items.Add(new MenuItem { Header = "复制", Command = ApplicationCommands.Copy, CommandTarget = rtb });
+            menu.Items.Add(new MenuItem { Header = "粘贴", Command = ApplicationCommands.Paste, CommandTarget = rtb });
+            rtb.ContextMenu = menu;
 
             return root;
         }
-        private static void RichTextPasting(object sender, DataObjectPastingEventArgs e)
-        {
-            try
-            {
-                IDataObject data = e.DataObject;
-                if (data != null &&
-                    (data.GetDataPresent(DataFormats.Bitmap) ||
-                     data.GetDataPresent(DataFormats.FileDrop)))
-                {
-                    e.CancelCommand();
-                }
-            }
-            catch
-            {
-                e.CancelCommand();
-            }
-        }
-
-        private static void RichTextPreviewExecuted(object sender, ExecutedRoutedEventArgs e)
-        {
-            if (e.Command == ApplicationCommands.Paste && ClipboardHasImage())
-                e.Handled = true;
-        }
-
-        private static bool ClipboardHasImage()
-        {
-            try
-            {
-                IDataObject data = Clipboard.GetDataObject();
-                return data != null &&
-                       (data.GetDataPresent(DataFormats.Bitmap) ||
-                        data.GetDataPresent(DataFormats.FileDrop));
-            }
-            catch
-            {
-                // 剪贴板被占用时宁可忽略粘贴，也不要让 WPF 走进图片粘贴的死路。
-                return true;
-            }
-        }
-
         private static void RichTextPasteCanExecute(object sender, CanExecuteRoutedEventArgs e)
         {
             e.CanExecute = true;
             e.Handled = true;
         }
 
-        // 自己处理粘贴：只接受纯文本，图片/文件直接忽略，避免 WPF 图片粘贴路径卡死。
         private static void RichTextPasteExecuted(object sender, ExecutedRoutedEventArgs e)
         {
             e.Handled = true;
-            PasteRichPlainText(sender as RichTextBox);
+            PasteRich(sender as RichTextBox);
         }
 
-        private static void PasteRichPlainText(RichTextBox rtb)
+        private static void PasteRich(RichTextBox rtb)
         {
-            if (rtb == null)
+            if (rtb == null || rtb.IsReadOnly)
                 return;
+            IDataObject data = null;
+            try { data = Clipboard.GetDataObject(); }
+            catch (Exception ex) { Bridge.Log("rich paste clipboard: " + ex.Message); }
+            PasteRichData(rtb, data);
+        }
+
+        private static void PasteRichData(RichTextBox rtb, IDataObject data)
+        {
+            if (rtb == null || rtb.IsReadOnly || data == null)
+                return;
+
+            if (data.GetDataPresent(DataFormats.Rtf))
+            {
+                string rtf = data.GetData(DataFormats.Rtf) as string;
+                if (!string.IsNullOrEmpty(rtf) && LoadRtfIntoSelection(rtb, rtf))
+                    return;
+            }
+
+            if (TryPasteRichImage(rtb, data))
+                return;
+
+            if (data.GetDataPresent(DataFormats.UnicodeText))
+            {
+                string text = data.GetData(DataFormats.UnicodeText) as string;
+                if (!string.IsNullOrEmpty(text))
+                    rtb.Selection.Text = text;
+            }
+        }
+
+        private static bool TryPasteRichImage(RichTextBox rtb, IDataObject data)
+        {
             try
             {
-                IDataObject data = Clipboard.GetDataObject();
-                if (data == null)
-                    return;
-                if (data.GetDataPresent(DataFormats.Bitmap) ||
-                    data.GetDataPresent(DataFormats.FileDrop))
-                    return;
-                if (data.GetDataPresent(DataFormats.UnicodeText))
+                BitmapSource src = null;
+                if (data.GetDataPresent(DataFormats.Bitmap))
+                    src = data.GetData(DataFormats.Bitmap) as BitmapSource;
+                if (src == null && data.GetDataPresent(DataFormats.Bitmap))
+                    src = Clipboard.GetImage();
+
+                if (src == null && data.GetDataPresent(DataFormats.FileDrop))
                 {
-                    string text = data.GetData(DataFormats.UnicodeText) as string;
-                    if (!string.IsNullOrEmpty(text))
-                        rtb.Selection.Text = text;
+                    string[] files = data.GetData(DataFormats.FileDrop) as string[];
+                    if (files != null)
+                    {
+                        foreach (string file in files)
+                        {
+                            string ext = Path.GetExtension(file).ToLowerInvariant();
+                            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" &&
+                                ext != ".bmp" && ext != ".gif" && ext != ".tif" && ext != ".tiff")
+                                continue;
+                            BitmapImage bi = new BitmapImage();
+                            bi.BeginInit();
+                            bi.UriSource = new Uri(file, UriKind.Absolute);
+                            bi.CacheOption = BitmapCacheOption.OnLoad;
+                            bi.EndInit();
+                            src = bi;
+                            break;
+                        }
+                    }
+                }
+
+                if (src == null)
+                    return false;
+                InsertRichImage(rtb, src);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("rich paste image: " + ex.Message);
+                return false;
+            }
+        }
+
+        // CF_BITMAP/截图经 WPF 转换后可能整张 alpha=0（看起来全透明）；这种图强制不透明。
+        private static BitmapSource EnsureOpaqueClipboardImage(BitmapSource src)
+        {
+            if (src == null)
+                return null;
+            if (src.Format != PixelFormats.Bgra32 && src.Format != PixelFormats.Pbgra32)
+                return src;
+            try
+            {
+                BitmapSource bgra = src.Format == PixelFormats.Bgra32
+                    ? src
+                    : new FormatConvertedBitmap(src, PixelFormats.Bgra32, null, 0);
+                int w = bgra.PixelWidth;
+                int h = bgra.PixelHeight;
+                int stride = w * 4;
+                byte[] pixels = new byte[stride * h];
+                bgra.CopyPixels(pixels, stride, 0);
+                bool anyAlpha = false;
+                for (int i = 3; i < pixels.Length; i += 4)
+                {
+                    if (pixels[i] != 0) { anyAlpha = true; break; }
+                }
+                if (anyAlpha)
+                    return src;
+                for (int i = 3; i < pixels.Length; i += 4)
+                    pixels[i] = 255;
+                BitmapSource opaque = BitmapSource.Create(w, h, 96, 96,
+                                                          PixelFormats.Bgra32, null, pixels, stride);
+                if (opaque.CanFreeze)
+                    opaque.Freeze();
+                return opaque;
+            }
+            catch { return src; }
+        }
+
+        private static void InsertRichImage(RichTextBox rtb, BitmapSource src)
+        {
+            src = EnsureOpaqueClipboardImage(src);
+            if (src == null)
+                return;
+            if (src.CanFreeze)
+                src.Freeze();
+
+            double maxW = rtb.ActualWidth > 80 ? rtb.ActualWidth - 24 : 420;
+            double maxH = 520;
+            double scale = Math.Min(1.0, Math.Min(maxW / Math.Max(1, src.PixelWidth),
+                                                 maxH / Math.Max(1, src.PixelHeight)));
+            Image img = new Image();
+            img.Source = src;
+            img.Width = Math.Max(16, src.PixelWidth * scale);
+            img.Height = Math.Max(16, src.PixelHeight * scale);
+            img.Stretch = Stretch.Uniform;
+
+            Paragraph p = rtb.CaretPosition.Paragraph;
+            if (p == null)
+            {
+                p = new Paragraph();
+                rtb.Document.Blocks.Add(p);
+                rtb.CaretPosition = p.ContentStart;
+            }
+            rtb.Selection.Text = string.Empty;
+            InlineUIContainer container = new InlineUIContainer(img);
+            container.BaselineAlignment = BaselineAlignment.Center;
+            p.Inlines.Add(container);
+            TextPointer after = container.ElementEnd.GetInsertionPosition(LogicalDirection.Forward);
+            if (after != null)
+                rtb.CaretPosition = after;
+            rtb.Dispatcher.BeginInvoke(new Action(delegate { rtb.ScrollToHome(); }),
+                                       DispatcherPriority.Background);
+        }
+
+        private static bool LoadRtfIntoSelection(RichTextBox rtb, string rtf)
+        {
+            try
+            {
+                using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(rtf)))
+                {
+                    TextRange range = new TextRange(rtb.Selection.Start, rtb.Selection.End);
+                    range.Load(ms, DataFormats.Rtf);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("rich paste rtf: " + ex.Message);
+                return false;
+            }
+        }
+
+        private static bool LoadRichRtf(RichTextBox rtb, string rtf)
+        {
+            try
+            {
+                using (MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(rtf)))
+                {
+                    TextRange range = new TextRange(rtb.Document.ContentStart, rtb.Document.ContentEnd);
+                    range.Load(ms, DataFormats.Rtf);
+                }
+                if (rtb.Document.Blocks.Count == 0)
+                    rtb.Document.Blocks.Add(new Paragraph());
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("rich load rtf: " + ex.Message);
+                return false;
+            }
+        }
+
+        private static string CaptureRichRtf(RichTextBox rtb)
+        {
+            if (rtb == null)
+                return null;
+            try
+            {
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    TextRange range = new TextRange(rtb.Document.ContentStart, rtb.Document.ContentEnd);
+                    range.Save(ms, DataFormats.Rtf);
+                    return Encoding.UTF8.GetString(ms.ToArray());
                 }
             }
             catch (Exception ex)
             {
-                Bridge.Log("richext paste: " + ex.Message);
+                Bridge.Log("rich save rtf: " + ex.Message);
+                return null;
             }
+        }
+
+        private static bool IsRichInPlaceProp(int propId)
+        {
+            switch (propId)
+            {
+                case Const.P_BG:
+                case Const.P_FG:
+                case Const.P_BORDER:
+                case Const.P_RADIUS:
+                case Const.P_PADDING:
+                case Const.P_MENU_OPACITY:
+                case Const.P_LABEL_BORDERLESS:
+                case Const.P_BORDER_WIDTH:
+                case Const.P_FONT_NAME:
+                case Const.P_FONTSIZE:
+                case Const.P_FONT_BOLD:
+                case Const.P_FONT_ITALIC:
+                case Const.P_FONT_UNDERLINE:
+                case Const.P_TEXT_ALIGN:
+                case Const.P_TEXT_VALIGN:
+                case Const.P_EDIT_READONLY:
+                case Const.P_ENABLED:
+                case Const.P_TRANSPARENT_BG:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static void ApplyRichStyle(Comp c, int propId)
+        {
+            if (c.RichFrame != null)
+            {
+                Color bg = ColorOf(c.Prop.Bg);
+                Color bd = ColorOf(c.Prop.Border);
+                double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+                bool transparentBg = c.Prop.LabelTransparent != 0;
+                if (c.Prop.LabelFrost != 0)
+                    c.RichFrame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+                else if (transparentBg)
+                    c.RichFrame.Background = Brushes.Transparent;
+                else
+                    c.RichFrame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+                c.RichFrame.BorderBrush = new SolidColorBrush(bd);
+                c.RichFrame.BorderThickness = c.Prop.LabelBorderless != 0
+                    ? new Thickness(0)
+                    : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+                c.RichFrame.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+                c.RichFrame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            }
+
+            RichTextBox rtb = c.RichBox;
+            if (rtb == null)
+                return;
+            rtb.IsReadOnly = c.Prop.EditReadOnly != 0;
+            rtb.IsEnabled = c.Prop.Enabled != 0;
+            switch (c.Prop.TextValign)
+            {
+                case 0: rtb.VerticalContentAlignment = VerticalAlignment.Top; break;
+                case 2: rtb.VerticalContentAlignment = VerticalAlignment.Bottom; break;
+                default: rtb.VerticalContentAlignment = VerticalAlignment.Center; break;
+            }
+
+            if (propId == Const.P_FONT_NAME || propId == Const.P_FONTSIZE ||
+                propId == Const.P_FONT_BOLD || propId == Const.P_FONT_ITALIC ||
+                propId == Const.P_FONT_UNDERLINE || propId == Const.P_TEXT_ALIGN ||
+                propId == Const.P_FG)
+            {
+                ApplyRichDocumentFormatting(rtb.Document, c);
+            }
+            if (c.RichHint != null)
+            {
+                c.RichHint.FontFamily = rtb.FontFamily;
+                c.RichHint.FontSize = c.Prop.FontSize;
+                c.RichHint.Visibility = RichTextOf(rtb).Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        private static void ApplyRichDocumentFormatting(FlowDocument doc, Comp c)
+        {
+            FontFamily family = UiFont;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                if (!string.IsNullOrEmpty(name))
+                    family = new FontFamily(name);
+            }
+            catch { }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            FontWeight weight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            FontStyle style = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            TextDecorationCollection deco = c.Prop.FontUnderline != 0 ? TextDecorations.Underline : null;
+            TextAlignment align = c.Prop.TextAlign == 0 ? TextAlignment.Left :
+                                  (c.Prop.TextAlign == 2 ? TextAlignment.Right : TextAlignment.Center);
+
+            doc.FontFamily = family;
+            doc.FontSize = size;
+            doc.FontWeight = weight;
+            doc.FontStyle = style;
+            doc.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            foreach (Block block in doc.Blocks)
+                ApplyRichBlockFormatting(block, family, size, weight, style, deco, align);
+        }
+
+        private static void ApplyRichBlockFormatting(Block block, FontFamily family, double size,
+                                                     FontWeight weight, FontStyle style,
+                                                     TextDecorationCollection deco, TextAlignment align)
+        {
+            Paragraph p = block as Paragraph;
+            if (p != null)
+            {
+                p.FontFamily = family;
+                p.FontSize = size;
+                p.FontWeight = weight;
+                p.FontStyle = style;
+                p.TextDecorations = deco;
+                p.TextAlignment = align;
+                foreach (Inline inline in p.Inlines)
+                    ApplyRichInlineFormatting(inline, family, size, weight, style, deco);
+            }
+            List list = block as List;
+            if (list != null)
+            {
+                foreach (ListItem item in list.ListItems)
+                    foreach (Block b in item.Blocks)
+                        ApplyRichBlockFormatting(b, family, size, weight, style, deco, align);
+            }
+        }
+
+        private static void ApplyRichInlineFormatting(Inline inline, FontFamily family, double size,
+                                                      FontWeight weight, FontStyle style,
+                                                      TextDecorationCollection deco)
+        {
+            inline.FontFamily = family;
+            inline.FontSize = size;
+            inline.FontWeight = weight;
+            inline.FontStyle = style;
+            inline.TextDecorations = deco;
+            Span span = inline as Span;
+            if (span != null)
+                foreach (Inline child in span.Inlines)
+                    ApplyRichInlineFormatting(child, family, size, weight, style, deco);
         }
 
         private static FlowDocument CreateRichDocument(Comp c, double size)
@@ -2249,6 +2561,26 @@ namespace ELanguageWPF
                     break;
                 case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
                 default: return;
+            }
+
+            if (c.Kind == Const.K_RICHTEXT)
+            {
+                if (cmd.PropId == Const.P_TEXT)
+                {
+                    c.RichRtf = null;
+                }
+                else if (IsRichInPlaceProp(cmd.PropId) && c.RichBox != null)
+                {
+                    ApplyRichStyle(c, cmd.PropId);
+                    RelayoutOwner(c);
+                    return;
+                }
+                else if (c.RichBox != null)
+                {
+                    string rtf = CaptureRichRtf(c.RichBox);
+                    if (rtf != null)
+                        c.RichRtf = rtf;
+                }
             }
 
             if (c.Kind == Const.K_WINDOW)
