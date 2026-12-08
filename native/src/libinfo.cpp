@@ -937,11 +937,6 @@ static ARG_INFO s_textArg[] =
 {
     { _WT("文本"), _WT("要加入/设置的文本"), 0, 0, SDT_TEXT, 0, 0 },
 };
-static ARG_INFO s_optionalTextArg[] =
-{
-    { _WT("GAF路径"), _WT("可选：本地 .gaf.bin 路径；留空则用组件图片地址"), 0, 1, SDT_TEXT, 0, 0 },
-};
-
 static ARG_INFO s_rtfArg[] =
 {
     { _WT("RTF"), _WT("RTF 格式的富文本内容"), 0, 0, SDT_TEXT, 0, 0 },
@@ -1076,7 +1071,7 @@ static CMD_INFO s_cmds[] =
     { _WT("显示提示"), _WT("ShowTip"), _WT("显示提示气泡"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("隐藏提示"), _WT("HideTip"), _WT("隐藏提示气泡"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置提示文本"), _WT("SetTipText"), _WT("设置提示文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
-    { _WT("导出动画序列表"), _WT("GetImageSequences"), _WT("返回本地 GAF 的 sequences 表：代码块名 + TAB + 帧数；可选参数 GAF 路径"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_optionalTextArg },
+    { _WT("导出动画序列表"), _WT("GetImageSequences"), _WT("返回本地 GAF 的 sequences 表：代码块名 + TAB + 帧数"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =

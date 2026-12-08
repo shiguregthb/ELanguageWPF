@@ -6097,10 +6097,7 @@ extern "C" void __cdecl Cmd_GetImageSequences(PMDATA_INF pRet, INT nArgCount, PM
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     std::string table;
-    const char* pathArg = nArgCount > 1 ? CmdTextArg(nArgCount, pArgInf) : NULL;
-    if (pathArg != NULL && pathArg[0] != 0)
-        ReadGafSequenceTable(pathArg, table);
-    else if (u != NULL && u->kind == K_IMAGE)
+    if (u != NULL && u->kind == K_IMAGE)
         ReadGafSequenceTable(u->prop.imageSource, table);
     pRet->m_pText = CloneGbkText(table.c_str());
     pRet->m_dtDataType = SDT_TEXT;
