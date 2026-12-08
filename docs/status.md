@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 116** · 库内组件 **23 类型 / 50 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 117** · 库内组件 **23 类型 / 51 命令** · 已安装到 `D:\Language-E\lib`
 
 ## 1. 组件总体清单
 
@@ -66,17 +66,17 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 116（23 类型 / 50 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 117（23 类型 / 51 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 23 类型 / 50 命令 / 图标 1001–1023 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 23 类型 / 51 命令 / 图标 1001–1023 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、文本/复选/单选事件 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/对齐/标签/编辑框） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 116（旧 build 23 已备份） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 117（旧 build 23 已备份） |
 
 ## 3. 总体进度表
 
@@ -90,7 +90,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | 🟡 部分 | 仅 A04 `WPF菜单` 基础版 |
 | M4 | 媒体、图形与富内容 | ⬜ 未开始 | E01–E07 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 116，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 117，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -131,12 +131,13 @@ E06 动画 · E07 变换
 | 2026-12-08 | build 114 | 新增 B07 `WPF切换按钮`（kind 22）：选中、选中前景色/选中背景色、字体/对齐、启用、背景/边框/圆角、透明/磨砂/组件效果；WPF 用 `ToggleButton` + 自定义模板（避免 Aero 覆盖选中色），原生回退 `BS_AUTOCHECKBOX | BS_PUSHLIKE`；属性块升到 v16 | `demo toggle`（点击事件 1→0、选中色/禁用/磨砂截图）、`demo togglenative`、`demo toggledesign`、`fnetest` 23/34、`fnesim` PASS、`smoke` PASS | 已安装 build 114 |
 | 2026-12-08 | build 115 | 全局 UTF-8/Unicode 模式：`置UTF8模式/取UTF8模式`、`转换为UTF8/转换为GBK`；所有现有及后续组件的文本/标题/菜单项/标签项/提示、事件参数、文本命令按 UTF-8 收发；内部 UTF-8 存储，原生 EDIT/按钮/设计期绘制改用宽字符，托管 `Text` 按模式解码；属性块升到 v17 | `demo utf8`（编辑框/富文本框/按钮/标签显示 emoji、中文、补充平面字符；`取文本` 返回 22 字节 UTF-8）、`fnetest` 23/38、`fnesim` PASS、`smoke` PASS、旧 GBK 模式全部回归 | 已安装 build 115；UTF-8 模式需在创建窗口前开启 |
 | 2026-12-08 | build 116 | 补充 UTF-8 字节集 API（`取/置UTF8文本字节`、`取/置UTF8标题字节`、`取/置UTF8菜单项字节`、`取/置UTF8标签项字节`，按组件句柄调用）；编辑框/密码框/富文本框新增 `导出文本/导入文本`，富文本框新增 `导出RTF/导入RTF`（UTF-8 文件） | `demo utf8`（字节集读写 22 字节；导出/导入 utf8-edit.txt、utf8-rich.txt、utf8-rich.rtf）、`fnetest` 23/50、`fnesim` PASS、`smoke` PASS | 已安装 build 116 |
+| 2026-12-08 | build 117 | 新增 `转换为UTF8字节集`（GBK 文本 → UTF-8 字节集），方便把易语言源码常量直接传给 `置UTF8文本字节/标题字节`；修正全局命令索引，确保 `取/置UTF8文本字节` 可用 | `demo utf8`（`取UTF8文本字节` 22 字节、字节集设置文本成功）、`fnetest` 23/51、`fnesim` PASS、`smoke` PASS | 已安装 build 117 |
 
 ## 5. 当前待办（按顺序）
 
 1. **B07 切换按钮** → B08 组合框 → B09 数值框 → B10 滑块 → B11 进度条；
 2. B12–B19 其余基础控件；
-3. IDE 内复测 build 116：支持库树 23 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮/切换按钮的拖放与运行期输入；UTF-8 模式、字节集读写、导出/导入；
+3. IDE 内复测 build 117：支持库树 23 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮/切换按钮的拖放与运行期输入；UTF-8 模式、字节集读写、导出/导入；
 4. 技术债：滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
    编辑框原生回退的圆角/边框颜色不生效（标准 EDIT 限制），组件效果在原生回退只对 WPF 生效。
 

@@ -723,7 +723,7 @@ int main(int argc, char** argv)
             MDATA_INF hw = CallMember(17, 1501, 0, NULL);   // 取编辑框句柄
             binArg[0].m_int = hw.m_int;
             binArg[0].m_dtDataType = SDT_INT;
-            g_lib->m_pCmdsFunc[38](&binRet, 1, binArg);   // 取UTF8文本字节
+            g_lib->m_pCmdsFunc[39](&binRet, 1, binArg);   // 取UTF8文本字节
             if (binRet.m_pBin)
             {
                 int blen = *(int*)(binRet.m_pBin + 4);
@@ -737,7 +737,7 @@ int main(int argc, char** argv)
                 binArg[1].m_pBin = bin;
                 binArg[1].m_dtDataType = SDT_BIN;
                 ZeroMemory(&binRet, sizeof(binRet));
-                g_lib->m_pCmdsFunc[39](&binRet, 2, binArg); // 置UTF8文本字节
+                g_lib->m_pCmdsFunc[40](&binRet, 2, binArg); // 置UTF8文本字节
                 free(bin);
                 Pump(800);
             }

@@ -41,6 +41,7 @@ extern "C" void __cdecl Cmd_GetUtf8ItemsBin(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8ItemsBin(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8TabItemsBin(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8TabItemsBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TextToUtf8Bin(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ExportText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ImportText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ExportRtf(PMDATA_INF, INT, PMDATA_INF);
@@ -730,6 +731,7 @@ static CMD_INFO s_cmds[] =
     { _WT("取UTF8模式"), _WT("GetUtf8Mode"), _WT("返回当前全局文本编码模式"), 1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("转换为UTF8"), _WT("TextToUtf8"), _WT("把 GBK 文本转换为 UTF-8 字节文本"), 1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("转换为GBK"), _WT("Utf8ToText"), _WT("把 UTF-8 字节文本转换为 GBK 文本"), 1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("转换为UTF8字节集"), _WT("TextToUtf8Bin"), _WT("把 GBK 文本转换为 UTF-8 字节集，可直接传给 置UTF8文本字节/标题字节"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取UTF8文本字节"), _WT("GetUtf8TextBin"), _WT("返回组件文本的 UTF-8 字节集"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
     { _WT("置UTF8文本字节"), _WT("SetUtf8TextBin"), _WT("用 UTF-8 字节集设置组件文本"), 1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_handleBinArgs },
     { _WT("取UTF8标题字节"), _WT("GetUtf8TitleBin"), _WT("返回组件标题的 UTF-8 字节集"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
@@ -784,6 +786,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetUtf8Mode,
     Cmd_TextToUtf8,
     Cmd_Utf8ToText,
+    Cmd_TextToUtf8Bin,
     Cmd_GetUtf8TextBin,
     Cmd_SetUtf8TextBin,
     Cmd_GetUtf8TitleBin,
@@ -838,6 +841,7 @@ static const char* const s_cmdNames[] =
     "Cmd_GetUtf8Mode",
     "Cmd_TextToUtf8",
     "Cmd_Utf8ToText",
+    "Cmd_TextToUtf8Bin",
     "Cmd_GetUtf8TextBin",
     "Cmd_SetUtf8TextBin",
     "Cmd_GetUtf8TitleBin",
@@ -870,9 +874,9 @@ static INT s_expandCmdIdx[] = { 16 };
 static INT s_splitCmdIdx[]  = { 17 };
 static INT s_popupCmdIdx[]  = { 18 };
 static INT s_labelCmdIdx[]  = { 20 };
-static INT s_editCmdIdx[]   = { 21, 11, 27, 28, 46, 47 };
-static INT s_passwordCmdIdx[] = { 22, 11, 27, 28, 46, 47 };
-static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32, 46, 47, 48, 49 };
+static INT s_editCmdIdx[]   = { 21, 11, 27, 28, 47, 48 };
+static INT s_passwordCmdIdx[] = { 22, 11, 27, 28, 47, 48 };
+static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32, 47, 48, 49, 50 };
 static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
 static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中

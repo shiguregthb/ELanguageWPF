@@ -4503,6 +4503,16 @@ extern "C" void __cdecl Cmd_SetUtf8ItemsBin(PMDATA_INF pRet, INT nArgCount, PMDA
 { Cmd_SetUtf8Field(pRet, nArgCount, pArgInf, 2); }
 extern "C" void __cdecl Cmd_GetUtf8TabItemsBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 { Cmd_GetUtf8Field(pRet, nArgCount, pArgInf, 3); }
+
+extern "C" void __cdecl Cmd_TextToUtf8Bin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    const char* gbk = (nArgCount > 0 && pArgInf && pArgInf[0].m_pText) ? pArgInf[0].m_pText : "";
+    char* utf8 = GbkToUtf8Alloc(gbk);
+    pRet->m_pBin = MakeBin(utf8, utf8 ? (int)strlen(utf8) : 0);
+    pRet->m_dtDataType = SDT_BIN;
+    if (utf8)
+        free(utf8);
+}
 extern "C" void __cdecl Cmd_SetUtf8TabItemsBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 { Cmd_SetUtf8Field(pRet, nArgCount, pArgInf, 3); }
 
