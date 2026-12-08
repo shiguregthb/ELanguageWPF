@@ -251,6 +251,7 @@ namespace ELanguageWPF
     {
         public const int WM_APP = 0x8000;
         public const int MsgCommand = WM_APP + 100;
+        public const int MsgGetRtf = WM_APP + 101;
 
         public const int BC_CREATE = 1;
         public const int BC_SET = 2;
@@ -380,6 +381,11 @@ namespace ELanguageWPF
         public const int P_PWD_CHAR = 90;
         public const int P_CHECKED = 91;
         public const int P_RADIO_GROUP = 92;
+        public const int P_APPEND_TEXT = 93;
+        public const int P_APPEND_RTF = 94;
+        public const int P_SET_RTF = 95;
+        public const int P_APPEND_IMAGE = 96;
+        public const int P_CLEAR = 97;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -162,6 +162,24 @@ static BOOL SaveWindowBmp(HWND hwnd, const char* path)
     return ok;
 }
 
+static MDATA_INF CallMember(int typeIndex, int unitId, int cmdPos, const char* text)
+{
+    MDATA_INF ret;
+    ZeroMemory(&ret, sizeof(ret));
+    PLIB_DATA_TYPE_INFO t = &g_lib->m_pDataType[typeIndex];
+    MDATA_INF args[2];
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = unitId;
+    if (text != NULL)
+    {
+        args[1].m_dtDataType = SDT_TEXT;
+        args[1].m_pText = (char*)text;
+    }
+    g_lib->m_pCmdsFunc[t->m_pnCmdsIndex[cmdPos]](&ret, text != NULL ? 2 : 1, args);
+    return ret;
+}
+
 static HUNIT Make(int kind, HWND parent, int x, int y, int w, int h, int id, BOOL design)
 {
     if (kind < 0 || kind >= g_lib->m_nDataTypeCount)
@@ -266,6 +284,7 @@ int main(int argc, char** argv)
     if (radioNativeMode) { nativeOnly = TRUE; radioMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
+    BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -597,6 +616,32 @@ int main(int argc, char** argv)
             SetIntProp(19, g_units[5], 3, 18);
             SetBoolProp(19, g_units[5], 31, TRUE);
             SetIntProp(19, g_units[5], 32, 12);
+        }
+    }
+    else if (richCmdMode)
+    {
+        // 成员命令：编辑框/富文本框 加入文本、加入RTF、加入图片、取RTF/置RTF
+        Make(0, host, 40, 40, 620, 460, 101, design);
+        Make(17, host, 70, 90, 480, 40, 1301, design);
+        Make(19, host, 70, 150, 480, 250, 1302, design);
+        if (!design && g_unitCount >= 3)
+        {
+            SetTextProp(17, g_units[1], 0, "编辑框：");
+            SetTextProp(19, g_units[2], 0, "富文本：");
+            Pump(1000);
+            CallMember(17, 1301, 2, " 追加文本");
+            CallMember(19, 1302, 2, " 追加TEXT");
+            CallMember(19, 1302, 4, "{\\rtf1\\ansi\\b RTF-粗体\\b0}");
+            CallMember(19, 1302, 5, "native\\res\\icon_richtext.bmp");
+            MDATA_INF rtf = CallMember(19, 1302, 6, NULL);
+            printf("GetRtf length=%d\n", rtf.m_pText ? (int)strlen(rtf.m_pText) : -1);
+            if (rtf.m_pText)
+            {
+                // 再置回同一份 RTF，验证 SetRtf 与取RTF 往返
+                CallMember(19, 1302, 7, rtf.m_pText);
+                free(rtf.m_pText);
+            }
+            Pump(1200);
         }
     }
     else if (richRtfMode)
@@ -1118,7 +1163,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1181,6 +1226,7 @@ int main(int argc, char** argv)
                        richMode ? "demo-rich.bmp" :
                        richPasteMode ? "demo-richpaste.bmp" :
                        richRtfMode ? "demo-richrtf.bmp" :
+                       richCmdMode ? "demo-richcmd.bmp" :
                        pwdMode && design ? "demo-pwd-design.bmp" :
                        pwdMode && nativeOnly ? "demo-pwd-native.bmp" :
                        pwdMode ? "demo-pwd.bmp" :

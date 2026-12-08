@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 15
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        112
+#define ELWP_BUILD        113
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -154,7 +154,14 @@ enum ELWP_PROP
     // v14：复选框
     P_CHECKED          = 91, // 复选框：选中状态
     // v15：单选按钮
-    P_RADIO_GROUP      = 92  // 单选按钮：组名（WPF 用）
+    P_RADIO_GROUP      = 92, // 单选按钮：组名（WPF 用）
+
+    // 虚拟属性：成员命令转发到托管，不进入属性块
+    P_APPEND_TEXT      = 93, // 加入文本
+    P_APPEND_RTF       = 94, // 加入 RTF
+    P_SET_RTF          = 95, // 置 RTF
+    P_APPEND_IMAGE     = 96, // 加入图片
+    P_CLEAR            = 97  // 清空
 };
 
 enum ELWP_EFFECT
@@ -365,6 +372,7 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const ch
 // 托管桥
 
 #define ELWP_MSG_COMMAND   (WM_APP + 100)   // 原生 -> 托管：BridgeCommand*
+#define ELWP_MSG_GET_RTF   (WM_APP + 101)   // 原生 -> 托管：同步取 RTF，lParam=临时文件路径
 #define ELWP_MSG_EVENT     (WM_APP + 10)    // 托管 -> 原生（内部转投）：EventPacket*
 
 enum ELWP_BRIDGE_CMD
@@ -429,10 +437,12 @@ BOOL HitCloseButton(CUnit* u, INT x, INT y);
 INT  HitTabHeader(CUnit* u, INT x, INT y);
 
 BOOL BridgeActive();
+HWND BridgeMessageWindow();
 BOOL BridgeStart();
 void BridgeCreate(CUnit* u, INT ownerBridge);
 void BridgeAttach(CUnit* u, INT ownerBridge);
 void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText);
+void BridgeSetSync(CUnit* u, INT propId, INT intValue, const char* gbkText);
 void BridgeGeometry(CUnit* u);
 void BridgeVisibility(CUnit* u, BOOL show);
 void BridgeDestroy(CUnit* u);

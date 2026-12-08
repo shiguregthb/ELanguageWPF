@@ -2,6 +2,29 @@
 
 > 总体清单与进度表：见 [status.md](status.md)（每次进度变化在那里追加记录）。
 
+## 2026-12-08 · build 113：编辑框/富文本框成员命令
+
+### 新增命令
+
+- 编辑框 / 密码框：`加入文本`、`清空`；
+- 富文本框：`加入文本`、`清空`、`加入RTF`、`加入图片`、`取RTF`、`置RTF`；
+- 全部为成员命令，第一参数为组件自身，文本/路径为第二个参数。
+
+### 实现
+
+- 原生命令 `Cmd_AppendText/Clear/AppendRtf/SetRtf/AppendImage/GetRtf`；
+- WPF 路径通过 `BridgeSetSync` 同步投递，保证 `加入RTF`/`置RTF` 后立即 `取RTF` 能看到最新内容；
+- `取RTF` 通过 `SendMessage(ELWP_MSG_GET_RTF)` 同步请求，托管把 RTF 写到无 BOM 的 UTF-8 临时文件，原生读回；
+- 富文本图片以 `InlineUIContainer` 插入，RTF 中保存为 `\pict`，`置RTF` 可恢复文本、格式和图片；
+- 只读时加入/清空/置 RTF 被忽略；原生回退的加入文本直接拼接 EDIT 内容。
+
+### 验证
+
+- `demo richcmd`：编辑框加入文本；富文本加入文本、RTF、图片；`取RTF` 返回 5177 字节（含图片 PNG）；
+  `置RTF` 回写后文本/格式/图片保留；
+- `fnetest`：22 类型 / 33 命令 PASS；
+- `fnesim` / `smoke` PASS；旧 demo 回归正常。
+
 ## 2026-12-08 · build 112：恢复真正的富文本框
 
 用户要求富文本框提供原生富文本框的完整功能，而不是只接受纯文本。

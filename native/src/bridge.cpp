@@ -194,6 +194,11 @@ BOOL BridgeActive()
     return g_started && g_msgWnd != NULL && IsWindow(g_msgWnd);
 }
 
+HWND BridgeMessageWindow()
+{
+    return BridgeActive() ? g_msgWnd : NULL;
+}
+
 // ---------------------------------------------------------------------------
 // 原生 -> 托管命令
 
@@ -280,6 +285,21 @@ void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText)
     if (gbkText)
         CopyGbk(c->text, sizeof(c->text), gbkText);
     PostCommand(c);
+}
+
+// 供“加入/置/取”成员命令使用：同步等待 WPF 处理，保证后续取RTF能看到刚加入的内容。
+void BridgeSetSync(CUnit* u, INT propId, INT intValue, const char* gbkText)
+{
+    if (u == NULL || u->bridgeId == 0 || !BridgeActive())
+        return;
+    BridgeCommand* c = NewCommand(BC_SET, u);
+    if (c == NULL)
+        return;
+    c->propId = propId;
+    c->intValue = intValue;
+    if (gbkText)
+        CopyGbk(c->text, sizeof(c->text), gbkText);
+    SendMessageA(g_msgWnd, ELWP_MSG_COMMAND, 0, (LPARAM)c);
 }
 
 void BridgeGeometry(CUnit* u)

@@ -4140,6 +4140,232 @@ extern "C" void __cdecl Cmd_GetText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF p
 // ---------------------------------------------------------------------------
 // DLL 入口
 
+// ---------------------------------------------------------------------------
+// 富文本框 / 编辑框成员命令
+
+static char* GbkToUtf8Alloc(const char* gbk)
+{
+    if (gbk == NULL)
+        return NULL;
+    int wlen = MultiByteToWideChar(936, 0, gbk, -1, NULL, 0);
+    if (wlen <= 0)
+        return NULL;
+    WCHAR* w = (WCHAR*)malloc(sizeof(WCHAR) * wlen);
+    if (w == NULL)
+        return NULL;
+    MultiByteToWideChar(936, 0, gbk, -1, w, wlen);
+    int ulen = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char* utf8 = NULL;
+    if (ulen > 0)
+    {
+        utf8 = (char*)malloc(ulen);
+        if (utf8)
+            WideCharToMultiByte(CP_UTF8, 0, w, -1, utf8, ulen, NULL, NULL);
+    }
+    free(w);
+    return utf8;
+}
+
+static char* Utf8ToGbkAlloc(const char* utf8)
+{
+    if (utf8 == NULL)
+        return NULL;
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, utf8, -1, NULL, 0);
+    if (wlen <= 0)
+        return NULL;
+    WCHAR* w = (WCHAR*)malloc(sizeof(WCHAR) * wlen);
+    if (w == NULL)
+        return NULL;
+    MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w, wlen);
+    int glen = WideCharToMultiByte(936, 0, w, -1, NULL, 0, NULL, NULL);
+    char* gbk = NULL;
+    if (glen > 0)
+    {
+        gbk = (char*)malloc(glen);
+        if (gbk)
+            WideCharToMultiByte(936, 0, w, -1, gbk, glen, NULL, NULL);
+    }
+    free(w);
+    return gbk;
+}
+
+static char* ReadAllFile(const char* path, int* outSize)
+{
+    if (outSize)
+        *outSize = 0;
+    FILE* f = fopen(path, "rb");
+    if (f == NULL)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (size <= 0)
+    {
+        fclose(f);
+        return NULL;
+    }
+    char* buf = (char*)malloc((size_t)size + 1);
+    if (buf == NULL)
+    {
+        fclose(f);
+        return NULL;
+    }
+    size_t got = fread(buf, 1, (size_t)size, f);
+    fclose(f);
+    buf[got] = 0;
+    if (outSize)
+        *outSize = (int)got;
+    return buf;
+}
+
+static BOOL WriteTempRtf(const char* gbkRtf, char* path, DWORD cap)
+{
+    char tmp[MAX_PATH] = { 0 };
+    if (GetTempPathA(MAX_PATH, tmp) == 0 ||
+        GetTempFileNameA(tmp, "elw", 0, path) == 0)
+        return FALSE;
+    char* utf8 = GbkToUtf8Alloc(gbkRtf ? gbkRtf : "");
+    if (utf8 == NULL)
+        return FALSE;
+    FILE* f = fopen(path, "wb");
+    BOOL ok = FALSE;
+    if (f != NULL)
+    {
+        size_t len = strlen(utf8);
+        ok = fwrite(utf8, 1, len, f) == len;
+        fclose(f);
+    }
+    free(utf8);
+    if (!ok)
+        DeleteFileA(path);
+    return ok;
+}
+
+static const char* CmdTextArg(INT nArgCount, PMDATA_INF pArgInf)
+{
+    // 成员命令的第 0 个参数是组件自身，用户文本/路径是第 1 个。
+    if (nArgCount < 2 || pArgInf == NULL || pArgInf[1].m_pText == NULL)
+        return "";
+    return pArgInf[1].m_pText;
+}
+
+extern "C" void __cdecl Cmd_AppendText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* text = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || text[0] == 0)
+        return;
+    if (u->prop.editReadOnly)
+        return;
+    if (BridgeActive() && u->bridgeId != 0)
+    {
+        BridgeSetSync(u, P_APPEND_TEXT, 0, text);
+        return;
+    }
+    if (!IsEditKind(u->kind) || u->editHwnd == NULL)
+        return;
+    char cur[4096] = { 0 };
+    GetEditText(u, cur, sizeof(cur));
+    size_t a = strlen(cur), b = strlen(text);
+    if (a + b < sizeof(cur))
+    {
+        memcpy(cur + a, text, b + 1);
+        SetEditText(u, cur);
+        CopyGbk(u->prop.text, sizeof(u->prop.text), cur);
+    }
+}
+
+extern "C" void __cdecl Cmd_Clear(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL)
+        return;
+    if (u->prop.editReadOnly)
+        return;
+    if (BridgeActive() && u->bridgeId != 0)
+    {
+        BridgeSetSync(u, P_CLEAR, 0, NULL);
+        return;
+    }
+    if (u->editHwnd != NULL)
+        SetEditText(u, "");
+    u->prop.text[0] = 0;
+}
+
+extern "C" void __cdecl Cmd_AppendRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* rtf = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || u->kind != K_RICHTEXT || u->bridgeId == 0 || !BridgeActive())
+        return;
+    char path[MAX_PATH] = { 0 };
+    if (!WriteTempRtf(rtf, path, MAX_PATH))
+        return;
+    BridgeSetSync(u, P_APPEND_RTF, 0, path);
+}
+
+extern "C" void __cdecl Cmd_SetRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* rtf = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || u->kind != K_RICHTEXT || u->bridgeId == 0 || !BridgeActive())
+        return;
+    char path[MAX_PATH] = { 0 };
+    if (!WriteTempRtf(rtf, path, MAX_PATH))
+        return;
+    BridgeSetSync(u, P_SET_RTF, 0, path);
+}
+
+extern "C" void __cdecl Cmd_AppendImage(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* path = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || u->kind != K_RICHTEXT || u->bridgeId == 0 ||
+        !BridgeActive() || path[0] == 0 || GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+        return;
+    BridgeSetSync(u, P_APPEND_IMAGE, 0, path);
+}
+
+extern "C" void __cdecl Cmd_GetRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_pText = CloneGbkText("");
+    pRet->m_dtDataType = SDT_TEXT;
+    if (u == NULL || u->kind != K_RICHTEXT || u->bridgeId == 0 || !BridgeActive())
+        return;
+
+    char tmp[MAX_PATH] = { 0 };
+    char path[MAX_PATH] = { 0 };
+    if (GetTempPathA(MAX_PATH, tmp) == 0 ||
+        GetTempFileNameA(tmp, "elw", 0, path) == 0)
+        return;
+
+    LRESULT len = SendMessageA(BridgeMessageWindow(), ELWP_MSG_GET_RTF,
+                               (WPARAM)u->bridgeId, (LPARAM)path);
+    if (len > 0)
+    {
+        char* utf8 = ReadAllFile(path, NULL);
+        if (utf8 != NULL)
+        {
+            char* gbk = Utf8ToGbkAlloc(utf8);
+            if (gbk != NULL)
+            {
+                pRet->m_pText = CloneGbkText(gbk);
+                free(gbk);
+            }
+            free(utf8);
+        }
+    }
+    DeleteFileA(path);
+}
+
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)
 {
     (void)reserved;

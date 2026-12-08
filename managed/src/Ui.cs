@@ -67,6 +67,8 @@ namespace ELanguageWPF
             public RichTextBox RichBox;
             public Border RichFrame;
             public TextBlock RichHint;
+            public TextBox EditBox;
+            public PasswordBox PwdBox;
             public string RichRtf;
             public bool SuppressRichChanged;
 
@@ -1346,6 +1348,7 @@ namespace ELanguageWPF
                 default: tb.VerticalContentAlignment = VerticalAlignment.Center; break;
             }
             content.Children.Add(tb);
+            c.EditBox = tb;
 
             TextBlock hint = null;
             string hintText = Text.FromBytes(c.Prop.EditHint);
@@ -1443,6 +1446,7 @@ namespace ELanguageWPF
             string pwdChar = Text.FromBytes(c.Prop.PasswordChar);
             pb.PasswordChar = string.IsNullOrEmpty(pwdChar) ? '●' : pwdChar[0];
             content.Children.Add(pb);
+            c.PwdBox = pb;
 
             TextBlock hint = null;
             string hintText = Text.FromBytes(c.Prop.EditHint);
@@ -2560,6 +2564,11 @@ namespace ELanguageWPF
                         UncheckRadioSiblings(c);
                     break;
                 case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
+                case Const.P_APPEND_TEXT:    AppendText(c, text); return;
+                case Const.P_APPEND_RTF:     AppendRtfFile(c, text); return;
+                case Const.P_SET_RTF:        SetRtfFile(c, text); return;
+                case Const.P_APPEND_IMAGE:   AppendImageFile(c, text); return;
+                case Const.P_CLEAR:          ClearContent(c); return;
                 default: return;
             }
 
@@ -2608,6 +2617,131 @@ namespace ELanguageWPF
                 RebuildChild(c);
                 RelayoutOwner(c);
             }
+        }
+
+        private static void AppendText(Comp c, string text)
+        {
+            if (string.IsNullOrEmpty(text) || c.Prop.EditReadOnly != 0)
+                return;
+            if (c.Kind == Const.K_RICHTEXT && c.RichBox != null)
+            {
+                RichTextBox rtb = c.RichBox;
+                rtb.CaretPosition = rtb.Document.ContentEnd;
+                rtb.Selection.Select(rtb.CaretPosition, rtb.CaretPosition);
+                rtb.Selection.Text = text;
+            }
+            else if (c.Kind == Const.K_EDIT && c.EditBox != null)
+            {
+                c.EditBox.Text += text;
+                c.EditBox.CaretIndex = c.EditBox.Text.Length;
+            }
+            else if (c.Kind == Const.K_PASSWORD && c.PwdBox != null)
+            {
+                c.PwdBox.Password += text;
+            }
+        }
+
+        private static string ReadTempRtf(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                    return null;
+                string text = File.ReadAllText(path, Encoding.UTF8);
+                File.Delete(path);
+                return text;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("rich read temp: " + ex.Message);
+                return null;
+            }
+        }
+
+        private static void AppendRtfFile(Comp c, string path)
+        {
+            string rtf = ReadTempRtf(path);
+            if (string.IsNullOrEmpty(rtf) || c.Kind != Const.K_RICHTEXT || c.RichBox == null)
+                return;
+            RichTextBox rtb = c.RichBox;
+            rtb.CaretPosition = rtb.Document.ContentEnd;
+            rtb.Selection.Select(rtb.CaretPosition, rtb.CaretPosition);
+            LoadRtfIntoSelection(rtb, rtf);
+        }
+
+        private static void SetRtfFile(Comp c, string path)
+        {
+            string rtf = ReadTempRtf(path);
+            if (string.IsNullOrEmpty(rtf) || c.Kind != Const.K_RICHTEXT || c.RichBox == null)
+                return;
+            RichTextBox rtb = c.RichBox;
+            c.SuppressRichChanged = true;
+            try
+            {
+                rtb.Document = new FlowDocument { PagePadding = new Thickness(0) };
+                if (!LoadRichRtf(rtb, rtf))
+                    rtb.Document = CreateRichDocument(c, U(c, Math.Max(6, c.Prop.FontSize)));
+                c.RichRtf = rtf;
+            }
+            finally { c.SuppressRichChanged = false; }
+            CopyString(ref c.Prop.Text, RichTextOf(rtb));
+        }
+
+        private static void AppendImageFile(Comp c, string path)
+        {
+            if (c.Kind != Const.K_RICHTEXT || c.RichBox == null ||
+                string.IsNullOrEmpty(path) || !File.Exists(path))
+                return;
+            try
+            {
+                BitmapImage bi = new BitmapImage();
+                bi.BeginInit();
+                bi.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
+                bi.CacheOption = BitmapCacheOption.OnLoad;
+                bi.EndInit();
+                RichTextBox rtb = c.RichBox;
+                rtb.CaretPosition = rtb.Document.ContentEnd;
+                rtb.Selection.Select(rtb.CaretPosition, rtb.CaretPosition);
+                InsertRichImage(rtb, bi);
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("rich append image: " + ex.Message);
+            }
+        }
+
+        private static void ClearContent(Comp c)
+        {
+            if (c.Prop.EditReadOnly != 0)
+                return;
+            if (c.Kind == Const.K_RICHTEXT && c.RichBox != null)
+            {
+                c.RichBox.Document = new FlowDocument { PagePadding = new Thickness(0) };
+                c.RichBox.Document.Blocks.Add(new Paragraph());
+                c.RichRtf = null;
+            }
+            else if (c.Kind == Const.K_EDIT && c.EditBox != null)
+            {
+                c.EditBox.Text = string.Empty;
+            }
+            else if (c.Kind == Const.K_PASSWORD && c.PwdBox != null)
+            {
+                c.PwdBox.Password = string.Empty;
+            }
+        }
+
+        internal static string GetRtf(int id)
+        {
+            Comp c;
+            if (!s_comps.TryGetValue(id, out c) || c.Kind != Const.K_RICHTEXT)
+                return string.Empty;
+            if (c.RichBox != null)
+            {
+                string current = CaptureRichRtf(c.RichBox);
+                if (current != null)
+                    c.RichRtf = current;
+            }
+            return c.RichRtf ?? string.Empty;
         }
 
         private static void RebuildChild(Comp c)

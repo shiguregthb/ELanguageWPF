@@ -28,6 +28,12 @@ extern "C" void __cdecl Cmd_GetRichTextHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetCheckHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetRadioHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AppendText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_Clear(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AppendRtf(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetRtf(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AppendImage(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetRtf(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_EditTabItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_EditMenuItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetTitle(PMDATA_INF, INT, PMDATA_INF);
@@ -609,6 +615,19 @@ static EVENT_INFO2 s_splitEvents[] =
 // ---------------------------------------------------------------------------
 // 命令（全部为成员命令，category = -1）
 
+static ARG_INFO s_textArg[] =
+{
+    { _WT("文本"), _WT("要加入/设置的文本"), 0, 0, SDT_TEXT, 0, 0 },
+};
+static ARG_INFO s_rtfArg[] =
+{
+    { _WT("RTF"), _WT("RTF 格式的富文本内容"), 0, 0, SDT_TEXT, 0, 0 },
+};
+static ARG_INFO s_imageArg[] =
+{
+    { _WT("图片文件"), _WT("要加入的图片文件路径（png/jpg/bmp/gif/tif）"), 0, 0, SDT_TEXT, 0, 0 },
+};
+
 static CMD_INFO s_cmds[] =
 {
     { _WT("取窗口句柄"), _WT("GetWindowHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
@@ -638,6 +657,12 @@ static CMD_INFO s_cmds[] =
     { _WT("取复选框句柄"), _WT("GetCheckHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取选中"),     _WT("GetChecked"),     _WT("返回是否选中"),     -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取单选按钮句柄"), _WT("GetRadioHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("加入文本"), _WT("AppendText"), _WT("在现有内容末尾加入文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("清空"), _WT("Clear"), _WT("清空编辑框/富文本框内容"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("加入RTF"), _WT("AppendRtf"), _WT("在富文本框末尾加入 RTF 内容"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_rtfArg },
+    { _WT("加入图片"), _WT("AppendImage"), _WT("在富文本框末尾加入图片文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_imageArg },
+    { _WT("取RTF"), _WT("GetRtf"), _WT("返回富文本框的 RTF 内容"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置RTF"), _WT("SetRtf"), _WT("用 RTF 内容替换富文本框内容"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_rtfArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -669,6 +694,12 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetCheckHandle,
     Cmd_GetChecked,
     Cmd_GetRadioHandle,
+    Cmd_AppendText,
+    Cmd_Clear,
+    Cmd_AppendRtf,
+    Cmd_AppendImage,
+    Cmd_GetRtf,
+    Cmd_SetRtf,
 };
 
 static const char* const s_cmdNames[] =
@@ -700,6 +731,12 @@ static const char* const s_cmdNames[] =
     "Cmd_GetCheckHandle",
     "Cmd_GetChecked",
     "Cmd_GetRadioHandle",
+    "Cmd_AppendText",
+    "Cmd_Clear",
+    "Cmd_AppendRtf",
+    "Cmd_AppendImage",
+    "Cmd_GetRtf",
+    "Cmd_SetRtf",
     NULL,
 };
 
@@ -720,9 +757,9 @@ static INT s_expandCmdIdx[] = { 16 };
 static INT s_splitCmdIdx[]  = { 17 };
 static INT s_popupCmdIdx[]  = { 18 };
 static INT s_labelCmdIdx[]  = { 20 };
-static INT s_editCmdIdx[]   = { 21, 11 };   // 取编辑框句柄 / 取文本
-static INT s_passwordCmdIdx[] = { 22, 11 }; // 取密码框句柄 / 取文本
-static INT s_richTextCmdIdx[] = { 23, 11 }; // 取富文本框句柄 / 取文本
+static INT s_editCmdIdx[]   = { 21, 11, 27, 28 };   // 取编辑框句柄 / 取文本 / 加入文本 / 清空
+static INT s_passwordCmdIdx[] = { 22, 11, 27, 28 }; // 取密码框句柄 / 取文本 / 加入文本 / 清空
+static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32 }; // 句柄/取文本/加入文本/清空/加入RTF/加入图片/取RTF/置RTF
 static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
 
@@ -869,7 +906,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF编辑框"), _WT("WpfEdit"), _WT("单行/多行文本输入框"),
-        2, s_editCmdIdx, LDT_WIN_UNIT, 1018,
+        4, s_editCmdIdx, LDT_WIN_UNIT, 1018,
         2, s_editEvents,
         43, s_editProps,
         Interface_Edit,
@@ -877,7 +914,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF密码框"), _WT("WpfPassword"), _WT("单行密码输入框"),
-        2, s_passwordCmdIdx, LDT_WIN_UNIT, 1019,
+        4, s_passwordCmdIdx, LDT_WIN_UNIT, 1019,
         2, s_editEvents,
         40, s_passwordProps,
         Interface_Password,
@@ -885,7 +922,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF富文本框"), _WT("WpfRichText"), _WT("多行富文本编辑框"),
-        2, s_richTextCmdIdx, LDT_WIN_UNIT, 1020,
+        8, s_richTextCmdIdx, LDT_WIN_UNIT, 1020,
         1, s_richTextEvents,
         41, s_richTextProps,
         Interface_RichText,

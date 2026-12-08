@@ -122,6 +122,26 @@ namespace ELanguageWPF
 
         private static IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (msg == Const.MsgGetRtf)
+            {
+                handled = true;
+                try
+                {
+                    int id = wParam.ToInt32();
+                    string path = Marshal.PtrToStringAnsi(lParam);
+                    string rtf = Ui.GetRtf(id);
+                    if (string.IsNullOrEmpty(path))
+                        return new IntPtr(rtf != null ? rtf.Length : 0);
+                    File.WriteAllText(path, rtf ?? string.Empty, new UTF8Encoding(false));
+                    return new IntPtr((rtf != null ? Encoding.UTF8.GetByteCount(rtf) : 0) + 1);
+                }
+                catch (Exception ex)
+                {
+                    Log("WndProc GetRtf: " + ex);
+                    return IntPtr.Zero;
+                }
+            }
+
             if (msg != Const.MsgCommand)
                 return IntPtr.Zero;
 
