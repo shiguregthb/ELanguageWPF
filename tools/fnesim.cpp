@@ -3,6 +3,8 @@
 // 覆盖：GetNewInf -> 通知函数 -> 设计期创建 -> 属性往返 -> 属性块保存/重建
 //       -> 旧属性块兼容 -> 成员命令 -> 运行期创建 -> 事件 -> 销毁
 #include <windows.h>
+#include <commctrl.h>
+#pragma comment(lib, "comctl32.lib")
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -664,6 +666,16 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(1, EN_CHANGE), (LPARAM)child);
             }
         }
+        else if (index == 25)
+        {
+            // B10 滑块：移动到 70 并触发 HSCROLL
+            HWND child = GetWindow(unitWnd, GW_CHILD);
+            if (child != NULL)
+            {
+                SendMessageA(child, TBM_SETPOS, TRUE, 70);
+                SendMessageA(unitWnd, WM_HSCROLL, MAKEWPARAM(TB_THUMBTRACK, 70), (LPARAM)child);
+            }
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -696,6 +708,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("combo event");
             if (index == 24 && (g_lastIndex != 0 || g_lastArgs != 1))
                 Fail("number event");
+            if (index == 25 && (g_lastIndex != 0 || g_lastArgs != 1))
+                Fail("slider event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }

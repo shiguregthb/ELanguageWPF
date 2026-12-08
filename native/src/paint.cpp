@@ -297,6 +297,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_TOGGLE: lstrcpynA(out, u->prop.text[0] ? u->prop.text : "切换按钮", (int)cap); break;
     case K_COMBO:  lstrcpynA(out, "组合框", (int)cap); break;
     case K_NUMBER: lstrcpynA(out, "数值框", (int)cap); break;
+    case K_SLIDER: lstrcpynA(out, "滑块", (int)cap); break;
     }
 }
 
@@ -803,6 +804,56 @@ static void PaintNumber(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(brush);
 }
 
+static void PaintSlider(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    double range = u->prop.sliderMax - u->prop.sliderMin;
+    double ratio = range > 0 ? (u->prop.sliderValue - u->prop.sliderMin) / range : 0;
+    if (ratio < 0) ratio = 0;
+    if (ratio > 1) ratio = 1;
+
+    RECT tr = rc;
+    InflateRect(&tr, -12, -12);
+    HBRUSH back = CreateSolidBrush(RGB(210, 210, 210));
+    FillRect(dc, &tr, back);
+    DeleteObject(back);
+
+    RECT fill = tr;
+    if (u->prop.sliderOrient == 0)
+        fill.right = tr.left + (LONG)((tr.right - tr.left) * ratio);
+    else
+        fill.top = tr.bottom - (LONG)((tr.bottom - tr.top) * ratio);
+    HBRUSH accent = CreateSolidBrush(u->prop.fg);
+    FillRect(dc, &fill, accent);
+    DeleteObject(accent);
+
+    INT cx = u->prop.sliderOrient == 0
+        ? tr.left + (INT)((tr.right - tr.left) * ratio)
+        : (tr.left + tr.right) / 2;
+    INT cy = u->prop.sliderOrient == 0
+        ? (tr.top + tr.bottom) / 2
+        : tr.bottom - (INT)((tr.bottom - tr.top) * ratio);
+    HBRUSH thumb = CreateSolidBrush(RGB(255, 255, 255));
+    HGDIOBJ old = SelectObject(dc, thumb);
+    Ellipse(dc, cx - 8, cy - 8, cx + 8, cy + 8);
+    SelectObject(dc, old);
+    DeleteObject(thumb);
+
+    if (u->prop.sliderShowValue)
+    {
+        char buf[32];
+        sprintf_s(buf, sizeof(buf), "%.3f", u->prop.sliderValue);
+        RECT vr = rc;
+        vr.left += 6;
+        HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+        DrawTextIn(dc, vr, buf, u->prop.fg, f, TRUE);
+        DeleteObject(f);
+    }
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -844,6 +895,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_TOGGLE: PaintToggle(u, dc, rc); break;
     case K_COMBO:  PaintCombo(u, dc, rc); break;
     case K_NUMBER: PaintNumber(u, dc, rc); break;
+    case K_SLIDER: PaintSlider(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

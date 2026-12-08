@@ -310,6 +310,11 @@ int main(int argc, char** argv)
     BOOL numberNativeMode = (lstrcmpA(mode, "numbernative") == 0);
     if (numberDesignMode) { design = TRUE; numberMode = TRUE; }
     if (numberNativeMode) { nativeOnly = TRUE; numberMode = TRUE; }
+    BOOL sliderMode = (lstrcmpA(mode, "slider") == 0);
+    BOOL sliderDesignMode = (lstrcmpA(mode, "sliderdesign") == 0);
+    BOOL sliderNativeMode = (lstrcmpA(mode, "slidernative") == 0);
+    if (sliderDesignMode) { design = TRUE; sliderMode = TRUE; }
+    if (sliderNativeMode) { nativeOnly = TRUE; sliderMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -779,6 +784,45 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (sliderMode)
+    {
+        // B10 滑块：水平/显示数值/垂直/禁用/磨砂
+        Make(0, host, 40, 40, 560, 380, 101, design);
+        Make(25, host, 70, 100, 440, 50, 1801, design);
+        Make(25, host, 70, 170, 300, 36, 1802, design);
+        Make(25, host, 70, 220, 300, 36, 1803, design);
+        Make(25, host, 70, 270, 300, 36, 1804, design);
+        Make(16, host, 330, 160, 180, 50, 1805, design);
+        Make(25, host, 340, 170, 160, 36, 1806, design);
+        if (!design && g_unitCount >= 7)
+        {
+            SetDblProp(25, g_units[1], 0, 0);
+            SetDblProp(25, g_units[1], 1, 100);
+            SetDblProp(25, g_units[1], 2, 30);
+            SetDblProp(25, g_units[1], 3, 1);
+            SetBoolProp(25, g_units[1], 5, TRUE);
+
+            SetDblProp(25, g_units[2], 0, 0);
+            SetDblProp(25, g_units[2], 1, 10);
+            SetDblProp(25, g_units[2], 2, 4);
+            SetDblProp(25, g_units[2], 3, 1);
+            SetBoolProp(25, g_units[2], 5, TRUE);
+
+            SetDblProp(25, g_units[3], 0, 0);
+            SetDblProp(25, g_units[3], 1, 100);
+            SetDblProp(25, g_units[3], 2, 60);
+            SetIntProp(25, g_units[3], 4, 1);
+
+            SetBoolProp(25, g_units[4], 6, FALSE);
+
+            SetTextProp(16, g_units[5], 0, "磨砂背景 SLIDER 0123456789");
+            SetIntProp(16, g_units[5], 2, 20);
+            SetIntProp(16, g_units[5], 6, 1);
+            SetDblProp(25, g_units[6], 2, 75);
+            SetBoolProp(25, g_units[6], 34, TRUE);
+            SetIntProp(25, g_units[6], 35, 12);
         }
     }
     else if (numberMode)
@@ -1385,7 +1429,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1448,6 +1492,9 @@ int main(int argc, char** argv)
                        numberMode && design ? "demo-number-design.bmp" :
                        numberMode && nativeOnly ? "demo-number-native.bmp" :
                        numberMode ? "demo-number.bmp" :
+                       sliderMode && design ? "demo-slider-design.bmp" :
+                       sliderMode && nativeOnly ? "demo-slider-native.bmp" :
+                       sliderMode ? "demo-slider.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

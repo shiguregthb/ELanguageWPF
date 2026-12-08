@@ -620,6 +620,7 @@ namespace ELanguageWPF
                 case Const.K_TOGGLE: el = WithEffect(BuildToggle(c), c); break;
                 case Const.K_COMBO:  el = WithEffect(BuildCombo(c), c); break;
                 case Const.K_NUMBER: el = WithEffect(BuildNumber(c), c); break;
+                case Const.K_SLIDER: el = WithEffect(BuildSlider(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2139,12 +2140,18 @@ namespace ELanguageWPF
             tb.Padding = new Thickness(0);
             tb.Margin = new Thickness(0);
             // 去掉系统按钮模板：否则选中背景色会被 Aero 主题覆盖。
+            // 模板里必须铺一层铺满的 Border，否则只有文字区域可点击。
+            FrameworkElementFactory hitArea = new FrameworkElementFactory(typeof(Border));
+            hitArea.SetValue(Border.BackgroundProperty,
+                             new TemplateBindingExtension(Control.BackgroundProperty));
+            hitArea.SetValue(Border.BorderThicknessProperty, new Thickness(0));
             FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
             cp.SetValue(ContentPresenter.HorizontalAlignmentProperty,
                         new TemplateBindingExtension(ToggleButton.HorizontalContentAlignmentProperty));
             cp.SetValue(ContentPresenter.VerticalAlignmentProperty,
                         new TemplateBindingExtension(ToggleButton.VerticalContentAlignmentProperty));
-            tb.Template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = cp };
+            hitArea.AppendChild(cp);
+            tb.Template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = hitArea };
             tb.VerticalContentAlignment = VerticalAlignment.Center;
             switch (c.Prop.TextAlign)
             {
@@ -2180,6 +2187,77 @@ namespace ELanguageWPF
                 c.Prop.CheckedState = 0;
                 refresh();
                 Raise(c.Id, Const.EV_CHECK, 0, null);
+            };
+            return root;
+        }
+
+        private static FrameworkElement BuildSlider(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            if (c.Prop.SliderShowValue != 0)
+                content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            frame.Child = content;
+
+            Slider sl = new Slider();
+            sl.Minimum = c.Prop.SliderMin;
+            sl.Maximum = c.Prop.SliderMax;
+            sl.Value = Math.Max(sl.Minimum, Math.Min(sl.Maximum, c.Prop.SliderValue));
+            sl.SmallChange = Math.Max(0.000001, c.Prop.SliderStep);
+            sl.LargeChange = Math.Max(0.000001, c.Prop.SliderStep * 5);
+            sl.TickFrequency = Math.Max(0.000001, c.Prop.SliderStep);
+            sl.IsSnapToTickEnabled = true;
+            sl.Orientation = c.Prop.SliderOrient != 0 ? Orientation.Vertical : Orientation.Horizontal;
+            sl.IsEnabled = c.Prop.Enabled != 0;
+            sl.Background = Brushes.Transparent;
+            sl.Foreground = new SolidColorBrush(fg);
+            sl.Margin = new Thickness(0);
+            content.Children.Add(sl);
+
+            TextBlock value = null;
+            if (c.Prop.SliderShowValue != 0)
+            {
+                value = new TextBlock();
+                value.Text = c.Prop.SliderValue.ToString("0.###",
+                                                         System.Globalization.CultureInfo.InvariantCulture);
+                value.Margin = new Thickness(U(c, 6), 0, 0, 0);
+                value.VerticalAlignment = VerticalAlignment.Center;
+                value.Foreground = new SolidColorBrush(fg);
+                value.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                Grid.SetColumn(value, 1);
+                content.Children.Add(value);
+            }
+
+            sl.ValueChanged += delegate
+            {
+                double v = sl.Value;
+                c.Prop.SliderValue = v;
+                if (value != null)
+                    value.Text = v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                Raise(c.Id, Const.EV_NUMBER, 0,
+                      v.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
             };
             return root;
         }
@@ -2864,6 +2942,12 @@ namespace ELanguageWPF
                 case Const.P_NUMBER_MAX:      c.Prop.NumberMax = cmd.DoubleValue; break;
                 case Const.P_NUMBER_STEP:     c.Prop.NumberStep = cmd.DoubleValue; break;
                 case Const.P_NUMBER_DECIMALS: c.Prop.NumberDecimals = cmd.IntValue; break;
+                case Const.P_SLIDER_MIN:      c.Prop.SliderMin = cmd.DoubleValue; break;
+                case Const.P_SLIDER_MAX:      c.Prop.SliderMax = cmd.DoubleValue; break;
+                case Const.P_SLIDER_VALUE:    c.Prop.SliderValue = cmd.DoubleValue; break;
+                case Const.P_SLIDER_STEP:     c.Prop.SliderStep = cmd.DoubleValue; break;
+                case Const.P_SLIDER_ORIENT:   c.Prop.SliderOrient = cmd.IntValue; break;
+                case Const.P_SLIDER_SHOWVALUE:c.Prop.SliderShowValue = cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

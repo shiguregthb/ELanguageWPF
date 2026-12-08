@@ -6,6 +6,9 @@
 //   3. HUNIT 只使用 NAS_CREATE_CWND_OBJECT_FROM_HWND 创建的系统 CWnd*；
 //   4. 不修改进程 DPI 感知级别，不占用 GWLP_USERDATA。
 #include "elwp.h"
+#include <commctrl.h>
+
+#pragma comment(lib, "comctl32.lib")
 
 #include <stdio.h>
 #include <stdarg.h>
@@ -541,6 +544,17 @@ static void ClampProps(CUnit* u)
     }
     if (u->prop.numberValue < u->prop.numberMin) u->prop.numberValue = u->prop.numberMin;
     if (u->prop.numberValue > u->prop.numberMax) u->prop.numberValue = u->prop.numberMax;
+    if (u->prop.sliderMax < u->prop.sliderMin)
+    {
+        DOUBLE t = u->prop.sliderMin;
+        u->prop.sliderMin = u->prop.sliderMax;
+        u->prop.sliderMax = t;
+    }
+    if (u->prop.sliderStep <= 0) u->prop.sliderStep = 1;
+    if (u->prop.sliderValue < u->prop.sliderMin) u->prop.sliderValue = u->prop.sliderMin;
+    if (u->prop.sliderValue > u->prop.sliderMax) u->prop.sliderValue = u->prop.sliderMax;
+    u->prop.sliderOrient = u->prop.sliderOrient ? 1 : 0;
+    u->prop.sliderShowValue = u->prop.sliderShowValue ? 1 : 0;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -824,6 +838,22 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.numberMax = 100;
         u->prop.numberStep = 1;
         u->prop.numberDecimals = 0;
+        break;
+    case K_SLIDER:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 6;
+        u->prop.padding = 4;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.sliderMin = 0;
+        u->prop.sliderMax = 100;
+        u->prop.sliderValue = 30;
+        u->prop.sliderStep = 1;
+        u->prop.sliderOrient = 0;
+        u->prop.sliderShowValue = 0;
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1417,6 +1447,47 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 34: return P_FROST_BLUR;
         }
         break;
+    case K_SLIDER:
+        switch (idx)
+        {
+        case 0: return P_SLIDER_MIN;
+        case 1: return P_SLIDER_MAX;
+        case 2: return P_SLIDER_VALUE;
+        case 3: return P_SLIDER_STEP;
+        case 4: return P_SLIDER_ORIENT;
+        case 5: return P_SLIDER_SHOWVALUE;
+        case 6: return P_FONT_NAME;
+        case 7: return P_FONTSIZE;
+        case 8: return P_FONT_BOLD;
+        case 9: return P_FONT_ITALIC;
+        case 10: return P_FONT_UNDERLINE;
+        case 11: return P_TEXT_ALIGN;
+        case 12: return P_FG;
+        case 13: return P_BG;
+        case 14: return P_BORDER;
+        case 15: return P_RADIUS;
+        case 16: return P_PADDING;
+        case 17: return P_MENU_OPACITY;
+        case 18: return P_DPI_SCALE;
+        case 19: return P_LABEL_BORDERLESS;
+        case 20: return P_BORDER_WIDTH;
+        case 21: return P_EFFECT;
+        case 22: return P_EFFECT_COLOR;
+        case 23: return P_EFFECT_BLUR;
+        case 24: return P_EFFECT_DEPTH;
+        case 25: return P_EFFECT_DIR;
+        case 26: return P_EFFECT_OPACITY;
+        case 27: return P_GRID_ROW;
+        case 28: return P_GRID_COL;
+        case 29: return P_GRID_ROWSPAN;
+        case 30: return P_GRID_COLSPAN;
+        case 31: return P_DOCK_EDGE;
+        case 32: return P_PAGE;
+        case 33: return P_TRANSPARENT_BG;
+        case 34: return P_LABEL_FROST;
+        case 35: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1647,6 +1718,12 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_NUMBER_MAX:     v->m_double = u->prop.numberMax; return TRUE;
     case P_NUMBER_STEP:    v->m_double = u->prop.numberStep; return TRUE;
     case P_NUMBER_DECIMALS:v->m_int = u->prop.numberDecimals; return TRUE;
+    case P_SLIDER_MIN:     v->m_double = u->prop.sliderMin; return TRUE;
+    case P_SLIDER_MAX:     v->m_double = u->prop.sliderMax; return TRUE;
+    case P_SLIDER_VALUE:   v->m_double = u->prop.sliderValue; return TRUE;
+    case P_SLIDER_STEP:    v->m_double = u->prop.sliderStep; return TRUE;
+    case P_SLIDER_ORIENT:  v->m_int = u->prop.sliderOrient; return TRUE;
+    case P_SLIDER_SHOWVALUE:v->m_bool = u->prop.sliderShowValue ? TRUE : FALSE; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2055,8 +2132,7 @@ static void UpdateCheckChild(CUnit* u)
 // 原生回退里每个单选按钮的 BUTTON 子窗口分属不同父窗口，系统不会自动互斥，必须手动取消。
 // 组合框原生回退：标准 COMBOBOX 子窗口。
 static void ApplyComboVisibility(CUnit* u)
-{
-    if (u == NULL || u->comboHwnd == NULL)
+{    if (u == NULL || u->comboHwnd == NULL)
         return;
     BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
     ShowWindow(u->comboHwnd, show ? SW_SHOW : SW_HIDE);
@@ -2168,8 +2244,73 @@ static void UpdateComboChild(CUnit* u)
     InvalidateRect(u->comboHwnd, NULL, TRUE);
 }
 
-static void UncheckRadioSiblings(CUnit* self)
+// 滑块原生回退：标准 TRACKBAR。
+static void ApplyTrackVisibility(CUnit* u)
 {
+    if (u == NULL || u->trackHwnd == NULL)
+        return;
+    BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
+    ShowWindow(u->trackHwnd, show ? SW_SHOW : SW_HIDE);
+}
+
+static void PositionTrackChild(CUnit* u)
+{
+    if (u == NULL || u->trackHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->trackHwnd, NULL, 2, 2, rc.right - 4, rc.bottom - 4,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void DestroyTrackChild(CUnit* u)
+{
+    if (u != NULL && u->trackHwnd != NULL)
+    {
+        DestroyWindow(u->trackHwnd);
+        u->trackHwnd = NULL;
+    }
+}
+
+static void UpdateTrackChild(CUnit* u);
+
+static void EnsureTrackChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->trackHwnd != NULL)
+        return;
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP |
+                  (u->prop.sliderOrient ? TBS_VERT : TBS_HORZ);
+    u->trackHwnd = CreateWindowExW(0, TRACKBAR_CLASSW, L"", style, 0, 0, 10, 10,
+                                   u->hwnd, (HMENU)(UINT_PTR)5, SelfModule(), NULL);
+    if (u->trackHwnd == NULL)
+    {
+        Trace("trackbar child create failed %lu", GetLastError());
+        return;
+    }
+    ApplyTrackVisibility(u);
+    PositionTrackChild(u);
+    UpdateTrackChild(u);
+}
+
+static void UpdateTrackChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->trackHwnd == NULL)
+    {
+        EnsureTrackChild(u);
+        return;
+    }
+    INT lo = (INT)u->prop.sliderMin;
+    INT hi = (INT)u->prop.sliderMax;
+    if (hi <= lo) hi = lo + 1;
+    SendMessageA(u->trackHwnd, TBM_SETRANGE, TRUE, MAKELONG(lo, hi));
+    SendMessageA(u->trackHwnd, TBM_SETPOS, TRUE, (LPARAM)(INT)u->prop.sliderValue);
+    EnableWindow(u->trackHwnd, u->prop.enabled ? TRUE : FALSE);
+    PositionTrackChild(u);
+}
+
+static void UncheckRadioSiblings(CUnit* self){
     if (self == NULL || self->kind != K_RADIO)
         return;
     Lock();
@@ -2387,6 +2528,12 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_NUMBER_MAX:     u->prop.numberMax = v->m_double; break;
     case P_NUMBER_STEP:    u->prop.numberStep = v->m_double; break;
     case P_NUMBER_DECIMALS:u->prop.numberDecimals = v->m_int; ival = u->prop.numberDecimals; break;
+    case P_SLIDER_MIN:     u->prop.sliderMin = v->m_double; break;
+    case P_SLIDER_MAX:     u->prop.sliderMax = v->m_double; break;
+    case P_SLIDER_VALUE:   u->prop.sliderValue = v->m_double; break;
+    case P_SLIDER_STEP:    u->prop.sliderStep = v->m_double; break;
+    case P_SLIDER_ORIENT:  u->prop.sliderOrient = v->m_int ? 1 : 0; ival = u->prop.sliderOrient; break;
+    case P_SLIDER_SHOWVALUE:u->prop.sliderShowValue = v->m_bool ? 1 : 0; ival = u->prop.sliderShowValue; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2404,7 +2551,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 
     if (u->bridgeId != 0)
     {
-        if (pid >= P_NUMBER_VALUE && pid <= P_NUMBER_STEP)
+        if ((pid >= P_NUMBER_VALUE && pid <= P_NUMBER_STEP) ||
+            (pid >= P_SLIDER_MIN && pid <= P_SLIDER_STEP))
             BridgeSetDouble(u, pid, v->m_double);
         else
             BridgeSet(u, pid, ival, text);
@@ -2732,6 +2880,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 PositionCheckChild(u);
             if (u->kind == K_COMBO)
                 PositionComboChild(u);
+            if (u->kind == K_SLIDER)
+                PositionTrackChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -2739,6 +2889,21 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
         }
         return 0;
+
+    case WM_HSCROLL:
+    case WM_VSCROLL:
+        if (u != NULL && u->kind == K_SLIDER && u->trackHwnd != NULL &&
+            (HWND)lParam == u->trackHwnd)
+        {
+            INT pos = (INT)SendMessageA(u->trackHwnd, TBM_GETPOS, 0, 0);
+            DOUBLE v = pos;
+            if (v < u->prop.sliderMin) v = u->prop.sliderMin;
+            if (v > u->prop.sliderMax) v = u->prop.sliderMax;
+            u->prop.sliderValue = v;
+            FireEventNumber(u, 0, v);
+            return 0;
+        }
+        break;
 
     case WM_COMMAND:
         if (u != NULL && IsCheckKind(u->kind) && u->checkHwnd != NULL &&
@@ -3132,6 +3297,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             DestroyEditChild(u);
             DestroyCheckChild(u);
             DestroyComboChild(u);
+            DestroyTrackChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -3668,6 +3834,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureCheckChild(u);
     if (kind == K_COMBO && !blInDesignMode)
         EnsureComboChild(u);
+    if (kind == K_SLIDER && !blInDesignMode)
+        EnsureTrackChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -3917,6 +4085,12 @@ static HUNIT WINAPI Create_Number(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
     return CreateUnitCommon(K_NUMBER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Slider(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_SLIDER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -4073,6 +4247,8 @@ static INT WINAPI Receiver_Combo(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Number(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Slider(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -4142,6 +4318,8 @@ PFN_INTERFACE WINAPI Interface_Combo(INT no)
 { return MakeInterface(no, Create_Combo, (PFN_INTERFACE)Receiver_Combo); }
 PFN_INTERFACE WINAPI Interface_Number(INT no)
 { return MakeInterface(no, Create_Number, (PFN_INTERFACE)Receiver_Number); }
+PFN_INTERFACE WINAPI Interface_Slider(INT no)
+{ return MakeInterface(no, Create_Slider, (PFN_INTERFACE)Receiver_Slider); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -5024,6 +5202,48 @@ extern "C" void __cdecl Cmd_GetNumberText(PMDATA_INF pRet, INT nArgCount, PMDATA
     char buf[64] = { 0 };
     if (u)
         sprintf_s(buf, sizeof(buf), "%.*f", u->prop.numberDecimals, u->prop.numberValue);
+    pRet->m_pText = CloneGbkText(buf);
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_GetSliderHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetSlider(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_double = u ? u->prop.sliderValue : 0;
+    pRet->m_dtDataType = SDT_DOUBLE;
+}
+
+extern "C" void __cdecl Cmd_SetSlider(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_SLIDER || nArgCount < 2)
+        return;
+    DOUBLE v = pArgInf[1].m_double;
+    if (v < u->prop.sliderMin) v = u->prop.sliderMin;
+    if (v > u->prop.sliderMax) v = u->prop.sliderMax;
+    u->prop.sliderValue = v;
+    UpdateTrackChild(u);
+    if (u->bridgeId) BridgeSetDouble(u, P_SLIDER_VALUE, v);
+    FireEventNumber(u, 0, v);
+}
+
+extern "C" void __cdecl Cmd_GetSliderText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    char buf[64] = { 0 };
+    if (u)
+        sprintf_s(buf, sizeof(buf), "%.3f", u->prop.sliderValue);
     pRet->m_pText = CloneGbkText(buf);
     pRet->m_dtDataType = SDT_TEXT;
 }

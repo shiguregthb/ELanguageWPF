@@ -239,6 +239,12 @@ namespace ELanguageWPF
         public double NumberMax;
         public double NumberStep;
         public int NumberDecimals;
+        public double SliderMin;
+        public double SliderMax;
+        public double SliderValue;
+        public double SliderStep;
+        public int SliderOrient;
+        public int SliderShowValue;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -310,6 +316,7 @@ namespace ELanguageWPF
         public const int K_TOGGLE = 22;
         public const int K_COMBO = 23;
         public const int K_NUMBER = 24;
+        public const int K_SLIDER = 25;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -423,6 +430,12 @@ namespace ELanguageWPF
         public const int P_NUMBER_MAX = 114;
         public const int P_NUMBER_STEP = 115;
         public const int P_NUMBER_DECIMALS = 116;
+        public const int P_SLIDER_MIN = 117;
+        public const int P_SLIDER_MAX = 118;
+        public const int P_SLIDER_VALUE = 119;
+        public const int P_SLIDER_STEP = 120;
+        public const int P_SLIDER_ORIENT = 121;
+        public const int P_SLIDER_SHOWVALUE = 122;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

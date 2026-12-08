@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 19
+#define ELWP_BLOB_VERSION 20
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        121
+#define ELWP_BUILD        122
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -56,7 +56,8 @@ enum ELWP_KIND
     K_RADIO = 21,
     K_TOGGLE = 22,
     K_COMBO = 23,
-    K_NUMBER = 24
+    K_NUMBER = 24,
+    K_SLIDER = 25
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -183,7 +184,13 @@ enum ELWP_PROP
     P_NUMBER_MIN       = 113,
     P_NUMBER_MAX       = 114,
     P_NUMBER_STEP      = 115,
-    P_NUMBER_DECIMALS  = 116
+    P_NUMBER_DECIMALS  = 116,
+    P_SLIDER_MIN       = 117,
+    P_SLIDER_MAX       = 118,
+    P_SLIDER_VALUE     = 119,
+    P_SLIDER_STEP      = 120,
+    P_SLIDER_ORIENT    = 121,
+    P_SLIDER_SHOWVALUE = 122
 };
 
 enum ELWP_EFFECT
@@ -334,6 +341,14 @@ struct UnitBlob
     DOUBLE   numberMax;
     DOUBLE   numberStep;
     INT      numberDecimals;
+
+    // ---- v20：滑块 ----
+    DOUBLE   sliderMin;
+    DOUBLE   sliderMax;
+    DOUBLE   sliderValue;
+    DOUBLE   sliderStep;
+    INT      sliderOrient;
+    INT      sliderShowValue;
 };
 #pragma pack(pop)
 
@@ -372,6 +387,7 @@ struct CUnit
     HWND      editHintWnd;  // 编辑框：原生回退用的提示文字 STATIC
     HWND      checkHwnd;    // 复选框/单选/切换：原生回退用的 BUTTON
     HWND      comboHwnd;    // 组合框：原生回退用的 COMBOBOX
+    HWND      trackHwnd;    // 滑块：原生回退用的 TRACKBAR
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -521,4 +537,5 @@ PFN_INTERFACE WINAPI Interface_Radio(INT no);
 PFN_INTERFACE WINAPI Interface_Toggle(INT no);
 PFN_INTERFACE WINAPI Interface_Combo(INT no);
 PFN_INTERFACE WINAPI Interface_Number(INT no);
+PFN_INTERFACE WINAPI Interface_Slider(INT no);
 
