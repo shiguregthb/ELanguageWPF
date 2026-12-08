@@ -291,6 +291,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_EDIT:   lstrcpynA(out, u->prop.text[0] ? u->prop.text : "编辑框", (int)cap); break;
     case K_PASSWORD: lstrcpynA(out, "密码框", (int)cap); break;
     case K_RICHTEXT: lstrcpynA(out, "富文本框", (int)cap); break;
+    case K_CHECK:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "复选框", (int)cap); break;
     }
 }
 
@@ -648,6 +649,39 @@ static void PaintRichText(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintCheck(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    INT pad = u->prop.padding;
+    INT box = 14;
+    RECT br = { rc.left + pad, rc.top + (rc.bottom - rc.top - box) / 2,
+                rc.left + pad + box, rc.top + (rc.bottom - rc.top - box) / 2 + box };
+    HBRUSH white = CreateSolidBrush(RGB(255, 255, 255));
+    FillRect(dc, &br, white);
+    DeleteObject(white);
+    HPEN pen = CreatePen(PS_SOLID, 1, u->prop.fg);
+    HGDIOBJ old = SelectObject(dc, pen);
+    MoveToEx(dc, br.left, br.top, NULL); LineTo(dc, br.right - 1, br.top);
+    LineTo(dc, br.right - 1, br.bottom - 1); LineTo(dc, br.left, br.bottom - 1);
+    LineTo(dc, br.left, br.top);
+    if (u->prop.checkedState)
+    {
+        MoveToEx(dc, br.left + 3, br.top + 7, NULL);
+        LineTo(dc, br.left + 6, br.top + 10);
+        LineTo(dc, br.right - 3, br.top + 3);
+    }
+    SelectObject(dc, old);
+    DeleteObject(pen);
+
+    RECT tr = { br.right + 6, rc.top, rc.right - pad, rc.bottom };
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    DrawTextIn(dc, tr, u->prop.text, u->prop.fg, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -684,6 +718,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_EDIT:   PaintEdit(u, dc, rc); break;
     case K_PASSWORD: PaintPassword(u, dc, rc); break;
     case K_RICHTEXT: PaintRichText(u, dc, rc); break;
+    case K_CHECK:  PaintCheck(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

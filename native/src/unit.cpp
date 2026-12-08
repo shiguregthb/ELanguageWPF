@@ -429,6 +429,7 @@ static void ClampProps(CUnit* u)
     if (u->prop.editMaxLength < 0) u->prop.editMaxLength = 0;
     if (u->prop.editMaxLength > 65535) u->prop.editMaxLength = 65535;
     ClampText(u->prop.passwordChar, sizeof(u->prop.passwordChar));
+    u->prop.checkedState = u->prop.checkedState ? 1 : 0;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -640,6 +641,20 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.editMultiline = 1;
         u->prop.editReadOnly = 0;
         u->prop.editMaxLength = 0;
+        break;
+    case K_CHECK:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 4;
+        u->prop.padding = 2;
+        u->prop.fontSize = 14;
+        u->prop.textAlign = 0;
+        u->prop.labelTransparent = 1;
+        u->prop.labelBorderless = 1;
+        u->prop.labelBorderWidth = 1;
+        u->prop.checkedState = 0;
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "复选框");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1038,6 +1053,44 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 32: return P_FROST_BLUR;
         }
         break;
+    case K_CHECK:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_CHECKED;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_FONT_UNDERLINE;
+        case 7: return P_TEXT_ALIGN;
+        case 8: return P_FG;
+        case 9: return P_ENABLED;
+        case 10: return P_BG;
+        case 11: return P_BORDER;
+        case 12: return P_RADIUS;
+        case 13: return P_PADDING;
+        case 14: return P_MENU_OPACITY;
+        case 15: return P_DPI_SCALE;
+        case 16: return P_LABEL_BORDERLESS;
+        case 17: return P_BORDER_WIDTH;
+        case 18: return P_EFFECT;
+        case 19: return P_EFFECT_COLOR;
+        case 20: return P_EFFECT_BLUR;
+        case 21: return P_EFFECT_DEPTH;
+        case 22: return P_EFFECT_DIR;
+        case 23: return P_EFFECT_OPACITY;
+        case 24: return P_GRID_ROW;
+        case 25: return P_GRID_COL;
+        case 26: return P_GRID_ROWSPAN;
+        case 27: return P_GRID_COLSPAN;
+        case 28: return P_DOCK_EDGE;
+        case 29: return P_PAGE;
+        case 30: return P_TRANSPARENT_BG;
+        case 31: return P_LABEL_FROST;
+        case 32: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1257,6 +1310,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_EDIT_READONLY:  v->m_bool = u->prop.editReadOnly ? TRUE : FALSE; return TRUE;
     case P_EDIT_MAXLEN:    v->m_int = u->prop.editMaxLength; return TRUE;
     case P_PWD_CHAR:       v->m_szText = u->prop.passwordChar; return TRUE;
+    case P_CHECKED:        v->m_bool = u->prop.checkedState ? TRUE : FALSE; return TRUE;
     }
     return FALSE;
 }
@@ -1551,6 +1605,102 @@ static void UpdateEditChild(CUnit* u)
     InvalidateRect(u->editHwnd, NULL, TRUE);
 }
 
+// ---------------------------------------------------------------------------
+// B05 复选框：原生回退用标准 BUTTON（BS_AUTOCHECKBOX），保留键盘操作
+
+static void DestroyCheckChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->checkHwnd != NULL)
+    {
+        DestroyWindow(u->checkHwnd);
+        u->checkHwnd = NULL;
+    }
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    if (u->editBrush != NULL) { DeleteObject(u->editBrush); u->editBrush = NULL; }
+}
+
+static void ApplyCheckVisibility(CUnit* u)
+{
+    if (u == NULL || u->checkHwnd == NULL)
+        return;
+    BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
+    ShowWindow(u->checkHwnd, show ? SW_SHOW : SW_HIDE);
+}
+
+static void PositionCheckChild(CUnit* u)
+{
+    if (u == NULL || u->checkHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->checkHwnd, NULL, 0, 0, rc.right, rc.bottom,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void UpdateCheckChild(CUnit* u);
+
+static void EnsureCheckChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->checkHwnd != NULL)
+        return;
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX | BS_LEFT;
+    u->checkHwnd = CreateWindowExW(0, L"BUTTON", L"", style, 0, 0, 10, 10,
+                                   u->hwnd, (HMENU)(UINT_PTR)3, SelfModule(), NULL);
+    if (u->checkHwnd == NULL)
+    {
+        Trace("check child create failed %lu", GetLastError());
+        return;
+    }
+    ApplyCheckVisibility(u);
+    PositionCheckChild(u);
+    UpdateCheckChild(u);
+}
+
+static void UpdateCheckChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->checkHwnd == NULL)
+    {
+        EnsureCheckChild(u);
+        return;
+    }
+
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    LOGFONTA lf;
+    ZeroMemory(&lf, sizeof(lf));
+    INT px = u->prop.fontSize;
+    if (px < 6) px = 6;
+    if (px > 72) px = 72;
+    lf.lfHeight = -px;
+    lf.lfWeight = u->prop.fontBold ? FW_BOLD : FW_NORMAL;
+    lf.lfItalic = u->prop.fontItalic ? TRUE : FALSE;
+    lf.lfUnderline = u->prop.fontUnderline ? TRUE : FALSE;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lstrcpyA(lf.lfFaceName, u->prop.fontName[0] ? u->prop.fontName : "Microsoft YaHei");
+    u->editFont = CreateFontIndirectA(&lf);
+    if (u->editFont != NULL)
+        SendMessageA(u->checkHwnd, WM_SETFONT, (WPARAM)u->editFont, TRUE);
+
+    WCHAR wtext[256];
+    wtext[0] = 0;
+    MultiByteToWideChar(936, 0, u->prop.text, -1, wtext, 256);
+    SetWindowTextW(u->checkHwnd, wtext);
+
+    SendMessageA(u->checkHwnd, BM_SETCHECK,
+                 u->prop.checkedState ? BST_CHECKED : BST_UNCHECKED, 0);
+    EnableWindow(u->checkHwnd, u->prop.enabled ? TRUE : FALSE);
+
+    if (u->editBrush != NULL) { DeleteObject(u->editBrush); u->editBrush = NULL; }
+    u->editBrush = CreateSolidBrush(EditBackColor(u));
+
+    PositionCheckChild(u);
+    InvalidateRect(u->checkHwnd, NULL, TRUE);
+}
+
 static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {
     if (u == NULL || v == NULL)
@@ -1730,6 +1880,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         text = v->m_szText;
         CopyGbk(u->prop.passwordChar, sizeof(u->prop.passwordChar), text);
         break;
+    case P_CHECKED:        u->prop.checkedState = v->m_bool ? 1 : 0; ival = u->prop.checkedState; break;
     default:
         return FALSE;
     }
@@ -1738,6 +1889,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 
     if (IsEditKind(u->kind))
         UpdateEditChild(u);
+    else if (u->kind == K_CHECK)
+        UpdateCheckChild(u);
 
     if (u->bridgeId != 0)
         BridgeSet(u, pid, ival, text);
@@ -1890,6 +2043,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         u->bridgeFailed = FALSE;
         ApplyHostVisibility(u);
         ApplyEditVisibility(u);
+        ApplyCheckVisibility(u);
         InvalidateRect(u->hwnd, NULL, TRUE);
         break;
 
@@ -1898,6 +2052,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         u->bridgeFailed = TRUE;
         RestoreHost(u);
         ApplyEditVisibility(u);
+        ApplyCheckVisibility(u);
         InvalidateRect(u->hwnd, NULL, TRUE);
         break;
 
@@ -1941,6 +2096,15 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
     case EV_ENTER:
         if (u->kind == K_EDIT || u->kind == K_PASSWORD)
             FireEvent(u, 1, 0, NULL, NULL);
+        break;
+
+    case EV_CHECK:
+        if (u->kind == K_CHECK)
+        {
+            INT state = p->arg ? 1 : 0;
+            u->prop.checkedState = state;
+            FireEvent(u, 0, 1, &state, NULL);
+        }
         break;
     }
 }
@@ -2024,6 +2188,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 BridgeGeometry(u);
             if (IsEditKind(u->kind))
                 PositionEditChild(u);
+            if (u->kind == K_CHECK)
+                PositionCheckChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -2033,6 +2199,14 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         return 0;
 
     case WM_COMMAND:
+        if (u != NULL && u->kind == K_CHECK && u->checkHwnd != NULL &&
+            (HWND)lParam == u->checkHwnd && HIWORD(wParam) == BN_CLICKED)
+        {
+            INT state = SendMessageA(u->checkHwnd, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1 : 0;
+            u->prop.checkedState = state;
+            FireEvent(u, 0, 1, &state, NULL);
+            return 0;
+        }
         if (u != NULL && IsEditKind(u->kind) && u->editHwnd != NULL &&
             (HWND)lParam == u->editHwnd && HIWORD(wParam) == EN_CHANGE)
         {
@@ -2046,6 +2220,19 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 FireEvent(u, 0, 0, NULL, u->prop.text);
             }
             return 0;
+        }
+        break;
+
+    case WM_CTLCOLORBTN:
+        if (u != NULL && u->kind == K_CHECK && u->checkHwnd != NULL &&
+            (HWND)lParam == u->checkHwnd)
+        {
+            HDC dc = (HDC)wParam;
+            SetTextColor(dc, u->prop.fg);
+            SetBkColor(dc, EditBackColor(u));
+            if (u->editBrush == NULL)
+                u->editBrush = CreateSolidBrush(EditBackColor(u));
+            return (LRESULT)u->editBrush;
         }
         break;
 
@@ -2370,6 +2557,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->bridgeId)
                 BridgeDestroy(u);
             DestroyEditChild(u);
+            DestroyCheckChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -2866,6 +3054,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
 
     if (IsEditKind(kind) && !blInDesignMode)
         EnsureEditChild(u);
+    if (kind == K_CHECK && !blInDesignMode)
+        EnsureCheckChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -3085,6 +3275,12 @@ static HUNIT WINAPI Create_RichText(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_RICHTEXT, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Check(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_CHECK, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -3231,6 +3427,8 @@ static INT WINAPI Receiver_Password(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 180, 30); }
 static INT WINAPI Receiver_RichText(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 160); }
+static INT WINAPI Receiver_Check(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -3290,6 +3488,8 @@ PFN_INTERFACE WINAPI Interface_Password(INT no)
 { return MakeInterface(no, Create_Password, (PFN_INTERFACE)Receiver_Password); }
 PFN_INTERFACE WINAPI Interface_RichText(INT no)
 { return MakeInterface(no, Create_RichText, (PFN_INTERFACE)Receiver_RichText); }
+PFN_INTERFACE WINAPI Interface_Check(INT no)
+{ return MakeInterface(no, Create_Check, (PFN_INTERFACE)Receiver_Check); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -3779,6 +3979,22 @@ extern "C" void __cdecl Cmd_GetRichTextHandle(PMDATA_INF pRet, INT nArgCount, PM
     CUnit* u = UnitFromArg(pArgInf);
     pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
     pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetCheckHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_bool = (u && u->prop.checkedState) ? TRUE : FALSE;
+    pRet->m_dtDataType = SDT_BOOL;
 }
 
 extern "C" void __cdecl Cmd_GetPopupHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

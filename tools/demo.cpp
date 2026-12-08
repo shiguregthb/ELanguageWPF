@@ -197,8 +197,13 @@ int main(int argc, char** argv)
     BOOL richMode = (lstrcmpA(mode, "rich") == 0);
     BOOL richDesignMode = (lstrcmpA(mode, "richdesign") == 0);
     BOOL richNativeMode = (lstrcmpA(mode, "richnative") == 0);
+    BOOL checkMode = (lstrcmpA(mode, "check") == 0);
+    BOOL checkDesignMode = (lstrcmpA(mode, "checkdesign") == 0);
+    BOOL checkNativeMode = (lstrcmpA(mode, "checknative") == 0);
     if (richDesignMode) { design = TRUE; richMode = TRUE; }
     if (richNativeMode) { nativeOnly = TRUE; richMode = TRUE; }
+    if (checkDesignMode) { design = TRUE; checkMode = TRUE; }
+    if (checkNativeMode) { nativeOnly = TRUE; checkMode = TRUE; }
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -525,6 +530,43 @@ int main(int argc, char** argv)
             SetIntProp(19, g_units[5], 3, 18);
             SetBoolProp(19, g_units[5], 31, TRUE);
             SetIntProp(19, g_units[5], 32, 12);
+        }
+    }
+    else if (checkMode)
+    {
+        // B05 复选框：未选中 / 已选中 / 禁用 / 背景边框 / 磨砂
+        Make(0, host, 40, 40, 620, 430, 101, design);
+        Make(20, host, 70, 100, 240, 30, 1001, design);
+        Make(20, host, 70, 150, 240, 30, 1002, design);
+        Make(20, host, 70, 200, 240, 30, 1003, design);
+        Make(20, host, 70, 250, 240, 30, 1004, design);
+        Make(16, host, 70, 300, 420, 50, 1005, design);
+        Make(20, host, 90, 310, 380, 30, 1006, design);
+        if (!design && g_unitCount >= 7)
+        {
+            SetTextProp(20, g_units[1], 0, "未选中（点击我）");
+            SetIntProp(20, g_units[1], 3, 15);
+
+            SetTextProp(20, g_units[2], 0, "已选中");
+            SetBoolProp(20, g_units[2], 1, TRUE);
+
+            SetTextProp(20, g_units[3], 0, "禁用");
+            SetBoolProp(20, g_units[3], 9, FALSE);
+
+            SetTextProp(20, g_units[4], 0, "带背景/边框");
+            SetBoolProp(20, g_units[4], 30, FALSE);    // 不透明背景
+            SetIntProp(20, g_units[4], 10, RGB(232, 242, 255));
+            SetIntProp(20, g_units[4], 11, RGB(120, 170, 230));
+            SetIntProp(20, g_units[4], 12, 6);
+
+            SetTextProp(16, g_units[5], 0, "磨砂背景 CHECK 0123456789");
+            SetIntProp(16, g_units[5], 2, 24);
+            SetIntProp(16, g_units[5], 6, 1);
+
+            SetTextProp(20, g_units[6], 0, "磨砂复选框");
+            SetIntProp(20, g_units[6], 3, 16);
+            SetBoolProp(20, g_units[6], 31, TRUE);     // 磨砂
+            SetIntProp(20, g_units[6], 32, 12);
         }
     }
     else if (frostMode)    {
@@ -878,7 +920,20 @@ int main(int argc, char** argv)
         Pump(300);
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode)
+    if (checkMode && !design && g_unitCount >= 2)
+    {
+        RECT cr;
+        GetWindowRect((HWND)g_units[1], &cr);
+        SetCursorPos((cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(400);
+    }
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -930,6 +985,9 @@ int main(int argc, char** argv)
                        editMode && nativeOnly ? "demo-edit-native.bmp" :
                        editMode ? "demo-edit.bmp" :
                        frostMode ? "demo-frost.bmp" :
+                       checkMode && design ? "demo-check-design.bmp" :
+                       checkMode && nativeOnly ? "demo-check-native.bmp" :
+                       checkMode ? "demo-check.bmp" :
                        richMode && design ? "demo-rich-design.bmp" :
                        richMode && nativeOnly ? "demo-rich-native.bmp" :
                        richMode ? "demo-rich.bmp" :

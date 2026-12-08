@@ -25,6 +25,8 @@ extern "C" void __cdecl Cmd_GetLabelHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetEditHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetPasswordHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetRichTextHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetCheckHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_EditTabItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_EditMenuItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetTitle(PMDATA_INF, INT, PMDATA_INF);
@@ -374,6 +376,34 @@ static UNIT_PROPERTY s_richTextProps[] =
     FROST_PROPS
 };
 
+// B05 复选框：文字 + 选中框，可带背景/磨砂。
+static UNIT_PROPERTY s_checkProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文本"),     _WT("text"),      NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("选中"),     _WT("checked"),   NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),      NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),    NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("启用"),     _WT("enabled"),   NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),    _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), _WT("背景透明，边框保持不透明"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -506,6 +536,16 @@ static EVENT_INFO2 s_richTextEvents[] =
     { _WT("文本被改变"), _WT("富文本框内容变化后触发，参数为新文本"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
 };
 
+static EVENT_ARG_INFO2 s_checkArgs[] =
+{
+    { _WT("选中"), _WT("1=选中 0=未选中"), 0, SDT_INT },
+};
+
+static EVENT_INFO2 s_checkEvents[] =
+{
+    { _WT("选中被改变"), _WT("选中状态变化后触发，参数 1=选中 0=未选中"), EV_IS_VER2, 1, s_checkArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -565,6 +605,8 @@ static CMD_INFO s_cmds[] =
     { _WT("取编辑框句柄"), _WT("GetEditHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取密码框句柄"), _WT("GetPasswordHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取富文本框句柄"), _WT("GetRichTextHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取复选框句柄"), _WT("GetCheckHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取选中"),     _WT("GetChecked"),     _WT("返回是否选中"),     -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -593,6 +635,8 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetEditHandle,
     Cmd_GetPasswordHandle,
     Cmd_GetRichTextHandle,
+    Cmd_GetCheckHandle,
+    Cmd_GetChecked,
 };
 
 static const char* const s_cmdNames[] =
@@ -621,6 +665,8 @@ static const char* const s_cmdNames[] =
     "Cmd_GetEditHandle",
     "Cmd_GetPasswordHandle",
     "Cmd_GetRichTextHandle",
+    "Cmd_GetCheckHandle",
+    "Cmd_GetChecked",
     NULL,
 };
 
@@ -644,6 +690,7 @@ static INT s_labelCmdIdx[]  = { 20 };
 static INT s_editCmdIdx[]   = { 21, 11 };   // 取编辑框句柄 / 取文本
 static INT s_passwordCmdIdx[] = { 22, 11 }; // 取密码框句柄 / 取文本
 static INT s_richTextCmdIdx[] = { 23, 11 }; // 取富文本框句柄 / 取文本
+static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -808,6 +855,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_richTextEvents,
         41, s_richTextProps,
         Interface_RichText,
+        0, NULL,
+    },
+    {
+        _WT("WPF复选框"), _WT("WpfCheck"), _WT("文字 + 选中框"),
+        2, s_checkCmdIdx, LDT_WIN_UNIT, 1021,
+        1, s_checkEvents,
+        41, s_checkProps,
+        Interface_Check,
         0, NULL,
     },
 };

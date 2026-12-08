@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 13
+#define ELWP_BLOB_VERSION 14
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        107
+#define ELWP_BUILD        108
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -51,7 +51,8 @@ enum ELWP_KIND
     K_LABEL  = 16,
     K_EDIT   = 17,
     K_PASSWORD = 18,
-    K_RICHTEXT = 19
+    K_RICHTEXT = 19,
+    K_CHECK = 20
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -148,7 +149,9 @@ enum ELWP_PROP
     P_EDIT_READONLY    = 88, // 编辑框：只读
     P_EDIT_MAXLEN      = 89, // 编辑框：最大字符数（0 = 不限）
     // v13：密码框
-    P_PWD_CHAR         = 90  // 密码框：掩码字符
+    P_PWD_CHAR         = 90, // 密码框：掩码字符
+    // v14：复选框
+    P_CHECKED          = 91  // 复选框：选中状态
 };
 
 enum ELWP_EFFECT
@@ -277,6 +280,9 @@ struct UnitBlob
 
     // ---- v13：密码框 ----
     char     passwordChar[32];
+
+    // ---- v14：复选框 ----
+    INT      checkedState;
 };
 #pragma pack(pop)
 
@@ -313,6 +319,7 @@ struct CUnit
     BOOL      movingChildren;
     HWND      editHwnd;     // 编辑框：原生回退用的标准 EDIT 子窗口
     HWND      editHintWnd;  // 编辑框：原生回退用的提示文字 STATIC
+    HWND      checkHwnd;    // 复选框：原生回退用的 BUTTON
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -376,7 +383,8 @@ enum ELWP_EVENT_ID
     EV_FAILED = 4,
     EV_CLOSE  = 5,
     EV_TEXT   = 6,   // 文本被改变（arg=0，文本在 utf8Text）
-    EV_ENTER  = 7    // 按下回车
+    EV_ENTER  = 7,   // 按下回车
+    EV_CHECK  = 8    // 复选框选中变化（arg=0/1）
 };
 
 #pragma pack(push, 1)
@@ -447,4 +455,5 @@ PFN_INTERFACE WINAPI Interface_Label(INT no);
 PFN_INTERFACE WINAPI Interface_Edit(INT no);
 PFN_INTERFACE WINAPI Interface_Password(INT no);
 PFN_INTERFACE WINAPI Interface_RichText(INT no);
+PFN_INTERFACE WINAPI Interface_Check(INT no);
 

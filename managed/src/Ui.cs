@@ -607,6 +607,7 @@ namespace ELanguageWPF
                 case Const.K_EDIT:   el = WithEffect(BuildEdit(c), c); break;
                 case Const.K_PASSWORD: el = WithEffect(BuildPassword(c), c); break;
                 case Const.K_RICHTEXT: el = WithEffect(BuildRichText(c), c); break;
+                case Const.K_CHECK:  el = WithEffect(BuildCheck(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -1593,6 +1594,64 @@ namespace ELanguageWPF
             catch { return string.Empty; }
         }
 
+        private static FrameworkElement BuildCheck(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            bool transparentBg = c.Prop.LabelTransparent != 0;
+            bool frost = c.Prop.LabelFrost != 0;
+            if (frost)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (transparentBg)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            CheckBox cb = new CheckBox();
+            cb.Content = Text.FromBytes(c.Prop.Text);
+            cb.IsChecked = c.Prop.CheckedState != 0;
+            cb.IsEnabled = c.Prop.Enabled != 0;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                cb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { cb.FontFamily = UiFont; }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            cb.FontSize = size;
+            cb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            cb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            cb.Foreground = new SolidColorBrush(fg);
+            cb.Padding = new Thickness(0);
+            cb.Margin = new Thickness(0);
+            cb.VerticalContentAlignment = VerticalAlignment.Center;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: cb.HorizontalContentAlignment = HorizontalAlignment.Left; break;
+                case 2: cb.HorizontalContentAlignment = HorizontalAlignment.Right; break;
+                default: cb.HorizontalContentAlignment = HorizontalAlignment.Center; break;
+            }
+            frame.Child = cb;
+
+            cb.Checked += delegate { c.Prop.CheckedState = 1; Raise(c.Id, Const.EV_CHECK, 1, null); };
+            cb.Unchecked += delegate { c.Prop.CheckedState = 0; Raise(c.Id, Const.EV_CHECK, 0, null); };
+            return root;
+        }
+
         private static FrameworkElement BuildButton(Comp c)
         {
             Grid root = new Grid();
@@ -1959,6 +2018,7 @@ namespace ELanguageWPF
                 case Const.P_EDIT_READONLY:  c.Prop.EditReadOnly = cmd.IntValue; break;
                 case Const.P_EDIT_MAXLEN:    c.Prop.EditMaxLength = cmd.IntValue; break;
                 case Const.P_PWD_CHAR:       CopyString(ref c.Prop.PasswordChar, text); break;
+                case Const.P_CHECKED:        c.Prop.CheckedState = cmd.IntValue; break;
                 default: return;
             }
 

@@ -603,6 +603,16 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(1, EN_CHANGE), (LPARAM)child);
             }
         }
+        else if (index == 20)
+        {
+            // B05 复选框：把原生 BUTTON 设为选中并转发 BN_CLICKED
+            HWND child = GetWindow(unitWnd, GW_CHILD);
+            if (child != NULL)
+            {
+                SendMessageA(child, BM_SETCHECK, BST_CHECKED, 0);
+                SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(3, BN_CLICKED), (LPARAM)child);
+            }
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -625,6 +635,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("edit enter event");
             if (index == 19 && (g_lastIndex != 0 || strcmp(g_lastText, "rich") != 0))
                 Fail("rich text event");
+            if (index == 20 && (g_lastIndex != 0 || g_lastArg0 != 1))
+                Fail("check event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }
