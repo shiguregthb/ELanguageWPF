@@ -593,6 +593,16 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             // B02 编辑框 / B03 密码框：回车触发「按下回车」（原生回退路径）
             SendMessageA(unitWnd, WM_KEYDOWN, VK_RETURN, 0);
         }
+        else if (index == 19)
+        {
+            // B04 富文本框：给原生 EDIT 子窗口设文本并转发 EN_CHANGE
+            HWND child = GetWindow(unitWnd, GW_CHILD);
+            if (child != NULL)
+            {
+                SetWindowTextA(child, "rich");
+                SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(1, EN_CHANGE), (LPARAM)child);
+            }
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -613,6 +623,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("menu event args");
             if ((index == 17 || index == 18) && g_lastIndex != 1)
                 Fail("edit enter event");
+            if (index == 19 && (g_lastIndex != 0 || strcmp(g_lastText, "rich") != 0))
+                Fail("rich text event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }

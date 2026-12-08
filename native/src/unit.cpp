@@ -304,7 +304,7 @@ static BOOL IsLayoutKind(INT kind)
 
 static BOOL IsEditKind(INT kind)
 {
-    return kind == K_EDIT || kind == K_PASSWORD;
+    return kind == K_EDIT || kind == K_PASSWORD || kind == K_RICHTEXT;
 }
 
 // ---------------------------------------------------------------------------
@@ -625,6 +625,21 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.editReadOnly = 0;
         u->prop.editMaxLength = 0;
         CopyGbk(u->prop.passwordChar, sizeof(u->prop.passwordChar), "●");
+        break;
+    case K_RICHTEXT:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.textAlign = 0;
+        u->prop.textValign = 0;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.editMultiline = 1;
+        u->prop.editReadOnly = 0;
+        u->prop.editMaxLength = 0;
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -983,6 +998,44 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 29: return P_TRANSPARENT_BG;
         case 30: return P_LABEL_FROST;
         case 31: return P_FROST_BLUR;
+        }
+        break;
+    case K_RICHTEXT:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_EDIT_HINT;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_FONT_UNDERLINE;
+        case 7: return P_TEXT_ALIGN;
+        case 8: return P_TEXT_VALIGN;
+        case 9: return P_EDIT_READONLY;
+        case 10: return P_BG;
+        case 11: return P_BORDER;
+        case 12: return P_RADIUS;
+        case 13: return P_PADDING;
+        case 14: return P_MENU_OPACITY;
+        case 15: return P_DPI_SCALE;
+        case 16: return P_LABEL_BORDERLESS;
+        case 17: return P_BORDER_WIDTH;
+        case 18: return P_EFFECT;
+        case 19: return P_EFFECT_COLOR;
+        case 20: return P_EFFECT_BLUR;
+        case 21: return P_EFFECT_DEPTH;
+        case 22: return P_EFFECT_DIR;
+        case 23: return P_EFFECT_OPACITY;
+        case 24: return P_GRID_ROW;
+        case 25: return P_GRID_COL;
+        case 26: return P_GRID_ROWSPAN;
+        case 27: return P_GRID_COLSPAN;
+        case 28: return P_DOCK_EDGE;
+        case 29: return P_PAGE;
+        case 30: return P_TRANSPARENT_BG;
+        case 31: return P_LABEL_FROST;
+        case 32: return P_FROST_BLUR;
         }
         break;
     case K_POPUP:
@@ -1351,7 +1404,7 @@ static void ApplyPasswordChar(CUnit* u)
 static LRESULT CALLBACK EditChildProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     CUnit* u = (CUnit*)(INT_PTR)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
-    if (u != NULL)
+    if (u != NULL && u->kind != K_RICHTEXT)
     {
         BOOL ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
         if (msg == WM_KEYDOWN && wp == VK_RETURN &&
@@ -1886,7 +1939,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_ENTER:
-        if (IsEditKind(u->kind))
+        if (u->kind == K_EDIT || u->kind == K_PASSWORD)
             FireEvent(u, 1, 0, NULL, NULL);
         break;
     }
@@ -1969,7 +2022,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         {
             if (u->bridgeId)
                 BridgeGeometry(u);
-            if (u->kind == K_EDIT || u->kind == K_PASSWORD)
+            if (IsEditKind(u->kind))
                 PositionEditChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
@@ -3026,6 +3079,12 @@ static HUNIT WINAPI Create_Password(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_PASSWORD, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_RichText(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_RICHTEXT, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -3170,6 +3229,8 @@ static INT WINAPI Receiver_Edit(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 180, 30); }
 static INT WINAPI Receiver_Password(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 180, 30); }
+static INT WINAPI Receiver_RichText(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 160); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -3227,6 +3288,8 @@ PFN_INTERFACE WINAPI Interface_Edit(INT no)
 { return MakeInterface(no, Create_Edit, (PFN_INTERFACE)Receiver_Edit); }
 PFN_INTERFACE WINAPI Interface_Password(INT no)
 { return MakeInterface(no, Create_Password, (PFN_INTERFACE)Receiver_Password); }
+PFN_INTERFACE WINAPI Interface_RichText(INT no)
+{ return MakeInterface(no, Create_RichText, (PFN_INTERFACE)Receiver_RichText); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -3703,6 +3766,14 @@ extern "C" void __cdecl Cmd_GetEditHandle(PMDATA_INF pRet, INT nArgCount, PMDATA
 }
 
 extern "C" void __cdecl Cmd_GetPasswordHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetRichTextHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);

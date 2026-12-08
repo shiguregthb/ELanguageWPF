@@ -290,6 +290,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_LABEL:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "标签", (int)cap); break;
     case K_EDIT:   lstrcpynA(out, u->prop.text[0] ? u->prop.text : "编辑框", (int)cap); break;
     case K_PASSWORD: lstrcpynA(out, "密码框", (int)cap); break;
+    case K_RICHTEXT: lstrcpynA(out, "富文本框", (int)cap); break;
     }
 }
 
@@ -614,6 +615,39 @@ static void PaintPassword(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintRichText(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    RECT tr = rc;
+    INT inset = u->prop.padding + (u->prop.labelBorderless ? 0 : u->prop.labelBorderWidth);
+    tr.left += inset;
+    tr.right -= inset;
+    tr.top += inset;
+    tr.bottom -= inset;
+    if (tr.right < tr.left) tr.right = tr.left;
+    if (tr.bottom < tr.top) tr.bottom = tr.top;
+
+    const char* text = u->prop.text;
+    COLORREF color = u->prop.fg;
+    if (text[0] == 0)
+    {
+        text = u->prop.editHint[0] != 0 ? u->prop.editHint : "富文本框";
+        color = RGB(160, 160, 160);
+    }
+
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    HGDIOBJ old = SelectObject(dc, f);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, color);
+    UINT fmt = DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL;
+    DrawTextA(dc, text, -1, &tr, fmt);
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -649,6 +683,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     }
     case K_EDIT:   PaintEdit(u, dc, rc); break;
     case K_PASSWORD: PaintPassword(u, dc, rc); break;
+    case K_RICHTEXT: PaintRichText(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

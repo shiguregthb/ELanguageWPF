@@ -194,6 +194,11 @@ int main(int argc, char** argv)
     BOOL editMode = (lstrcmpA(mode, "edit") == 0);
     BOOL frostMode = (lstrcmpA(mode, "frost") == 0);
     BOOL pwdMode = (lstrcmpA(mode, "pwd") == 0);
+    BOOL richMode = (lstrcmpA(mode, "rich") == 0);
+    BOOL richDesignMode = (lstrcmpA(mode, "richdesign") == 0);
+    BOOL richNativeMode = (lstrcmpA(mode, "richnative") == 0);
+    if (richDesignMode) { design = TRUE; richMode = TRUE; }
+    if (richNativeMode) { nativeOnly = TRUE; richMode = TRUE; }
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -485,6 +490,41 @@ int main(int argc, char** argv)
             SetIntProp(18, g_units[7], 3, 18);
             SetBoolProp(18, g_units[7], 30, TRUE);     // 磨砂
             SetIntProp(18, g_units[7], 31, 12);
+        }
+    }
+    else if (richMode)
+    {
+        // B04 富文本框：多行 / 富文本格式 / 提示文字 / 只读 / 磨砂
+        Make(0, host, 40, 40, 660, 500, 101, design);
+        Make(19, host, 70, 100, 420, 120, 901, design);
+        Make(19, host, 70, 240, 420, 60, 902, design);
+        Make(19, host, 70, 320, 200, 60, 903, design);
+        Make(16, host, 70, 390, 420, 60, 904, design);
+        Make(19, host, 90, 400, 380, 40, 905, design);
+        if (!design && g_unitCount >= 6)
+        {
+            SetTextProp(19, g_units[1], 0, "富文本框第一行\r\n第二行：加粗、斜体、下划线");
+            SetIntProp(19, g_units[1], 3, 16);
+            SetBoolProp(19, g_units[1], 4, TRUE);
+            SetBoolProp(19, g_units[1], 5, TRUE);
+            SetBoolProp(19, g_units[1], 6, TRUE);
+            SetIntProp(19, g_units[1], 7, 0);
+            SetIntProp(19, g_units[1], 8, 0);
+
+            SetTextProp(19, g_units[2], 1, "请输入富文本");
+
+            SetTextProp(19, g_units[3], 0, "只读富文本");
+            SetBoolProp(19, g_units[3], 9, TRUE);
+            SetIntProp(19, g_units[3], 10, RGB(244, 244, 244));
+
+            SetTextProp(16, g_units[4], 0, "磨砂背景 RICH 0123456789");
+            SetIntProp(16, g_units[4], 2, 24);
+            SetIntProp(16, g_units[4], 6, 1);
+
+            SetTextProp(19, g_units[5], 0, "磨砂富文本");
+            SetIntProp(19, g_units[5], 3, 18);
+            SetBoolProp(19, g_units[5], 31, TRUE);
+            SetIntProp(19, g_units[5], 32, 12);
         }
     }
     else if (frostMode)    {
@@ -810,7 +850,35 @@ int main(int argc, char** argv)
         Pump(300);
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode)
+    if (richMode && !design && g_unitCount >= 3)
+    {
+        RECT er;
+        GetWindowRect((HWND)g_units[2], &er);
+        SetCursorPos((er.left + er.right) / 2, (er.top + er.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(250);
+        const char* keys = "HelloRich";
+        for (const char* k = keys; *k; k++)
+        {
+            INPUT in;
+            ZeroMemory(&in, sizeof(in));
+            in.type = INPUT_KEYBOARD;
+            in.ki.wVk = 0;
+            in.ki.wScan = (WORD)(unsigned char)*k;
+            in.ki.dwFlags = KEYEVENTF_UNICODE;
+            SendInput(1, &in, sizeof(in));
+            in.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+            SendInput(1, &in, sizeof(in));
+            Pump(35);
+        }
+        Pump(300);
+    }
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -862,6 +930,9 @@ int main(int argc, char** argv)
                        editMode && nativeOnly ? "demo-edit-native.bmp" :
                        editMode ? "demo-edit.bmp" :
                        frostMode ? "demo-frost.bmp" :
+                       richMode && design ? "demo-rich-design.bmp" :
+                       richMode && nativeOnly ? "demo-rich-native.bmp" :
+                       richMode ? "demo-rich.bmp" :
                        pwdMode && design ? "demo-pwd-design.bmp" :
                        pwdMode && nativeOnly ? "demo-pwd-native.bmp" :
                        pwdMode ? "demo-pwd.bmp" :

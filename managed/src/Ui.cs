@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -605,6 +606,7 @@ namespace ELanguageWPF
                 case Const.K_LABEL:  el = WithEffect(BuildLabel(c), c); break;
                 case Const.K_EDIT:   el = WithEffect(BuildEdit(c), c); break;
                 case Const.K_PASSWORD: el = WithEffect(BuildPassword(c), c); break;
+                case Const.K_RICHTEXT: el = WithEffect(BuildRichText(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -1468,6 +1470,127 @@ namespace ELanguageWPF
             };
 
             return root;
+        }
+
+        // B04 富文本框：RichTextBox + FlowDocument；文本属性同步纯文本。
+        private static FrameworkElement BuildRichText(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+
+            Grid root = new Grid();
+
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            bool transparentBg = c.Prop.LabelTransparent != 0;
+            bool frost = c.Prop.LabelFrost != 0;
+            if (frost)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (transparentBg)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            frame.Child = content;
+
+            RichTextBox rtb = new RichTextBox();
+            rtb.Document = CreateRichDocument(c, size);
+            rtb.IsReadOnly = c.Prop.EditReadOnly != 0;
+            rtb.Background = Brushes.Transparent;
+            rtb.BorderThickness = new Thickness(0);
+            rtb.Padding = new Thickness(0);
+            rtb.Margin = new Thickness(0);
+            rtb.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            rtb.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            rtb.Foreground = new SolidColorBrush(fg);
+            switch (c.Prop.TextValign)
+            {
+                case 0: rtb.VerticalContentAlignment = VerticalAlignment.Top; break;
+                case 2: rtb.VerticalContentAlignment = VerticalAlignment.Bottom; break;
+                default: rtb.VerticalContentAlignment = VerticalAlignment.Center; break;
+            }
+            try { rtb.SpellCheck.IsEnabled = false; } catch { }
+            content.Children.Add(rtb);
+
+            TextBlock hint = null;
+            string hintText = Text.FromBytes(c.Prop.EditHint);
+            if (!string.IsNullOrEmpty(hintText))
+            {
+                hint = new TextBlock();
+                hint.Text = hintText;
+                hint.FontFamily = rtb.FontFamily;
+                hint.FontSize = size;
+                hint.Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150));
+                hint.TextTrimming = TextTrimming.CharacterEllipsis;
+                hint.VerticalAlignment = VerticalAlignment.Top;
+                hint.IsHitTestVisible = false;
+                hint.Visibility = RichTextOf(rtb).Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                content.Children.Add(hint);
+            }
+
+            rtb.TextChanged += delegate
+            {
+                string text = RichTextOf(rtb);
+                CopyString(ref c.Prop.Text, text);
+                if (hint != null)
+                    hint.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                Raise(c.Id, Const.EV_TEXT, 0, text);
+            };
+
+            return root;
+        }
+
+        private static FlowDocument CreateRichDocument(Comp c, double size)
+        {
+            FlowDocument doc = new FlowDocument();
+            doc.PagePadding = new Thickness(0);
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                doc.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { doc.FontFamily = UiFont; }
+            doc.FontSize = size;
+            doc.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            doc.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+
+            Paragraph p = new Paragraph();
+            p.Margin = new Thickness(0);
+            p.FontSize = size;
+            p.FontWeight = doc.FontWeight;
+            p.FontStyle = doc.FontStyle;
+            p.FontFamily = doc.FontFamily;
+            p.TextDecorations = c.Prop.FontUnderline != 0 ? TextDecorations.Underline : null;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: p.TextAlignment = TextAlignment.Left; break;
+                case 2: p.TextAlignment = TextAlignment.Right; break;
+                default: p.TextAlignment = TextAlignment.Center; break;
+            }
+            p.Inlines.Add(new Run(Text.FromBytes(c.Prop.Text)));
+            doc.Blocks.Add(p);
+            return doc;
+        }
+
+        private static string RichTextOf(RichTextBox rtb)
+        {
+            try
+            {
+                TextRange range = new TextRange(rtb.Document.ContentStart, rtb.Document.ContentEnd);
+                return range.Text.TrimEnd('\r', '\n');
+            }
+            catch { return string.Empty; }
         }
 
         private static FrameworkElement BuildButton(Comp c)

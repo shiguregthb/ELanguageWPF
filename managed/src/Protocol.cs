@@ -284,6 +284,7 @@ namespace ELanguageWPF
         public const int K_LABEL = 16;
         public const int K_EDIT = 17;
         public const int K_PASSWORD = 18;
+        public const int K_RICHTEXT = 19;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;

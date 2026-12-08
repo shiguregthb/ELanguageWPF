@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 13
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        106
+#define ELWP_BUILD        107
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -50,7 +50,8 @@ enum ELWP_KIND
     K_POPUP  = 15,
     K_LABEL  = 16,
     K_EDIT   = 17,
-    K_PASSWORD = 18
+    K_PASSWORD = 18,
+    K_RICHTEXT = 19
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -445,4 +446,5 @@ PFN_INTERFACE WINAPI Interface_Popup(INT no);
 PFN_INTERFACE WINAPI Interface_Label(INT no);
 PFN_INTERFACE WINAPI Interface_Edit(INT no);
 PFN_INTERFACE WINAPI Interface_Password(INT no);
+PFN_INTERFACE WINAPI Interface_RichText(INT no);
 
