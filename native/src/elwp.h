@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 18
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        119
+#define ELWP_BUILD        120
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -174,7 +174,10 @@ enum ELWP_PROP
     P_COMBO_ITEMS      = 105,
     P_EDITABLE         = 106,
     P_COMBO_ADD        = 107,
-    P_COMBO_CLEAR      = 108
+    P_COMBO_CLEAR      = 108,
+    P_COMBO_SET        = 109,
+    P_COMBO_INSERT     = 110,
+    P_COMBO_REMOVE     = 111
 };
 
 enum ELWP_EFFECT

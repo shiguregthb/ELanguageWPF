@@ -34,6 +34,14 @@ extern "C" void __cdecl Cmd_GetComboSel(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetComboText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AddComboItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ClearComboItems(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboSetItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboInsertItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboRemoveItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboGetItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboSetItemUtf8(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboAddItemUtf8(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ComboGetItemUtf8(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
@@ -734,6 +742,20 @@ static ARG_INFO s_handleBinArgs[] =
     { _WT("组件句柄"), _WT("用组件的 取XXX句柄 命令取得"), 0, 0, SDT_INT, 0, 0 },
     { _WT("UTF8字节集"), _WT("UTF-8 编码的字节集"), 0, 0, SDT_BIN, 0, 0 },
 };
+static ARG_INFO s_indexArg[] =
+{
+    { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+};
+static ARG_INFO s_indexTextArgs[] =
+{
+    { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("文本"), _WT("项目文本"), 0, 0, SDT_TEXT, 0, 0 },
+};
+static ARG_INFO s_indexBinArgs[] =
+{
+    { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("UTF8字节集"), _WT("UTF-8 编码的项目文本"), 0, 0, SDT_BIN, 0, 0 },
+};
 
 static CMD_INFO s_cmds[] =
 {
@@ -793,6 +815,14 @@ static CMD_INFO s_cmds[] =
     { _WT("取文本"), _WT("GetComboText"), _WT("返回选中项文本/可编辑文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("加入项目"), _WT("AddComboItem"), _WT("在项目列表末尾加入一项"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空项目"), _WT("ClearComboItems"), _WT("清空项目列表"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置项目"), _WT("SetComboItem"), _WT("设置指定索引的项目文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
+    { _WT("插入项目"), _WT("InsertComboItem"), _WT("在指定索引插入项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
+    { _WT("删除项目"), _WT("RemoveComboItem"), _WT("删除指定索引的项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取项目"), _WT("GetComboItem"), _WT("返回指定索引的项目文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取项目数"), _WT("GetComboCount"), _WT("返回项目数量"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置UTF8项目"), _WT("SetComboItemUtf8"), _WT("用 UTF-8 字节集设置指定索引的项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexBinArgs },
+    { _WT("加入UTF8项目"), _WT("AddComboItemUtf8"), _WT("在末尾加入 UTF-8 字节集项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_binArg },
+    { _WT("取UTF8项目"), _WT("GetComboItemUtf8"), _WT("返回指定索引项目的 UTF-8 字节集"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -853,6 +883,14 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetComboText,
     Cmd_AddComboItem,
     Cmd_ClearComboItems,
+    Cmd_ComboSetItem,
+    Cmd_ComboInsertItem,
+    Cmd_ComboRemoveItem,
+    Cmd_ComboGetItem,
+    Cmd_ComboCount,
+    Cmd_ComboSetItemUtf8,
+    Cmd_ComboAddItemUtf8,
+    Cmd_ComboGetItemUtf8,
 };
 
 static const char* const s_cmdNames[] =
@@ -913,6 +951,14 @@ static const char* const s_cmdNames[] =
     "Cmd_GetComboText",
     "Cmd_AddComboItem",
     "Cmd_ClearComboItems",
+    "Cmd_ComboSetItem",
+    "Cmd_ComboInsertItem",
+    "Cmd_ComboRemoveItem",
+    "Cmd_ComboGetItem",
+    "Cmd_ComboCount",
+    "Cmd_ComboSetItemUtf8",
+    "Cmd_ComboAddItemUtf8",
+    "Cmd_ComboGetItemUtf8",
     NULL,
 };
 
@@ -939,7 +985,7 @@ static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32, 47, 48, 49, 50
 static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
 static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中
-static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55 };
+static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1132,7 +1178,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF组合框"), _WT("WpfCombo"), _WT("下拉选择框，可编辑"),
-        5, s_comboCmdIdx, LDT_WIN_UNIT, 1024,
+        13, s_comboCmdIdx, LDT_WIN_UNIT, 1024,
         2, s_comboEvents,
         42, s_comboProps,
         Interface_Combo,

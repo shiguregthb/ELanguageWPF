@@ -2738,6 +2738,9 @@ namespace ELanguageWPF
                 case Const.P_CHECKED_BG:      c.Prop.CheckedBg = (uint)cmd.IntValue; break;
                 case Const.P_CHECKED_FG:      c.Prop.CheckedFg = (uint)cmd.IntValue; break;
                 case Const.P_SEL_INDEX:       c.Prop.SelectedIndex = cmd.IntValue; break;
+                case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
+                case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
+                case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;
                 case Const.P_COMBO_ITEMS:     CopyString(ref c.Prop.ComboItems, text); break;
                 case Const.P_EDITABLE:        c.Prop.ComboEditable = cmd.IntValue; break;
                 case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
@@ -2994,6 +2997,43 @@ namespace ELanguageWPF
             }
             finally { c.SuppressRichChanged = false; }
             CopyString(ref c.Prop.Text, RichTextOf(c.RichBox));
+        }
+
+        private static void SetComboItem(Comp c, int index, string text, int op)
+        {
+            if (c.Kind != Const.K_COMBO)
+                return;
+            string raw = Text.FromBytes(c.Prop.ComboItems);
+            List<string> items = new List<string>();
+            foreach (string line in (raw ?? string.Empty).Split(new string[] { "\r\n", "\n" },
+                                                                 StringSplitOptions.None))
+            {
+                string s = line.TrimEnd('\r');
+                if (s.Length > 0)
+                    items.Add(s);
+            }
+            if (index < 0) index = 0;
+            if (index > items.Count) index = items.Count;
+
+            if (op == 0)
+            {
+                if (index < items.Count) items[index] = text ?? string.Empty;
+                else if (items.Count < 64) items.Add(text ?? string.Empty);
+            }
+            else if (op == 1)
+            {
+                if (items.Count < 64) items.Insert(index, text ?? string.Empty);
+            }
+            else if (index < items.Count)
+            {
+                items.RemoveAt(index);
+            }
+
+            CopyString(ref c.Prop.ComboItems, string.Join("\n", items.ToArray()));
+            if (c.Prop.SelectedIndex >= items.Count)
+                c.Prop.SelectedIndex = items.Count > 0 ? items.Count - 1 : 0;
+            RebuildChild(c);
+            RelayoutOwner(c);
         }
 
         internal static string GetRtf(int id)

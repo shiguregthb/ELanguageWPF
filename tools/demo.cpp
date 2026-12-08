@@ -693,13 +693,16 @@ int main(int argc, char** argv)
         Make(19, host, 70, 160, 480, 200, 1502, design);
         Make(2, host, 70, 380, 220, 40, 1503, design);
         Make(16, host, 320, 380, 220, 40, 1504, design);
-        if (!design && g_unitCount >= 5)
+        Make(23, host, 70, 300, 480, 40, 1505, design);
+        if (!design && g_unitCount >= 6)
         {
             const char* u8 = "UTF8: \xF0\x9F\x98\x80 \xE4\xB8\xAD\xE6\x96\x87 \xF0\xA0\x80\x80";
             SetTextProp(17, g_units[1], 0, u8);
             SetTextProp(19, g_units[2], 0, u8);
             SetTextProp(2, g_units[3], 0, "\xE6\x8C\x89\xE9\x92\xAE \xF0\x9F\x98\x80 \xE4\xB8\xAD\xE6\x96\x87");
             SetTextProp(16, g_units[4], 0, "\xE6\xA0\x87\xE7\xAD\xBE \xF0\xA0\x80\x80");
+            SetTextProp(23, g_units[5], 0, "A\nB\nC");
+            SetIntProp(23, g_units[5], 1, 1);
             Pump(1200);
             MDATA_INF t = CallMember(17, 1501, 1, NULL);
             printf("utf8 edit text bytes=%d [%s]\n", t.m_pText ? (int)strlen(t.m_pText) : -1,
@@ -742,7 +745,19 @@ int main(int argc, char** argv)
                 binArg[1].m_pBin = bin;
                 binArg[1].m_dtDataType = SDT_BIN;
                 ZeroMemory(&binRet, sizeof(binRet));
-                g_lib->m_pCmdsFunc[40](&binRet, 2, binArg); // 置UTF8文本字节
+                g_lib->m_pCmdsFunc[40](&binRet, 2, binArg);
+                {
+                    PLIB_DATA_TYPE_INFO tc = &g_lib->m_pDataType[23];
+                    MDATA_INF ca[3];
+                    ZeroMemory(ca, sizeof(ca));
+                    ca[0].m_unit.m_dwFormID = 1;
+                    ca[0].m_unit.m_dwUnitID = 1505;
+                    ca[1].m_int = 1;
+                    ca[2].m_pBin = bin;
+                    ca[2].m_dtDataType = SDT_BIN;
+                    ZeroMemory(&binRet, sizeof(binRet));
+                    g_lib->m_pCmdsFunc[tc->m_pnCmdsIndex[10]](&binRet, 3, ca);
+                }
                 free(bin);
                 Pump(800);
             }

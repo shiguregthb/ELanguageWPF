@@ -22,6 +22,8 @@ static char* GbkToUtf8Alloc(const char* gbk);
 static char* Utf8ToGbkAlloc(const char* utf8);
 static const char* CmdTextArg(INT nArgCount, PMDATA_INF pArgInf);
 static char* ReadAllFile(const char* path, int* outSize);
+static const BYTE* BinDataArg(INT nArgCount, PMDATA_INF pArgInf, int* outLen);
+static LPBYTE MakeBin(const char* data, int len);
 void CopyUtf8(char* dst, size_t cap, const char* src);
 
 static BOOL    IsBindContainer(INT kind);
@@ -4637,6 +4639,231 @@ extern "C" void __cdecl Cmd_ClearComboItems(PMDATA_INF pRet, INT nArgCount, PMDA
     u->prop.text[0] = 0;
     UpdateComboChild(u);
     if (u->bridgeId) BridgeSetSync(u, P_COMBO_ITEMS, 0, "");
+}
+
+static INT ComboSplitItems(CUnit* u, char lines[][256], INT maxLines)
+{
+    if (u == NULL || maxLines <= 0)
+        return 0;
+    char copy[512];
+    CopyUtf8(copy, sizeof(copy), u->prop.comboItems);
+    INT count = 0;
+    char* line = copy;
+    while (line != NULL && *line != 0 && count < maxLines)
+    {
+        char* next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        size_t n = strlen(line);
+        while (n > 0 && line[n - 1] == '\r') line[--n] = 0;
+        CopyUtf8(lines[count], 256, line);
+        count++;
+        line = next ? next + 1 : NULL;
+    }
+    return count;
+}
+
+static void ComboJoinItems(CUnit* u, char lines[][256], INT count)
+{
+    u->prop.comboItems[0] = 0;
+    size_t pos = 0;
+    for (INT i = 0; i < count; i++)
+    {
+        size_t n = strlen(lines[i]);
+        if (pos + n + 2 >= sizeof(u->prop.comboItems))
+            break;
+        if (i > 0) u->prop.comboItems[pos++] = '\n';
+        memcpy(u->prop.comboItems + pos, lines[i], n);
+        pos += n;
+        u->prop.comboItems[pos] = 0;
+    }
+}
+
+static const BYTE* BinDataArgAt(INT nArgCount, PMDATA_INF pArgInf, INT pos, int* outLen)
+{
+    if (outLen)
+        *outLen = 0;
+    if (nArgCount <= pos || pArgInf == NULL || pArgInf[pos].m_pBin == NULL)
+        return NULL;
+    const BYTE* p = pArgInf[pos].m_pBin;
+    int len = *(const INT*)(p + 4);
+    if (len < 0)
+        len = 0;
+    if (outLen)
+        *outLen = len;
+    return p + 8;
+}
+
+static void ComboApplyItem(CUnit* u, INT index, const char* text, INT op)
+{
+    if (u == NULL || u->kind != K_COMBO)
+        return;
+    char lines[64][256];
+    INT count = ComboSplitItems(u, lines, 64);
+    if (index < 0) index = 0;
+    if (index > count) index = count;
+
+    if (op == 0) // set
+    {
+        if (index < count)
+            CopyUtf8(lines[index], 256, text ? text : "");
+        else if (count < 64)
+        {
+            CopyUtf8(lines[count], 256, text ? text : "");
+            count++;
+        }
+    }
+    else if (op == 1) // insert
+    {
+        if (count < 64 && index <= count)
+        {
+            for (INT i = count; i > index; i--)
+                memcpy(lines[i], lines[i - 1], 256);
+            CopyUtf8(lines[index], 256, text ? text : "");
+            count++;
+        }
+    }
+    else // remove
+    {
+        if (index < count)
+        {
+            for (INT i = index; i + 1 < count; i++)
+                memcpy(lines[i], lines[i + 1], 256);
+            count--;
+        }
+    }
+
+    ComboJoinItems(u, lines, count);
+    if (u->prop.selectedIndex >= count)
+        u->prop.selectedIndex = count > 0 ? count - 1 : 0;
+    UpdateComboChild(u);
+    if (u->bridgeId)
+    {
+        INT pid = op == 0 ? P_COMBO_SET : (op == 1 ? P_COMBO_INSERT : P_COMBO_REMOVE);
+        BridgeSetSync(u, pid, index, text ? text : "");
+    }
+}
+
+static INT ComboIntArg(INT nArgCount, PMDATA_INF pArgInf, INT pos)
+{
+    if (nArgCount <= pos || pArgInf == NULL)
+        return 0;
+    return pArgInf[pos].m_int;
+}
+
+static const char* ComboTextArgAt(INT nArgCount, PMDATA_INF pArgInf, INT pos)
+{
+    if (nArgCount <= pos || pArgInf == NULL || pArgInf[pos].m_pText == NULL)
+        return "";
+    return pArgInf[pos].m_pText;
+}
+
+extern "C" void __cdecl Cmd_ComboSetItem(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    ComboApplyItem(u, ComboIntArg(nArgCount, pArgInf, 1),
+                   ComboTextArgAt(nArgCount, pArgInf, 2), 0);
+}
+
+extern "C" void __cdecl Cmd_ComboInsertItem(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    ComboApplyItem(u, ComboIntArg(nArgCount, pArgInf, 1),
+                   ComboTextArgAt(nArgCount, pArgInf, 2), 1);
+}
+
+extern "C" void __cdecl Cmd_ComboRemoveItem(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    ComboApplyItem(u, ComboIntArg(nArgCount, pArgInf, 1), "", 2);
+}
+
+extern "C" void __cdecl Cmd_ComboGetItem(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    char lines[64][256];
+    INT count = ComboSplitItems(u, lines, 64);
+    INT index = ComboIntArg(nArgCount, pArgInf, 1);
+    if (index < 0 || index >= count) index = 0;
+    pRet->m_pText = CloneGbkText(count > 0 ? lines[index] : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_ComboCount(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    char lines[64][256];
+    pRet->m_int = ComboSplitItems(u, lines, 64);
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_ComboSetItemUtf8(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    int len = 0;
+    const BYTE* data = BinDataArgAt(nArgCount, pArgInf, 2, &len);
+    if (u == NULL || data == NULL || len <= 0)
+        return;
+    char* utf8 = (char*)malloc(len + 1);
+    if (utf8 == NULL)
+        return;
+    memcpy(utf8, data, len);
+    utf8[len] = 0;
+    char* internal = g_utf8Mode ? _strdup(utf8) : Utf8ToGbkAlloc(utf8);
+    if (internal != NULL)
+    {
+        ComboApplyItem(u, ComboIntArg(nArgCount, pArgInf, 1), internal, 0);
+        free(internal);
+    }
+    free(utf8);
+}
+
+extern "C" void __cdecl Cmd_ComboAddItemUtf8(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    int len = 0;
+    const BYTE* data = BinDataArgAt(nArgCount, pArgInf, 1, &len);
+    if (u == NULL || data == NULL || len <= 0)
+        return;
+    char* utf8 = (char*)malloc(len + 1);
+    if (utf8 == NULL)
+        return;
+    memcpy(utf8, data, len);
+    utf8[len] = 0;
+    char* internal = g_utf8Mode ? _strdup(utf8) : Utf8ToGbkAlloc(utf8);
+    if (internal != NULL)
+    {
+        size_t cur = strlen(u->prop.comboItems);
+        size_t add = strlen(internal);
+        if (cur + add + 2 < sizeof(u->prop.comboItems))
+        {
+            if (cur > 0) u->prop.comboItems[cur++] = '\n';
+            memcpy(u->prop.comboItems + cur, internal, add + 1);
+            UpdateComboChild(u);
+            if (u->bridgeId) BridgeSetSync(u, P_COMBO_ADD, 0, internal);
+        }
+        free(internal);
+    }
+    free(utf8);
+}
+
+extern "C" void __cdecl Cmd_ComboGetItemUtf8(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    char lines[64][256];
+    INT count = ComboSplitItems(u, lines, 64);
+    INT index = ComboIntArg(nArgCount, pArgInf, 1);
+    if (index < 0 || index >= count) index = 0;
+    const char* text = count > 0 ? lines[index] : "";
+    char* utf8 = g_utf8Mode ? _strdup(text) : GbkToUtf8Alloc(text);
+    pRet->m_pBin = MakeBin(utf8, utf8 ? (int)strlen(utf8) : 0);
+    pRet->m_dtDataType = SDT_BIN;
+    if (utf8) free(utf8);
 }
 
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

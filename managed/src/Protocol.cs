@@ -407,6 +407,9 @@ namespace ELanguageWPF
         public const int P_EDITABLE = 106;
         public const int P_COMBO_ADD = 107;
         public const int P_COMBO_CLEAR = 108;
+        public const int P_COMBO_SET = 109;
+        public const int P_COMBO_INSERT = 110;
+        public const int P_COMBO_REMOVE = 111;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;
