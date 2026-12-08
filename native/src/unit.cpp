@@ -20,6 +20,8 @@
 #include <vector>
 #include <set>
 #include <windowsx.h>
+#include <wincrypt.h>
+#pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "advapi32.lib")
 
 static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -6092,13 +6094,54 @@ static bool ReadGafSequenceTable(const char* path, std::string& out)
     return !out.empty();
 }
 
+static bool GafCachePath(const char* source, const char* anim, char* out, size_t cap)
+{
+    if (source == NULL || out == NULL || cap == 0) return false;
+    if (_strnicmp(source, "http://", 7) != 0 && _strnicmp(source, "https://", 8) != 0)
+        return false;
+
+    std::string key = std::string(source) + "|" + (anim ? anim : "");
+    unsigned char hash[20];
+    DWORD hashLen = sizeof(hash);
+    HCRYPTPROV prov = 0;
+    HCRYPTHASH h = 0;
+    if (!CryptAcquireContextA(&prov, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT))
+        return false;
+    if (!CryptCreateHash(prov, CALG_SHA1, 0, 0, &h))
+    {
+        CryptReleaseContext(prov, 0);
+        return false;
+    }
+    CryptHashData(h, (const BYTE*)key.data(), (DWORD)key.size(), 0);
+    CryptGetHashParam(h, HP_HASHVAL, hash, &hashLen, 0);
+    CryptDestroyHash(h);
+    CryptReleaseContext(prov, 0);
+
+    char hex[41];
+    for (int i = 0; i < 20; i++) wsprintfA(hex + i * 2, "%02x", hash[i]);
+    hex[40] = 0;
+
+    char local[MAX_PATH];
+    DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", local, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return false;
+    wsprintfA(out, "%s\\ELanguageWPF\\imagecache\\%s\\anim.gaf", local, hex);
+    return true;
+}
+
 extern "C" void __cdecl Cmd_GetImageSequences(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     std::string table;
     if (u != NULL && u->kind == K_IMAGE)
-        ReadGafSequenceTable(u->prop.imageSource, table);
+    {
+        std::string path = u->prop.imageSource;
+        char cachePath[MAX_PATH];
+        if (GafCachePath(u->prop.imageSource, u->prop.imageAnim, cachePath, sizeof(cachePath)) &&
+            GetFileAttributesA(cachePath) != INVALID_FILE_ATTRIBUTES)
+            path = cachePath;
+        ReadGafSequenceTable(path.c_str(), table);
+    }
     pRet->m_pText = CloneGbkText(table.c_str());
     pRet->m_dtDataType = SDT_TEXT;
 }

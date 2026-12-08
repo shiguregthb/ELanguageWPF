@@ -3,19 +3,19 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 当前实现：**build 143，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 当前实现：**build 144，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
 - 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮` / `WPF组合框` / `WPF数值框` / `WPF滑块` / `WPF进度条` / `WPF图片框` / `WPF超链接` / `WPF提示`（30 类型 / 89 命令）
 
 ## 现在是什么状态
 
 | 项 | 状态 |
 | --- | --- |
-| 原生支持库 `.fne`（30 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 143：4 基础组件 + A05–A16 + B01–B14；字体/对齐/效果/统一磨砂；UTF-8/Unicode 模式；GIF/APNG/GAF 动画解码；网络 GAF + 嵌套 timeline；高 DPI 图片适配；GAF 网页播放器同源解析） |
+| 原生支持库 `.fne`（30 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 144：4 基础组件 + A05–A16 + B01–B14；字体/对齐/效果/统一磨砂；UTF-8/Unicode 模式；GIF/APNG/GAF 动画解码；网络 GAF + 嵌套 timeline；高 DPI 图片适配；GAF 网页播放器同源解析） |
 | C# WPF 桥（`ELanguageWPF.Core.dll`，net48 x86） | 完成（异步协议 + 窗口/元素/特效/动画 + 字体/对齐 + 布局排版） |
 | 原生回退（没有 Core.dll / WPF 初始化失败） | 完成，组件仍可显示和交互 |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | `fnetest` 结构校验、`fnesim` 协议模拟、`smoke` 冒烟、`demo` 可视化 | 全部通过（含 build 102 v4/v5 旧属性块兼容测试） |
-| 易语言 5.95 IDE：支持库配置显示“30 种数据类型、89 种命令”；支持库树显示 30 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 143） |
+| 易语言 5.95 IDE：支持库配置显示“30 种数据类型、89 种命令”；支持库树显示 30 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 144） |
 | IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
 **总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)。
