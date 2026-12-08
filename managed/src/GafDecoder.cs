@@ -475,6 +475,36 @@ namespace ELanguageWPF
             catch (EndOfStreamException) { }
         }
 
+        private static BitmapSource TrimTransparent(BitmapSource src)
+        {
+            try
+            {
+                int w = src.PixelWidth, h = src.PixelHeight;
+                byte[] px = new byte[w * h * 4];
+                src.CopyPixels(px, w * 4, 0);
+                int minX = w, minY = h, maxX = -1, maxY = -1;
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * w * 4;
+                    for (int x = 0; x < w; x++)
+                    {
+                        if (px[row + x * 4 + 3] > 8)
+                        {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                if (maxX < minX || maxY < minY)
+                    return src;
+                return new CroppedBitmap(src, new Int32Rect(minX, minY,
+                    maxX - minX + 1, maxY - minY + 1));
+            }
+            catch { return src; }
+        }
+
         private static BitmapSource LoadAtlas(string sourceDir, List<AtlasSource> sources,
                                                AtlasElement el, out string missing)
         {

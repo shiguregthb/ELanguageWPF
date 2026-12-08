@@ -904,7 +904,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.fontSize = 14;
         u->prop.labelBorderless = 0;
         u->prop.labelBorderWidth = 1;
-        u->prop.imageMode = 0;
+        u->prop.imageMode = 1;
         CopyGbk(u->prop.imageSource, sizeof(u->prop.imageSource), "");
         CopyGbk(u->prop.imageAnim, sizeof(u->prop.imageAnim), "");
         break;
