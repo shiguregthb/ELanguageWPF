@@ -245,6 +245,9 @@ static UNIT_PROPERTY s_labelProps[] =
     { _WT("水平对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
     { _WT("垂直对齐"), _WT("textValign"), _WT("上/中/下"), UD_PICK_INT, _PROP_OS(OS_ALL), s_valignPick },
     LAYOUT_SKIN_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("无边框"),   _WT("borderless"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
 };
 static UNIT_PROPERTY s_scrollProps[] =

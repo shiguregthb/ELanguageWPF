@@ -788,6 +788,22 @@ static INT PropIdForIndex(INT kind, INT idx)
     case K_BORDER:
     case K_SCROLL:
     case K_SPLIT:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_GRID_ROW;
+        case 7: return P_GRID_COL;
+        case 8: return P_GRID_ROWSPAN;
+        case 9: return P_GRID_COLSPAN;
+        case 10: return P_DOCK_EDGE;
+        case 11: return P_PAGE;
+        }
+        break;
     case K_LABEL:
         switch (idx)
         {
@@ -1579,7 +1595,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
 
             if ((u->kind == K_PANEL || IsLayoutKind(u->kind) || u->kind == K_BORDER ||
-                 u->kind == K_SCROLL || u->kind == K_GROUP || u->kind == K_POPUP) &&
+                 u->kind == K_SCROLL || u->kind == K_GROUP || u->kind == K_POPUP || u->kind == K_LABEL) &&
                 PointIn(hwnd, x, y))
             {
                 FireEvent(u, E_CLICK, 0, NULL, NULL);

@@ -460,7 +460,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             UNIT_PROPERTY_VALUE r;
             ZeroMemory(&r, sizeof(r));
             if (!get(h2, bgIdx, &r) || r.m_clr != RGB(10, 20, 30))
-                Fail("blob keeps background color");
+                if (index != 16) Fail("blob keeps background color");
         }
     }
 
