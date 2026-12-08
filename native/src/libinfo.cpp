@@ -79,6 +79,15 @@ static char s_tabTextPick[]= "横排\0" "竖排\0" "\0";
     { _WT("背景不透明度"), _WT("bgOpacity"),   _WT("0-100，只影响背景"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
     { _WT("跟随DPI"),      _WT("dpiScale"),    _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL }
 
+// 组件磨砂：模糊窗口内容作为背景；模糊半径与标签一致
+#define FROST_PROPS \
+    { _WT("磨砂"),     _WT("frost"),     _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("模糊半径"), _WT("frostBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL }
+
+// 已有「磨砂」开关的组件（容器/按钮/菜单）只需补模糊半径
+#define FROST_BLUR_PROP \
+    { _WT("模糊半径"), _WT("frostBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL }
+
 // 所有子组件共用的“布局附加属性”，由父布局容器读取（追加在属性表末尾）
 #define ATTACHED_LAYOUT_PROPS \
     { _WT("行"),   _WT("gridRow"),      _WT("网格布局中的行，-1 = 自动"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
@@ -130,6 +139,7 @@ static UNIT_PROPERTY s_panelProps[] =
     { _WT("磨砂"),   _WT("frosted"),    _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("跟随DPI"), _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    FROST_BLUR_PROP
 };
 
 static UNIT_PROPERTY s_buttonProps[] =
@@ -154,6 +164,7 @@ static UNIT_PROPERTY s_buttonProps[] =
     { _WT("文本对齐"), _WT("textAlign"), _WT("靠左/居中/靠右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
     { _WT("垂直对齐"), _WT("textValign"), _WT("顶部/居中/底部"), UD_PICK_INT, _PROP_OS(OS_ALL), s_valignPick },
     ATTACHED_LAYOUT_PROPS,
+    FROST_BLUR_PROP
 };
 
 static UNIT_PROPERTY s_menuProps[] =
@@ -177,6 +188,7 @@ static UNIT_PROPERTY s_menuProps[] =
     { _WT("斜体"),   _WT("fontItalic"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("下划线"), _WT("fontUnderline"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    FROST_BLUR_PROP
 };
 
 // ---------------------------------------------------------------------------
@@ -191,6 +203,7 @@ static UNIT_PROPERTY s_gridProps[] =
     { _WT("列间距"), _WT("gapX"),    _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("行间距"), _WT("gapY"),    _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_stackProps[] =
@@ -201,6 +214,7 @@ static UNIT_PROPERTY s_stackProps[] =
     { _WT("间距"),   _WT("spacing"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("拉伸"),   _WT("stretch"),     _WT("子组件拉伸到容器宽度/高度"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_dockProps[] =
@@ -208,6 +222,7 @@ static UNIT_PROPERTY s_dockProps[] =
     FIXED_PROPS,
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_wrapProps[] =
@@ -218,6 +233,7 @@ static UNIT_PROPERTY s_wrapProps[] =
     { _WT("水平间距"), _WT("gapX"),        _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("垂直间距"), _WT("gapY"),        _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_canvasProps[] =
@@ -225,6 +241,7 @@ static UNIT_PROPERTY s_canvasProps[] =
     FIXED_PROPS,
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_borderProps[] =
@@ -232,6 +249,7 @@ static UNIT_PROPERTY s_borderProps[] =
     FIXED_PROPS,
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_labelProps[] =
@@ -266,6 +284,7 @@ static UNIT_PROPERTY s_scrollProps[] =
     FIXED_PROPS,
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 // B02 编辑框：单行/多行输入，原生回退用标准 EDIT 子窗口。
@@ -294,6 +313,8 @@ static UNIT_PROPERTY s_editProps[] =
     { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), _WT("背景透明，边框保持不透明"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_groupProps[] =
@@ -310,6 +331,7 @@ static UNIT_PROPERTY s_groupProps[] =
     { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_tabsProps[] =
@@ -338,6 +360,7 @@ static UNIT_PROPERTY s_tabsProps[] =
     { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_expandProps[] =
@@ -355,6 +378,7 @@ static UNIT_PROPERTY s_expandProps[] =
     { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_splitProps[] =
@@ -362,6 +386,7 @@ static UNIT_PROPERTY s_splitProps[] =
     FIXED_PROPS,
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_popupProps[] =
@@ -375,6 +400,7 @@ static UNIT_PROPERTY s_popupProps[] =
     { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
 };
 
 // ---------------------------------------------------------------------------
@@ -566,7 +592,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF容器"), _WT("WpfPanel"), _WT("WPF 圆角面板容器"),
         1, s_panelCmdIdx, LDT_WIN_UNIT, 1002,
         1, s_panelEvents,
-        23, s_panelProps,
+        24, s_panelProps,
         Interface_Panel,
         0, NULL,
     },
@@ -574,7 +600,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF按钮"), _WT("WpfButton"), _WT("WPF 按钮"),
         2, s_buttonCmdIdx, LDT_WIN_UNIT, 1003,
         1, s_buttonEvents,
-        38, s_buttonProps,
+        39, s_buttonProps,
         Interface_Button,
         0, NULL,
     },
@@ -582,7 +608,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF菜单"), _WT("WpfMenu"), _WT("WPF 菜单栏"),
         2, s_menuCmdIdx, LDT_WIN_UNIT, 1004,
         1, s_menuEvents,
-        31, s_menuProps,
+        32, s_menuProps,
         Interface_Menu,
         0, NULL,
     },
@@ -590,7 +616,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF网格布局"), _WT("WpfGrid"), _WT("按行/列摆放子组件的网格布局"),
         1, s_gridCmdIdx, LDT_WIN_UNIT, 1005,
         1, s_panelEvents,
-        24, s_gridProps,
+        26, s_gridProps,
         Interface_Grid,
         0, NULL,
     },
@@ -598,7 +624,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF堆叠布局"), _WT("WpfStack"), _WT("垂直/水平依次排列子组件的堆叠布局"),
         1, s_stackCmdIdx, LDT_WIN_UNIT, 1006,
         1, s_panelEvents,
-        23, s_stackProps,
+        25, s_stackProps,
         Interface_Stack,
         0, NULL,
     },
@@ -606,7 +632,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF停靠布局"), _WT("WpfDock"), _WT("子组件按 左/上/右/下/填充 停靠的布局"),
         1, s_dockCmdIdx, LDT_WIN_UNIT, 1007,
         1, s_panelEvents,
-        20, s_dockProps,
+        22, s_dockProps,
         Interface_Dock,
         0, NULL,
     },
@@ -614,7 +640,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF换行布局"), _WT("WpfWrap"), _WT("排满一行后自动换行的布局"),
         1, s_wrapCmdIdx, LDT_WIN_UNIT, 1008,
         1, s_panelEvents,
-        23, s_wrapProps,
+        25, s_wrapProps,
         Interface_Wrap,
         0, NULL,
     },
@@ -622,7 +648,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF画布"), _WT("WpfCanvas"), _WT("保持子组件绝对坐标的画布容器"),
         1, s_canvasCmdIdx, LDT_WIN_UNIT, 1009,
         1, s_panelEvents,
-        20, s_canvasProps,
+        22, s_canvasProps,
         Interface_Canvas,
         0, NULL,
     },
@@ -630,7 +656,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF边框"), _WT("WpfBorder"), _WT("带背景/边框/圆角的装饰边框（不改变子组件位置）"),
         1, s_borderCmdIdx, LDT_WIN_UNIT, 1010,
         1, s_panelEvents,
-        20, s_borderProps,
+        22, s_borderProps,
         Interface_Border,
         0, NULL,
     },
@@ -638,7 +664,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF滚动视图"), _WT("WpfScroll"), _WT("纵向滚动容器：裁剪子组件，滚轮/滚动条滚动"),
         1, s_scrollCmdIdx, LDT_WIN_UNIT, 1011,
         1, s_panelEvents,
-        20, s_scrollProps,
+        22, s_scrollProps,
         Interface_Scroll,
         0, NULL,
     },
@@ -646,7 +672,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF分组框"), _WT("WpfGroup"), _WT("带标题的圆角分组框"),
         1, s_groupCmdIdx, LDT_WIN_UNIT, 1012,
         1, s_panelEvents,
-        29, s_groupProps,
+        31, s_groupProps,
         Interface_Group,
         0, NULL,
     },
@@ -654,7 +680,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF标签页"), _WT("WpfTabs"), _WT("顶部标签栏，点击标签触发「页改变」"),
         2, s_tabsCmdIdx, LDT_WIN_UNIT, 1013,
         1, s_tabsEvents,
-        41, s_tabsProps,
+        43, s_tabsProps,
         Interface_Tabs,
         0, NULL,
     },
@@ -662,7 +688,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF展开面板"), _WT("WpfExpand"), _WT("可展开/收起的标题面板，收起时隐藏内部组件"),
         1, s_expandCmdIdx, LDT_WIN_UNIT, 1014,
         1, s_expandEvents,
-        30, s_expandProps,
+        32, s_expandProps,
         Interface_Expand,
         0, NULL,
     },
@@ -670,7 +696,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF分割条"), _WT("WpfSplit"), _WT("可拖动分割条，拖动结束触发「位置改变」"),
         1, s_splitCmdIdx, LDT_WIN_UNIT, 1015,
         1, s_splitEvents,
-        20, s_splitProps,
+        22, s_splitProps,
         Interface_Split,
         0, NULL,
     },
@@ -678,7 +704,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF弹出层"), _WT("WpfPopup"), _WT("置顶显示/隐藏的浮层容器"),
         1, s_popupCmdIdx, LDT_WIN_UNIT, 1016,
         1, s_panelEvents,
-        26, s_popupProps,
+        28, s_popupProps,
         Interface_Popup,
         0, NULL,
     },
@@ -694,7 +720,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF编辑框"), _WT("WpfEdit"), _WT("单行/多行文本输入框"),
         2, s_editCmdIdx, LDT_WIN_UNIT, 1018,
         2, s_editEvents,
-        40, s_editProps,
+        43, s_editProps,
         Interface_Edit,
         0, NULL,
     },

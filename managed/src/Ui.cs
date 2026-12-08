@@ -584,27 +584,175 @@ namespace ELanguageWPF
 
         private static FrameworkElement BuildChildElement(Comp c)
         {
+            FrameworkElement el;
             switch (c.Kind)
             {
-                case Const.K_PANEL:  return WithEffect(BuildPanel(c), c);
-                case Const.K_BUTTON: return WithEffect(BuildButton(c), c);
-                case Const.K_MENU:   return WithEffect(BuildMenu(c), c);
+                case Const.K_PANEL:  el = WithEffect(BuildPanel(c), c); break;
+                case Const.K_BUTTON: el = WithEffect(BuildButton(c), c); break;
+                case Const.K_MENU:   el = WithEffect(BuildMenu(c), c); break;
                 case Const.K_GRID:
                 case Const.K_STACK:
                 case Const.K_DOCK:
                 case Const.K_WRAP:
-                case Const.K_CANVAS: return WithEffect(BuildLayout(c), c);
-                case Const.K_BORDER: return WithEffect(BuildLayout(c), c);
-                case Const.K_SCROLL: return WithEffect(BuildLayout(c), c);
-                case Const.K_GROUP:  return WithEffect(BuildGroup(c), c);
-                case Const.K_TABS:   return WithEffect(BuildTabs(c), c);
-                case Const.K_EXPAND: return WithEffect(BuildExpand(c), c);
-                case Const.K_SPLIT:  return WithEffect(BuildSplit(c), c);
-                case Const.K_POPUP:  return WithEffect(BuildPopup(c), c);
-                case Const.K_LABEL:  return WithEffect(BuildLabel(c), c);
-                case Const.K_EDIT:   return WithEffect(BuildEdit(c), c);
+                case Const.K_CANVAS: el = WithEffect(BuildLayout(c), c); break;
+                case Const.K_BORDER: el = WithEffect(BuildLayout(c), c); break;
+                case Const.K_SCROLL: el = WithEffect(BuildLayout(c), c); break;
+                case Const.K_GROUP:  el = WithEffect(BuildGroup(c), c); break;
+                case Const.K_TABS:   el = WithEffect(BuildTabs(c), c); break;
+                case Const.K_EXPAND: el = WithEffect(BuildExpand(c), c); break;
+                case Const.K_SPLIT:  el = WithEffect(BuildSplit(c), c); break;
+                case Const.K_POPUP:  el = WithEffect(BuildPopup(c), c); break;
+                case Const.K_LABEL:  el = WithEffect(BuildLabel(c), c); break;
+                case Const.K_EDIT:   el = WithEffect(BuildEdit(c), c); break;
+                default:             el = new Border(); break;
             }
-            return new Border();
+            return WithFrost(el, c);
+        }
+
+        // 组件磨砂：把组件背后的窗口内容截取、模糊后垫在下面，组件背景改为半透明。
+        // 标签有自己的一套（底图/无底图）实现，窗口用 DWM/Aero，不在这里重复处理。
+        private static bool FrostOn(Comp c)
+        {
+            if (c.Kind == Const.K_WINDOW || c.Kind == Const.K_LABEL)
+                return false;
+            if (c.Kind == Const.K_PANEL || c.Kind == Const.K_BUTTON || c.Kind == Const.K_MENU)
+                return c.Prop.MenuBlur != 0;
+            return c.Prop.LabelFrost != 0;
+        }
+
+        private static FrameworkElement WithFrost(FrameworkElement el, Comp c)
+        {
+            if (el == null || !FrostOn(c))
+                return el;
+
+            Image snap = new Image();
+            snap.Stretch = Stretch.Fill;
+            snap.IsHitTestVisible = false;
+            BlurEffect blur = new BlurEffect();
+            blur.Radius = U(c, Math.Max(1, c.Prop.LabelFrostBlur));
+            snap.Effect = blur;
+
+            Grid host = new Grid();
+            host.Children.Add(snap);
+            host.Children.Add(el);
+
+            MakeFrostGlass(el);
+            bool pending = false;
+            double lastX = double.NaN, lastY = double.NaN;
+            Action capture = delegate
+            {
+                pending = false;
+                CaptureFrost(host, snap);
+            };
+            host.Loaded += delegate { host.Dispatcher.BeginInvoke(capture, DispatcherPriority.Loaded); };
+            host.SizeChanged += delegate { host.Dispatcher.BeginInvoke(capture, DispatcherPriority.Background); };
+            // 布局容器重排只改 Canvas.Left/Top，不会触发 SizeChanged；这里检测位置变化后补一次截取。
+            host.LayoutUpdated += delegate
+            {
+                try
+                {
+                    if (pending)
+                        return;
+                    Window w = Window.GetWindow(host);
+                    if (w == null || w.Content == null)
+                        return;
+                    FrameworkElement content = w.Content as FrameworkElement;
+                    if (content == null)
+                        return;
+                    Point p = host.TransformToAncestor(content).Transform(new Point(0, 0));
+                    if (double.IsNaN(lastX) || Math.Abs(p.X - lastX) > 0.5 || Math.Abs(p.Y - lastY) > 0.5)
+                    {
+                        lastX = p.X;
+                        lastY = p.Y;
+                        pending = true;
+                        host.Dispatcher.BeginInvoke(capture, DispatcherPriority.Background);
+                    }
+                }
+                catch { }
+            };
+            return host;
+        }
+
+        private static Border FindBackdrop(DependencyObject root)
+        {
+            Border b = root as Border;
+            if (b != null && b.Background != null)
+                return b;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                Border found = FindBackdrop(VisualTreeHelper.GetChild(root, i));
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
+        private static void MakeFrostGlass(FrameworkElement el)
+        {
+            Border back = FindBackdrop(el);
+            if (back == null)
+                return;
+            back.Effect = null;   // 菜单旧的整块 BlurEffect 会让边缘发虚，改用快照磨砂
+            SolidColorBrush solid = back.Background as SolidColorBrush;
+            if (solid != null)
+            {
+                Color col = solid.Color;
+                byte alpha = col.A == 0 ? (byte)150 : (byte)Math.Min(210, Math.Max(120, (int)col.A));
+                back.Background = new SolidColorBrush(Color.FromArgb(alpha, col.R, col.G, col.B));
+            }
+            else if (back.Background is ImageBrush)
+            {
+                // 有底图时整体淡化，让下面的模糊快照透出来
+                back.Opacity = Math.Min(back.Opacity, 0.55);
+            }
+        }
+
+        private static void CaptureFrost(FrameworkElement host, Image snap)
+        {
+            try
+            {
+                Window w = Window.GetWindow(host);
+                if (w == null || w.Content == null)
+                    return;
+                FrameworkElement content = w.Content as FrameworkElement;
+                if (content == null || content.ActualWidth < 1 || content.ActualHeight < 1)
+                    return;
+                if (host.ActualWidth < 1 || host.ActualHeight < 1)
+                    return;
+
+                Visibility old = host.Visibility;
+                int pw = 0, ph = 0;
+                RenderTargetBitmap rtb = null;
+                try
+                {
+                    host.Visibility = Visibility.Hidden;
+                    content.UpdateLayout();
+                    pw = Math.Max(1, (int)Math.Ceiling(content.ActualWidth));
+                    ph = Math.Max(1, (int)Math.Ceiling(content.ActualHeight));
+                    rtb = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
+                    rtb.Render(content);
+                }
+                finally
+                {
+                    host.Visibility = old;
+                }
+                if (rtb == null)
+                    return;
+
+                GeneralTransform tr = host.TransformToAncestor(content);
+                Point p = tr.Transform(new Point(0, 0));
+                int x = Math.Max(0, (int)Math.Round(p.X));
+                int y = Math.Max(0, (int)Math.Round(p.Y));
+                int cw = Math.Min((int)Math.Round(host.ActualWidth), pw - x);
+                int ch = Math.Min((int)Math.Round(host.ActualHeight), ph - y);
+                if (cw > 0 && ch > 0)
+                    snap.Source = new CroppedBitmap(rtb, new Int32Rect(x, y, cw, ch));
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("frost: " + ex.Message);
+            }
         }
 
         private static FrameworkElement WithEffect(FrameworkElement el, Comp c)
@@ -1129,7 +1277,14 @@ namespace ELanguageWPF
 
             Border frame = new Border();
             double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
-            frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            bool transparentBg = c.Prop.LabelTransparent != 0;
+            bool frost = c.Prop.LabelFrost != 0;
+            if (frost)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (transparentBg)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
             frame.BorderBrush = new SolidColorBrush(bd);
             frame.BorderThickness = c.Prop.LabelBorderless != 0
                 ? new Thickness(0)

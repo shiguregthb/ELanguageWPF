@@ -546,8 +546,9 @@ static void PaintTabs(CUnit* u, HDC dc, const RECT& rc)
 
 static void PaintEdit(CUnit* u, HDC dc, const RECT& rc)
 {
-    COLORREF border = u->prop.labelBorderless ? u->prop.bg : u->prop.border;
-    DrawSkin(dc, rc, u->prop.bg, border, u->prop.radius);
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
 
     RECT tr = rc;
     INT inset = u->prop.padding + (u->prop.labelBorderless ? 0 : u->prop.labelBorderWidth);

@@ -192,6 +192,7 @@ int main(int argc, char** argv)
     BOOL tabStyleMode = (lstrcmpA(mode, "tabstyle") == 0);
     BOOL labelMode = (lstrcmpA(mode, "label") == 0);
     BOOL editMode = (lstrcmpA(mode, "edit") == 0);
+    BOOL frostMode = (lstrcmpA(mode, "frost") == 0);
     BOOL editDesignMode = (lstrcmpA(mode, "editdesign") == 0);
     BOOL editNativeMode = (lstrcmpA(mode, "editnative") == 0);
     if (editDesignMode) { design = TRUE; editMode = TRUE; }
@@ -407,7 +408,8 @@ int main(int argc, char** argv)
         Make(17, host, 70, 315, 200, 36, 404, design);
         Make(17, host, 290, 315, 200, 36, 405, design);
         Make(17, host, 70, 365, 420, 36, 406, design);
-        if (!design && g_unitCount >= 7)
+        Make(17, host, 70, 415, 200, 36, 407, design);
+        if (!design && g_unitCount >= 8)
         {
             SetTextProp(17, g_units[1], 0, "单行编辑框：可以直接输入");
             SetIntProp(17, g_units[1], 3, 15);
@@ -432,6 +434,65 @@ int main(int argc, char** argv)
             SetIntProp(17, g_units[6], 22, 12);
             SetIntProp(17, g_units[6], 23, 4);
             SetIntProp(17, g_units[6], 25, 60);
+
+            // 仅背景透明、边框保留
+            SetTextProp(17, g_units[7], 0, "透明背景（边框保留）");
+            SetBoolProp(17, g_units[7], 32, TRUE);     // 透明背景
+            SetIntProp(17, g_units[7], 13, RGB(30, 111, 184));
+            SetIntProp(17, g_units[7], 19, 2);         // 边框粗细
+        }
+    }
+    else if (frostMode)
+    {
+        // 磨砂：先铺大号文字作为背景，再在文字上叠磨砂组件
+        Make(0, host, 40, 40, 700, 480, 101, design);
+        Make(16, host, 70, 80, 560, 90, 701, design);
+        Make(16, host, 70, 180, 560, 60, 702, design);
+        Make(17, host, 110, 95, 300, 90, 703, design);
+        Make(9,  host, 440, 90, 170, 120, 704, design);
+        Make(11, host, 110, 270, 240, 150, 705, design);
+        Make(12, host, 400, 240, 230, 180, 706, design);
+        Make(2,  host, 70, 225, 120, 36, 707, design);
+        Make(3,  host, 70, 440, 560, 30, 708, design);
+        if (!design && g_unitCount >= 9)
+        {
+            SetTextProp(16, g_units[1], 0, "磨砂 FROST 背景文字 0123456789");
+            SetIntProp(16, g_units[1], 2, 34);
+            SetIntProp(16, g_units[1], 6, 1);
+
+            SetTextProp(16, g_units[2], 0, "abcdefghijklmnopqrstuvwxyz 第二行背景");
+            SetIntProp(16, g_units[2], 2, 26);
+            SetIntProp(16, g_units[2], 6, 1);
+
+            SetTextProp(17, g_units[3], 0, "磨砂编辑框");
+            SetIntProp(17, g_units[3], 3, 20);
+            SetIntProp(17, g_units[3], 14, 10);
+            SetIntProp(17, g_units[3], 13, RGB(120, 170, 230));
+            SetBoolProp(17, g_units[3], 33, TRUE);     // 磨砂
+            SetIntProp(17, g_units[3], 34, 12);        // 模糊半径
+
+            SetIntProp(9, g_units[4], 0, RGB(255, 255, 255));
+            SetIntProp(9, g_units[4], 1, RGB(160, 160, 160));
+            SetIntProp(9, g_units[4], 2, 12);
+            SetBoolProp(9, g_units[4], 12, TRUE);      // 磨砂
+            SetIntProp(9, g_units[4], 13, 14);
+
+            SetTextProp(11, g_units[5], 0, "磨砂分组框");
+            SetIntProp(11, g_units[5], 3, RGB(255, 255, 255));
+            SetBoolProp(11, g_units[5], 21, TRUE);     // 磨砂
+            SetIntProp(11, g_units[5], 22, 12);
+
+            SetTextProp(12, g_units[6], 7, "磨砂\n标签页\n第三页");
+            SetBoolProp(12, g_units[6], 33, TRUE);     // 磨砂
+            SetIntProp(12, g_units[6], 34, 12);
+
+            SetTextProp(2, g_units[7], 0, "磨砂按钮");
+            SetBoolProp(2, g_units[7], 16, TRUE);      // 磨砂（按钮的旧开关）
+            SetIntProp(2, g_units[7], 30, 10);
+
+            SetTextProp(3, g_units[8], 0, "文件\n编辑\n帮助");
+            SetBoolProp(3, g_units[8], 9, TRUE);       // 磨砂（菜单的旧开关）
+            SetIntProp(3, g_units[8], 23, 10);
         }
     }
     else if (labelMode)
@@ -677,7 +738,7 @@ int main(int argc, char** argv)
         Pump(300);
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -728,6 +789,7 @@ int main(int argc, char** argv)
                        editMode && design ? "demo-edit-design.bmp" :
                        editMode && nativeOnly ? "demo-edit-native.bmp" :
                        editMode ? "demo-edit.bmp" :
+                       frostMode ? "demo-frost.bmp" :
                        scrollMode ? "demo-scroll.bmp" :
                        borderMode ? "demo-border.bmp" :
                        alignMode ? "demo-align.bmp" :

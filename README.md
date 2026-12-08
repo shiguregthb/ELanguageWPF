@@ -3,19 +3,19 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 当前实现：**build 104，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 当前实现：**build 105，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
 - 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框`（18 类型 / 22 命令）
 
 ## 现在是什么状态
 
 | 项 | 状态 |
 | --- | --- |
-| 原生支持库 `.fne`（18 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 104：4 基础组件 + A05–A16 + B01/B02；字体/对齐/效果） |
+| 原生支持库 `.fne`（18 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 105：4 基础组件 + A05–A16 + B01/B02；字体/对齐/效果/统一磨砂） |
 | C# WPF 桥（`ELanguageWPF.Core.dll`，net48 x86） | 完成（异步协议 + 窗口/元素/特效/动画 + 字体/对齐 + 布局排版） |
 | 原生回退（没有 Core.dll / WPF 初始化失败） | 完成，组件仍可显示和交互 |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | `fnetest` 结构校验、`fnesim` 协议模拟、`smoke` 冒烟、`demo` 可视化 | 全部通过（含 build 102 v4/v5 旧属性块兼容测试） |
-| 易语言 5.95 IDE：支持库配置显示“18 种数据类型、22 种命令”；支持库树显示 18 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 104） |
+| 易语言 5.95 IDE：支持库配置显示“18 种数据类型、22 种命令”；支持库树显示 18 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 105） |
 | IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
 **总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)。
@@ -105,6 +105,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne edit
 build\tools\demo.exe build\fne\ELanguageWPF.fne editnative
 :: 编辑框设计期占位
 build\tools\demo.exe build\fne\ELanguageWPF.fne editdesign
+:: 组件磨砂（编辑框/边框/分组框/标签页/按钮/菜单）
+build\tools\demo.exe build\fne\ELanguageWPF.fne frost
 ```
 
 ## 许可

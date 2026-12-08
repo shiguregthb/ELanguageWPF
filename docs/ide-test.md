@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 104）
+# IDE 实测清单（易语言 5.95，build 105）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -49,6 +49,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne label
 build\tools\demo.exe build\fne\ELanguageWPF.fne edit
 build\tools\demo.exe build\fne\ELanguageWPF.fne editnative
 build\tools\demo.exe build\fne\ELanguageWPF.fne editdesign
+build\tools\demo.exe build\fne\ELanguageWPF.fne frost
 ```
 
 ## 检查项
@@ -60,7 +61,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne editdesign
 | 3 | 新工程拖入 4 个基础组件 | 出现圆角占位框；菜单显示 `文件 \| 编辑 \| 帮助` | 待新工程复测 |
 | 4 | 拖入布局组件 | 网格显示列参考虚线，其余显示圆角面板 | 待复测 |
 | 5 | 选中/移动/缩放 | 出现选择框，可拖动，不崩溃 | 设计期已见选择框；完整拖动待复测 |
-| 6 | 属性面板 | 38 / 23 / 38 / 31 / 24 / 23 / 20 / 23 / 20 / 20 / 20 / 29 / 41 / 30 / 20 / 26 / 41 / 40 个属性，中文名正确 | 待复测 |
+| 6 | 属性面板 | 38 / 24 / 39 / 32 / 26 / 25 / 22 / 25 / 22 / 22 / 22 / 31 / 43 / 32 / 22 / 28 / 41 / 43 个属性，中文名正确 | 待复测 |
 | 7 | 「窗口效果」下拉 | 无 / 投影 / 外发光 / 模糊 | 待复测 |
 | 8 | 字体属性 | 窗口/按钮/菜单的「字体/粗体/斜体/下划线/字号」生效 | `demo align` 已验证 |
 | 9 | 按钮文本对齐 | 「文本对齐」「垂直对齐」在按钮内生效 | `demo align` 已验证 |
@@ -71,6 +72,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne editdesign
 | 11d | 分组框/标签页/展开面板/分割条/弹出层 | 标题、标签切换、展开收起、拖动、浮层显示 | `demo extra` 已验证 |
 | 11e | 标签 | 透明/背景/边框/圆角/投影/发光/对齐/运行期改文本 | `demo label` 已验证 |
 | 11f | 编辑框 | 单行/提示文字/多行/只读/最大长度/组件效果；输入触发「文本被改变」；单行回车触发「按下回车」 | `demo edit` / `editnative` / `editdesign` 已验证 |
+| 11g | 组件磨砂 | 编辑框/边框/分组框/标签页/按钮/菜单背景模糊、前景清晰；改「模糊半径」有变化 | `demo frost` 已验证 |
+| 11h | 编辑框透明背景 | 勾选「透明背景」后背景透出、边框保留 | `demo edit` 已验证 |
 | 12 | 运行（F5） | 占位框消失，出现真实 WPF 窗口；`_启动窗口` 默认隐藏 | 已验证（日志：`create kind=0` → `shown` → 子元素创建） |
 | 13 | 菜单 | 点击「文件」触发「菜单项被单击」，参数 索引=0、文本=`文件` | demo 已验证事件链 |
 | 14 | 菜单项/菜单磨砂 | 自定义菜单项、字号、底图、磨砂显示正常 | `demo menu` 已验证 |

@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 12
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        104
+#define ELWP_BUILD        105
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"

@@ -338,6 +338,10 @@ static void ClampProps(CUnit* u)
     if (u->prop.effectDir > 360)   u->prop.effectDir = 360;
     if (u->prop.effectOpacity < 0) u->prop.effectOpacity = 0;
     if (u->prop.effectOpacity > 100) u->prop.effectOpacity = 100;
+    u->prop.labelFrost = u->prop.labelFrost ? 1 : 0;
+    if (u->prop.labelFrostBlur < 0) u->prop.labelFrostBlur = 0;
+    if (u->prop.labelFrostBlur > 100) u->prop.labelFrostBlur = 100;
+    u->prop.labelTransparent = u->prop.labelTransparent ? 1 : 0;
     u->prop.enabled = u->prop.enabled ? 1 : 0;
     u->prop.borderless = u->prop.borderless ? 1 : 0;
     u->prop.animate = u->prop.animate ? 1 : 0;
@@ -451,6 +455,9 @@ static void SetDefaults(CUnit* u, INT kind)
     u->prop.menuImageMode = 0;
     u->prop.menuOpacity = 100;
     u->prop.menuBlur = 0;
+    u->prop.labelFrost = 0;
+    u->prop.labelFrostBlur = 10;
+    u->prop.labelTransparent = 0;
     u->prop.fontBold = 0;
     u->prop.fontItalic = 0;
     u->prop.fontUnderline = 0;
@@ -665,6 +672,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 12: return P_GRID_COLSPAN;
         case 13: return P_DOCK_EDGE;
         case 14: return P_PAGE;
+        case 15: return P_FROST_BLUR;
         }
         break;
     case K_BUTTON:
@@ -700,6 +708,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 27: return P_GRID_COLSPAN;
         case 28: return P_DOCK_EDGE;
         case 29: return P_PAGE;
+        case 30: return P_FROST_BLUR;
         }
         break;
     case K_MENU:
@@ -728,6 +737,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 20: return P_GRID_COLSPAN;
         case 21: return P_DOCK_EDGE;
         case 22: return P_PAGE;
+        case 23: return P_FROST_BLUR;
         }
         break;
     case K_GRID:
@@ -749,6 +759,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 13: return P_GRID_COLSPAN;
         case 14: return P_DOCK_EDGE;
         case 15: return P_PAGE;
+        case 16: return P_LABEL_FROST;
+        case 17: return P_FROST_BLUR;
         }
         break;
     case K_STACK:
@@ -769,6 +781,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 12: return P_GRID_COLSPAN;
         case 13: return P_DOCK_EDGE;
         case 14: return P_PAGE;
+        case 15: return P_LABEL_FROST;
+        case 16: return P_FROST_BLUR;
         }
         break;
     case K_DOCK:
@@ -786,6 +800,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 9: return P_GRID_COLSPAN;
         case 10: return P_DOCK_EDGE;
         case 11: return P_PAGE;
+        case 12: return P_LABEL_FROST;
+        case 13: return P_FROST_BLUR;
         }
         break;
     case K_WRAP:
@@ -806,6 +822,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 12: return P_GRID_COLSPAN;
         case 13: return P_DOCK_EDGE;
         case 14: return P_PAGE;
+        case 15: return P_LABEL_FROST;
+        case 16: return P_FROST_BLUR;
         }
         break;
     case K_CANVAS:
@@ -826,6 +844,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 9: return P_GRID_COLSPAN;
         case 10: return P_DOCK_EDGE;
         case 11: return P_PAGE;
+        case 12: return P_LABEL_FROST;
+        case 13: return P_FROST_BLUR;
         }
         break;
     case K_LABEL:
@@ -901,6 +921,9 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 29: return P_GRID_COLSPAN;
         case 30: return P_DOCK_EDGE;
         case 31: return P_PAGE;
+        case 32: return P_TRANSPARENT_BG;
+        case 33: return P_LABEL_FROST;
+        case 34: return P_FROST_BLUR;
         }
         break;
     case K_POPUP:
@@ -924,6 +947,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 15: return P_EFFECT_DEPTH;
         case 16: return P_EFFECT_DIR;
         case 17: return P_EFFECT_OPACITY;
+        case 18: return P_LABEL_FROST;
+        case 19: return P_FROST_BLUR;
         }
         break;
     case K_GROUP:
@@ -950,6 +975,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 18: return P_EFFECT_DEPTH;
         case 19: return P_EFFECT_DIR;
         case 20: return P_EFFECT_OPACITY;
+        case 21: return P_LABEL_FROST;
+        case 22: return P_FROST_BLUR;
         }
         break;
     case K_TABS:
@@ -988,6 +1015,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 30: return P_GRID_COLSPAN;
         case 31: return P_DOCK_EDGE;
         case 32: return P_PAGE;
+        case 33: return P_LABEL_FROST;
+        case 34: return P_FROST_BLUR;
         }
         break;
     case K_EXPAND:
@@ -1015,6 +1044,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 19: return P_EFFECT_DEPTH;
         case 20: return P_EFFECT_DIR;
         case 21: return P_EFFECT_OPACITY;
+        case 22: return P_LABEL_FROST;
+        case 23: return P_FROST_BLUR;
         }
         break;
     }
@@ -1184,6 +1215,12 @@ static void PositionEditChild(CUnit* u)
 static void UpdateEditChild(CUnit* u);
 static void UpdateEditHint(CUnit* u);
 
+// 透明背景时原生 EDIT 用父窗口底色伪装透明；WPF 侧是真透明。
+static COLORREF EditBackColor(CUnit* u)
+{
+    return (u != NULL && u->prop.labelTransparent) ? u->parentBg : (u ? u->prop.bg : RGB(255, 255, 255));
+}
+
 static void GetEditText(CUnit* u, char* out, int cap)
 {
     if (out == NULL || cap <= 0)
@@ -1349,7 +1386,7 @@ static void UpdateEditChild(CUnit* u)
     }
 
     if (u->editBrush != NULL) { DeleteObject(u->editBrush); u->editBrush = NULL; }
-    u->editBrush = CreateSolidBrush(u->prop.bg);
+    u->editBrush = CreateSolidBrush(EditBackColor(u));
 
     SendMessageA(u->editHwnd, EM_SETREADONLY, u->prop.editReadOnly ? TRUE : FALSE, 0);
     WPARAM limit = u->prop.editMaxLength > 0 ? (WPARAM)u->prop.editMaxLength : (WPARAM)0x7FFFFFFE;
@@ -1866,9 +1903,9 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         {
             HDC dc = (HDC)wParam;
             SetTextColor(dc, RGB(150, 150, 150));
-            SetBkColor(dc, u->prop.bg);
+            SetBkColor(dc, EditBackColor(u));
             if (u->editBrush == NULL)
-                u->editBrush = CreateSolidBrush(u->prop.bg);
+                u->editBrush = CreateSolidBrush(EditBackColor(u));
             return (LRESULT)u->editBrush;
         }
         break;
@@ -1879,9 +1916,9 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         {
             HDC dc = (HDC)wParam;
             SetTextColor(dc, u->prop.fg);
-            SetBkColor(dc, u->prop.bg);
+            SetBkColor(dc, EditBackColor(u));
             if (u->editBrush == NULL)
-                u->editBrush = CreateSolidBrush(u->prop.bg);
+                u->editBrush = CreateSolidBrush(EditBackColor(u));
             return (LRESULT)u->editBrush;
         }
         break;
