@@ -859,6 +859,12 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 9: return P_GRID_COLSPAN;
         case 10: return P_DOCK_EDGE;
         case 11: return P_PAGE;
+        case 12: return P_EFFECT;
+        case 13: return P_EFFECT_COLOR;
+        case 14: return P_EFFECT_BLUR;
+        case 15: return P_EFFECT_DEPTH;
+        case 16: return P_EFFECT_DIR;
+        case 17: return P_EFFECT_OPACITY;
         }
         break;
     case K_GROUP:
@@ -879,6 +885,12 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 12: return P_GRID_COLSPAN;
         case 13: return P_DOCK_EDGE;
         case 14: return P_PAGE;
+        case 15: return P_EFFECT;
+        case 16: return P_EFFECT_COLOR;
+        case 17: return P_EFFECT_BLUR;
+        case 18: return P_EFFECT_DEPTH;
+        case 19: return P_EFFECT_DIR;
+        case 20: return P_EFFECT_OPACITY;
         }
         break;
     case K_TABS:
@@ -938,6 +950,12 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 13: return P_GRID_COLSPAN;
         case 14: return P_DOCK_EDGE;
         case 15: return P_PAGE;
+        case 16: return P_EFFECT;
+        case 17: return P_EFFECT_COLOR;
+        case 18: return P_EFFECT_BLUR;
+        case 19: return P_EFFECT_DEPTH;
+        case 20: return P_EFFECT_DIR;
+        case 21: return P_EFFECT_OPACITY;
         }
         break;
     }

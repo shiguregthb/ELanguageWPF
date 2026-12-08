@@ -275,6 +275,12 @@ static UNIT_PROPERTY s_groupProps[] =
     { _WT("前景色"), _WT("foreColor"), NULL,            UD_COLOR, _PROP_OS(OS_ALL), NULL },
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    { _WT("组件效果"), _WT("effect"),      _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
 };
 
 static UNIT_PROPERTY s_tabsProps[] =
@@ -314,6 +320,12 @@ static UNIT_PROPERTY s_expandProps[] =
     LAYOUT_SKIN_PROPS,
     { _WT("展开"),   _WT("expanded"),  _WT("是否展开"),     UD_BOOL, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
+    { _WT("组件效果"), _WT("effect"),      _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
 };
 
 static UNIT_PROPERTY s_splitProps[] =
@@ -328,6 +340,12 @@ static UNIT_PROPERTY s_popupProps[] =
     FIXED_PROPS,
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
+    { _WT("组件效果"), _WT("effect"),      _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
 };
 
 // ---------------------------------------------------------------------------
@@ -584,7 +602,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF分组框"), _WT("WpfGroup"), _WT("带标题的圆角分组框"),
         1, s_groupCmdIdx, LDT_WIN_UNIT, 1012,
         1, s_panelEvents,
-        23, s_groupProps,
+        29, s_groupProps,
         Interface_Group,
         0, NULL,
     },
@@ -600,7 +618,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF展开面板"), _WT("WpfExpand"), _WT("可展开/收起的标题面板，收起时隐藏内部组件"),
         1, s_expandCmdIdx, LDT_WIN_UNIT, 1014,
         1, s_expandEvents,
-        24, s_expandProps,
+        30, s_expandProps,
         Interface_Expand,
         0, NULL,
     },
@@ -616,7 +634,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF弹出层"), _WT("WpfPopup"), _WT("置顶显示/隐藏的浮层容器"),
         1, s_popupCmdIdx, LDT_WIN_UNIT, 1016,
         1, s_panelEvents,
-        20, s_popupProps,
+        26, s_popupProps,
         Interface_Popup,
         0, NULL,
     },
