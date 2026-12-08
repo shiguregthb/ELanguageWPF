@@ -310,7 +310,7 @@ namespace ELanguageWPF
                         int childFrame = tl.Frames.Count > 0
                             ? (int)((long)frameIndex * child.Frames.Count / tl.Frames.Count)
                             : 0;
-                        Matrix cm = new Matrix(c.A, c.B, c.C, c.D, c.Tx, c.Ty);
+                        Matrix cm = new Matrix(c.A, c.B, c.C, c.D, c.Tx + offX, c.Ty + offY);
                         dc.PushTransform(new MatrixTransform(cm));
                         dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
                         DrawTimeline(dc, child, childFrame, all, dir, 0, 0,

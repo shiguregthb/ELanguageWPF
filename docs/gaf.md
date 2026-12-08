@@ -32,6 +32,7 @@ C:\Users\HUAWEI\Downloads\D3449_1_3.png
 - atlas2（tag8）的 `hasScale9` 标志正确读取（build 132 修复，之前后续元素错位导致只显示一个阴影）；
 - 多 timeline：可按 `动画` 属性选择 linkage 名或数字 ID；
 - 本地实测 `D3449.gaf.bin + D3449_1/_2/_3.png`，`动画=IDLE` 可完整显示角色；
+- 本地实测 `D3445.gaf.bin`，`IDLE` 通过嵌套 timeline 合成，坐标已修复；
 - 网络 GAF：自动解析图集相对路径并下载全部 PNG；
 - 网络缓存：`%LOCALAPPDATA%\ELanguageWPF\imagecache`；
 - TLS 1.2（网络图片/GAF）；
