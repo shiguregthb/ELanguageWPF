@@ -24,7 +24,7 @@
 
 组件库是**原生优先**的：`.fne` 自己就是完整可用的窗口组件库，设计期用 GDI 自绘，运行期在 WPF 不可用时也能显示；WPF 就绪后，`WPF窗口` 变成真正的 WPF `Window`，菜单/容器/按钮变成窗口 `Canvas` 上的元素。原生与托管之间用**异步 `PostMessage` 命令 + 回调事件**，任何一侧都不等待另一侧，避免死锁和 IDE 卡死。
 
-完整说明见 [docs/architecture.md](docs/architecture.md)，窗口模型见 [docs/wpf-native-plan.md](docs/wpf-native-plan.md)，组件规格见 [docs/components.md](docs/components.md)。
+完整说明见 [docs/architecture.md](docs/architecture.md)，窗口模型见 [docs/wpf-native-plan.md](docs/wpf-native-plan.md)，组件规格见 [docs/components.md](docs/components.md)，GAF 支持/已知问题见 [docs/gaf.md](docs/gaf.md)。
 
 ## UTF-8 / Unicode 模式
 
