@@ -263,6 +263,10 @@ namespace ELanguageWPF
         public byte[] ImageSource;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
         public byte[] ImageAnim;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
+        public byte[] LinkUrl;
+        public uint LinkVisited;
+        public uint LinkHover;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -338,6 +342,7 @@ namespace ELanguageWPF
         public const int K_SLIDER = 25;
         public const int K_PROGRESS = 26;
         public const int K_IMAGE = 27;
+        public const int K_LINK = 28;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -470,6 +475,10 @@ namespace ELanguageWPF
         public const int P_PROGRESS_IMAGEMODE = 133;
         public const int P_IMAGE_SOURCE = 134;
         public const int P_IMAGE_ANIM = 136;
+        public const int P_LINK_TEXT = 137;
+        public const int P_LINK_URL = 138;
+        public const int P_LINK_VISITED = 139;
+        public const int P_LINK_HOVER = 140;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

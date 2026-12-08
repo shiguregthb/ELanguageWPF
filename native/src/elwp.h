@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 23
+#define ELWP_BLOB_VERSION 24
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        129
+#define ELWP_BUILD        130
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -59,7 +59,8 @@ enum ELWP_KIND
     K_NUMBER = 24,
     K_SLIDER = 25,
     K_PROGRESS = 26,
-    K_IMAGE = 27
+    K_IMAGE = 27,
+    K_LINK = 28
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -205,7 +206,11 @@ enum ELWP_PROP
     P_PROGRESS_THUMBIMAGE = 132,
     P_PROGRESS_IMAGEMODE = 133,
     P_IMAGE_SOURCE    = 134,
-    P_IMAGE_ANIM      = 136
+    P_IMAGE_ANIM      = 136,
+    P_LINK_TEXT       = 137,
+    P_LINK_URL        = 138,
+    P_LINK_VISITED    = 139,
+    P_LINK_HOVER      = 140
 };
 
 enum ELWP_EFFECT
@@ -381,6 +386,11 @@ struct UnitBlob
     // ---- v22：图片框 ----
     char     imageSource[520];
     char     imageAnim[64];
+
+    // ---- v24：超链接 ----
+    char     linkUrl[520];
+    COLORREF linkVisited;
+    COLORREF linkHover;
 };
 #pragma pack(pop)
 
@@ -422,6 +432,7 @@ struct CUnit
     HWND      trackHwnd;    // 滑块：原生回退用的 TRACKBAR
     HWND      progressHwnd; // 进度条：原生回退用的 PROGRESS
     HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
+    HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -575,4 +586,5 @@ PFN_INTERFACE WINAPI Interface_Number(INT no);
 PFN_INTERFACE WINAPI Interface_Slider(INT no);
 PFN_INTERFACE WINAPI Interface_Progress(INT no);
 PFN_INTERFACE WINAPI Interface_Image(INT no);
+PFN_INTERFACE WINAPI Interface_Link(INT no);
 

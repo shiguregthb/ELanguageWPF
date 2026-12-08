@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 129）
+# IDE 实测清单（易语言 5.95，build 130）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -64,14 +64,15 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne number
 build\tools\demo.exe build\fne\ELanguageWPF.fne slider
 build\tools\demo.exe build\fne\ELanguageWPF.fne progress
 build\tools\demo.exe build\fne\ELanguageWPF.fne image
+build\tools\demo.exe build\fne\ELanguageWPF.fne link
 ```
 
 ## 检查项
 
 | # | 检查 | 预期 | 实际 |
 | --- | --- | --- | --- |
-| 1 | 支持库配置出现「易语言WPF组件库」 | 版本 1.0；详情显示“28 种数据类型，80 种命令，0 个常量” | 待复测 |
-| 2 | 支持库树展开「数据类型」 | 出现窗口/容器/按钮/菜单/网格/堆叠/停靠/换行/画布/边框/滚动视图/分组框/标签页/展开面板/分割条/弹出层/标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框 共 28 个 | 待复测 |
+| 1 | 支持库配置出现「易语言WPF组件库」 | 版本 1.0；详情显示“29 种数据类型，84 种命令，0 个常量” | 待复测 |
+| 2 | 支持库树展开「数据类型」 | 出现窗口/容器/按钮/菜单/网格/堆叠/停靠/换行/画布/边框/滚动视图/分组框/标签页/展开面板/分割条/弹出层/标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接 共 29 个 | 待复测 |
 | 3 | 新工程拖入 4 个基础组件 | 出现圆角占位框；菜单显示 `文件 \| 编辑 \| 帮助` | 待新工程复测 |
 | 4 | 拖入布局组件 | 网格显示列参考虚线，其余显示圆角面板 | 待复测 |
 | 5 | 选中/移动/缩放 | 出现选择框，可拖动，不崩溃 | 设计期已见选择框；完整拖动待复测 |
@@ -98,6 +99,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne image
 | 11q | 滑块 | 水平/垂直、范围/步长、显示数值、禁用、磨砂、数值事件 | `demo slider` / `slidernative` / `sliderdesign` 已验证 |
 | 11r | 进度条 | 系统样式、未加载/已加载/位置图片、跑马灯、垂直、禁用 | `demo progress` / `progressnative` / `progressdesign` 已验证 |
 | 11s | 图片框 | 本地 PNG/APNG/GAF、本机 HTTP URL、填充/适应/居中/平铺、加载完成事件 | `demo image` / `imagenative` / `imagedesign` 已验证 |
+| 11t | 超链接 | 文本/URL、已访问色、悬停色、下划线、大字号、禁用、磨砂、默认浏览器打开 | `demo link` / `linknative` / `linkdesign` 已验证 |
 | 11n | UTF-8/Unicode | `置UTF8模式(真)` 后编辑框/富文本框/按钮/标签显示 emoji、中文、补充平面字符；`取文本` 返回 UTF-8；`转换为UTF8/GBK` 正常 | `demo utf8` 已验证 |
 | 12 | 运行（F5） | 占位框消失，出现真实 WPF 窗口；`_启动窗口` 默认隐藏 | 已验证（日志：`create kind=0` → `shown` → 子元素创建） |
 | 13 | 菜单 | 点击「文件」触发「菜单项被单击」，参数 索引=0、文本=`文件` | demo 已验证事件链 |

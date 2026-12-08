@@ -682,7 +682,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27)
+        if (index != 26 && index != 27 && index != 28)
         {
             if (g_events == 0)
             {

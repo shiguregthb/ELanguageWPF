@@ -57,6 +57,10 @@ extern "C" void __cdecl Cmd_GetImageHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetImageSource(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetImageSource(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ReloadImage(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetLinkHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetLinkText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetLinkText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_OpenLink(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
@@ -658,6 +662,34 @@ static UNIT_PROPERTY s_imageProps[] =
     { _WT("动画"), _WT("animation"), _WT("GAF 的 timeline 名/ID，如 IDLE、ATTACK；空=自动选择"), UD_TEXT, _PROP_OS(OS_ALL), NULL }
 };
 
+static UNIT_PROPERTY s_linkProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文本"),     _WT("text"),      NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("链接地址"), _WT("url"),       NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),      NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),    NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("已访问色"), _WT("visitedColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("悬停色"),   _WT("hoverColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -832,6 +864,11 @@ static EVENT_INFO2 s_imageEvents[] =
     { _WT("加载完成"), _WT("图片加载完成时触发"), EV_IS_VER2, 1, s_boolArgs, _SDT_NULL },
 };
 
+static EVENT_INFO2 s_linkEvents[] =
+{
+    { _WT("被单击"), _WT("超链接被单击时触发，参数=链接地址"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -995,6 +1032,10 @@ static CMD_INFO s_cmds[] =
     { _WT("置图片"), _WT("SetImageSource"), _WT("设置图片地址（本地路径或 http(s)）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取图片地址"), _WT("GetImageSource"), _WT("返回当前图片地址"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("重新加载"), _WT("ReloadImage"), _WT("重新加载当前图片"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取超链接句柄"), _WT("GetLinkHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取文本"), _WT("GetLinkText"), _WT("返回超链接文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置文本"), _WT("SetLinkText"), _WT("设置超链接文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("打开链接"), _WT("OpenLink"), _WT("用默认浏览器打开当前链接"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1079,6 +1120,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_SetImageSource,
     Cmd_GetImageSource,
     Cmd_ReloadImage,
+    Cmd_GetLinkHandle,
+    Cmd_GetLinkText,
+    Cmd_SetLinkText,
+    Cmd_OpenLink,
 };
 
 static const char* const s_cmdNames[] =
@@ -1163,6 +1208,10 @@ static const char* const s_cmdNames[] =
     "Cmd_SetImageSource",
     "Cmd_GetImageSource",
     "Cmd_ReloadImage",
+    "Cmd_GetLinkHandle",
+    "Cmd_GetLinkText",
+    "Cmd_SetLinkText",
+    "Cmd_OpenLink",
     NULL,
 };
 
@@ -1194,6 +1243,7 @@ static INT s_numberCmdIdx[] = { 67, 64, 65, 66 };
 static INT s_sliderCmdIdx[] = { 68, 69, 70, 71 };
 static INT s_progressCmdIdx[] = { 72, 73, 74, 75 };
 static INT s_imageBoxCmdIdx[] = { 76, 77, 78, 79 };
+static INT s_linkCmdIdx[] = { 80, 81, 82, 83 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1422,6 +1472,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         2, s_imageEvents,
         34, s_imageProps,
         Interface_Image,
+        0, NULL,
+    },
+    {
+        _WT("WPF超链接"), _WT("WpfLink"), _WT("可单击的文本链接"),
+        4, s_linkCmdIdx, LDT_WIN_UNIT, 1029,
+        1, s_linkEvents,
+        42, s_linkProps,
+        Interface_Link,
         0, NULL,
     },
 };

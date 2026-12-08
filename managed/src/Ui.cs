@@ -623,6 +623,7 @@ namespace ELanguageWPF
                 case Const.K_SLIDER: el = WithEffect(BuildSlider(c), c); break;
                 case Const.K_PROGRESS: el = WithEffect(BuildProgress(c), c); break;
                 case Const.K_IMAGE: el = WithEffect(BuildImage(c), c); break;
+                case Const.K_LINK: el = WithEffect(BuildLink(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2580,6 +2581,83 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildLink(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            Color visited = ColorOf(c.Prop.LinkVisited);
+            Color hover = ColorOf(c.Prop.LinkHover);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            TextBlock tb = new TextBlock();
+            tb.VerticalAlignment = VerticalAlignment.Center;
+            tb.HorizontalAlignment = HorizontalAlignment.Stretch;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: tb.TextAlignment = TextAlignment.Left; break;
+                case 2: tb.TextAlignment = TextAlignment.Right; break;
+                default: tb.TextAlignment = TextAlignment.Center; break;
+            }
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                tb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { tb.FontFamily = UiFont; }
+            tb.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            tb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            tb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            tb.Foreground = new SolidColorBrush(fg);
+
+            Hyperlink link = new Hyperlink();
+            link.Inlines.Add(new Run(Text.FromBytes(c.Prop.Text)));
+            link.Foreground = new SolidColorBrush(c.Prop.Enabled != 0 ? fg : Color.FromRgb(150, 150, 150));
+            link.IsEnabled = c.Prop.Enabled != 0;
+            link.TextDecorations = c.Prop.FontUnderline != 0 ? TextDecorations.Underline : null;
+            link.MouseEnter += delegate { link.Foreground = new SolidColorBrush(hover); };
+            link.MouseLeave += delegate { link.Foreground = new SolidColorBrush(fg); };
+            link.Click += delegate
+            {
+                string url = TrimPath(Text.FromBytes(c.Prop.LinkUrl));
+                if (string.IsNullOrEmpty(url))
+                    url = TrimPath(Text.FromBytes(c.Prop.Text));
+                link.Foreground = new SolidColorBrush(visited);
+                if (!string.IsNullOrEmpty(url))
+                {
+                    try
+                    {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+                        {
+                            UseShellExecute = true
+                        });
+                    }
+                    catch { }
+                }
+                Raise(c.Id, Const.EV_CLICK, 0, url);
+            };
+            tb.Inlines.Add(link);
+            frame.Child = tb;
+            return root;
+        }
+
         private static FrameworkElement BuildCombo(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -3279,6 +3357,10 @@ namespace ELanguageWPF
                 case Const.P_PROGRESS_IMAGEMODE:c.Prop.ProgressImageMode = cmd.IntValue; break;
                 case Const.P_IMAGE_SOURCE:    CopyString(ref c.Prop.ImageSource, text); break;
                 case Const.P_IMAGE_ANIM:      CopyString(ref c.Prop.ImageAnim, text); break;
+                case Const.P_LINK_TEXT:       CopyString(ref c.Prop.Text, text); break;
+                case Const.P_LINK_URL:        CopyString(ref c.Prop.LinkUrl, text); break;
+                case Const.P_LINK_VISITED:    c.Prop.LinkVisited = (uint)cmd.IntValue; break;
+                case Const.P_LINK_HOVER:      c.Prop.LinkHover = (uint)cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

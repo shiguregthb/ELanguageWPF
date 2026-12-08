@@ -325,6 +325,11 @@ int main(int argc, char** argv)
     BOOL imageNativeMode = (lstrcmpA(mode, "imagenative") == 0);
     if (imageDesignMode) { design = TRUE; imageBoxMode = TRUE; }
     if (imageNativeMode) { nativeOnly = TRUE; imageBoxMode = TRUE; }
+    BOOL linkMode = (lstrcmpA(mode, "link") == 0);
+    BOOL linkDesignMode = (lstrcmpA(mode, "linkdesign") == 0);
+    BOOL linkNativeMode = (lstrcmpA(mode, "linknative") == 0);
+    if (linkDesignMode) { design = TRUE; linkMode = TRUE; }
+    if (linkNativeMode) { nativeOnly = TRUE; linkMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -794,6 +799,36 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (linkMode)
+    {
+        // B13 超链接：普通 / 大字号 / 禁用 / 磨砂
+        Make(0, host, 40, 40, 560, 320, 101, design);
+        Make(28, host, 70, 90, 400, 32, 2101, design);
+        Make(28, host, 70, 140, 400, 44, 2102, design);
+        Make(28, host, 70, 200, 400, 32, 2103, design);
+        Make(16, host, 70, 250, 400, 50, 2104, design);
+        Make(28, host, 90, 260, 360, 30, 2105, design);
+        if (!design && g_unitCount >= 6)
+        {
+            SetTextProp(28, g_units[1], 0, "打开 ELanguageWPF GitHub");
+            SetTextProp(28, g_units[1], 1, "https://github.com/shiguregthb/ELanguageWPF");
+
+            SetTextProp(28, g_units[2], 0, "大字号链接");
+            SetTextProp(28, g_units[2], 1, "https://github.com/shiguregthb/ELanguageWPF");
+            SetIntProp(28, g_units[2], 3, 22);
+            SetBoolProp(28, g_units[2], 4, TRUE);
+
+            SetTextProp(28, g_units[3], 0, "禁用链接");
+            SetBoolProp(28, g_units[3], 6, FALSE);
+
+            SetTextProp(16, g_units[4], 0, "磨砂背景 LINK 0123456789");
+            SetIntProp(16, g_units[4], 2, 20);
+            SetIntProp(16, g_units[4], 6, 1);
+            SetTextProp(28, g_units[5], 0, "磨砂超链接");
+            SetBoolProp(28, g_units[5], 32, TRUE);
+            SetIntProp(28, g_units[5], 33, 12);
         }
     }
     else if (imageBoxMode)
@@ -1504,7 +1539,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1576,6 +1611,9 @@ int main(int argc, char** argv)
                        imageBoxMode && design ? "demo-image-design.bmp" :
                        imageBoxMode && nativeOnly ? "demo-image-native.bmp" :
                        imageBoxMode ? "demo-image.bmp" :
+                       linkMode && design ? "demo-link-design.bmp" :
+                       linkMode && nativeOnly ? "demo-link-native.bmp" :
+                       linkMode ? "demo-link.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
