@@ -287,6 +287,8 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_EXPAND: lstrcpynA(out, "展开面板", (int)cap); break;
     case K_SPLIT:  lstrcpynA(out, "分割条", (int)cap); break;
     case K_POPUP:  lstrcpynA(out, "弹出层", (int)cap); break;
+    case K_LABEL:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "标签", (int)cap); break;
+    case K_EDIT:   lstrcpynA(out, u->prop.text[0] ? u->prop.text : "编辑框", (int)cap); break;
     }
 }
 
@@ -542,6 +544,31 @@ static void PaintTabs(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(font);
 }
 
+static void PaintEdit(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF border = u->prop.labelBorderless ? u->prop.bg : u->prop.border;
+    DrawSkin(dc, rc, u->prop.bg, border, u->prop.radius);
+
+    RECT tr = rc;
+    INT inset = u->prop.padding + (u->prop.labelBorderless ? 0 : u->prop.labelBorderWidth);
+    tr.left += inset;
+    tr.right -= inset;
+    if (tr.right < tr.left)
+        tr.right = tr.left;
+
+    const char* text = u->prop.text;
+    COLORREF color = u->prop.fg;
+    if (text[0] == 0)
+    {
+        text = u->prop.editHint[0] != 0 ? u->prop.editHint : "编辑框";
+        color = RGB(160, 160, 160);
+    }
+
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    DrawTextIn(dc, tr, text, color, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -575,6 +602,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
         DeleteObject(f);
         break;
     }
+    case K_EDIT:   PaintEdit(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

@@ -218,6 +218,11 @@ namespace ELanguageWPF
         public int LabelBorderWidth;
         public int LabelFrost;
         public int LabelFrostBlur;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 128)]
+        public byte[] EditHint;
+        public int EditMultiline;
+        public int EditReadOnly;
+        public int EditMaxLength;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -255,6 +260,8 @@ namespace ELanguageWPF
         public const int EV_READY = 3;
         public const int EV_FAILED = 4;
         public const int EV_CLOSE = 5;
+        public const int EV_TEXT = 6;
+        public const int EV_ENTER = 7;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -273,6 +280,7 @@ namespace ELanguageWPF
         public const int K_SPLIT = 14;
         public const int K_POPUP = 15;
         public const int K_LABEL = 16;
+        public const int K_EDIT = 17;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -355,6 +363,10 @@ namespace ELanguageWPF
         public const int P_BORDER_WIDTH = 83;
         public const int P_LABEL_FROST = 84;
         public const int P_FROST_BLUR = 85;
+        public const int P_EDIT_HINT = 86;
+        public const int P_EDIT_MULTILINE = 87;
+        public const int P_EDIT_READONLY = 88;
+        public const int P_EDIT_MAXLEN = 89;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

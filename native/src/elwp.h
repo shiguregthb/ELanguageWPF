@@ -19,12 +19,12 @@
 #define __GBK_LANG_VER 1
 #endif
 
-// 属性数据块。旧工程按长度兼容读取（v1-v5），新字段取默认值。
+// 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 11
+#define ELWP_BLOB_VERSION 12
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        103
+#define ELWP_BUILD        104
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -48,7 +48,8 @@ enum ELWP_KIND
     K_EXPAND = 13,
     K_SPLIT  = 14,
     K_POPUP  = 15,
-    K_LABEL  = 16
+    K_LABEL  = 16,
+    K_EDIT   = 17
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -135,10 +136,15 @@ enum ELWP_PROP
     P_TAB_MANAGE     = 75,   // 管理标签页（设为真弹出窗口）
     P_TAB_NAV        = 76,   // 显示表头翻页按钮
     P_TRANSPARENT_BG = 81,   // 标签：透明背景
-    P_LABEL_BORDERLESS = 82, // 标签：无边框
-    P_BORDER_WIDTH     = 83, // 标签：边框粗细
+    P_LABEL_BORDERLESS = 82, // 标签/编辑框：无边框
+    P_BORDER_WIDTH     = 83, // 标签/编辑框：边框粗细
     P_LABEL_FROST      = 84, // 标签：磨砂
-    P_FROST_BLUR       = 85  // 标签：磨砂模糊半径
+    P_FROST_BLUR       = 85, // 标签：磨砂模糊半径
+    // v12：编辑框
+    P_EDIT_HINT        = 86, // 编辑框：提示文字（空文本时显示）
+    P_EDIT_MULTILINE   = 87, // 编辑框：多行
+    P_EDIT_READONLY    = 88, // 编辑框：只读
+    P_EDIT_MAXLEN      = 89  // 编辑框：最大字符数（0 = 不限）
 };
 
 enum ELWP_EFFECT
@@ -258,6 +264,12 @@ struct UnitBlob
     INT      labelBorderWidth;
     INT      labelFrost;
     INT      labelFrostBlur;
+
+    // ---- v12：编辑框 ----
+    char     editHint[128];
+    INT      editMultiline;
+    INT      editReadOnly;
+    INT      editMaxLength;
 };
 #pragma pack(pop)
 
@@ -292,6 +304,11 @@ struct CUnit
     CUnit*    bindParent;   // 创建时归属的容器（分组框/标签页/展开面板/弹出层）
     POINT     bindOffset;   // 相对父容器的偏移（屏幕坐标差）
     BOOL      movingChildren;
+    HWND      editHwnd;     // 编辑框：原生回退用的标准 EDIT 子窗口
+    HWND      editHintWnd;  // 编辑框：原生回退用的提示文字 STATIC
+    HFONT     editFont;
+    HBRUSH    editBrush;
+    BOOL      suppressEditEvent;
     DWORD     bornTick;
 };
 
@@ -350,7 +367,9 @@ enum ELWP_EVENT_ID
     EV_MENU   = 1,
     EV_READY  = 3,
     EV_FAILED = 4,
-    EV_CLOSE  = 5
+    EV_CLOSE  = 5,
+    EV_TEXT   = 6,   // 文本被改变（arg=0，文本在 utf8Text）
+    EV_ENTER  = 7    // 按下回车
 };
 
 #pragma pack(push, 1)
@@ -418,4 +437,5 @@ PFN_INTERFACE WINAPI Interface_Expand(INT no);
 PFN_INTERFACE WINAPI Interface_Split(INT no);
 PFN_INTERFACE WINAPI Interface_Popup(INT no);
 PFN_INTERFACE WINAPI Interface_Label(INT no);
+PFN_INTERFACE WINAPI Interface_Edit(INT no);
 

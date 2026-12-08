@@ -454,13 +454,22 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         }
         else
         {
-            // 确认属性块真的带回了颜色，而不是只创建成功
-            // 窗口(1)/容器(0)/按钮(1)/菜单(2)/布局组件(0) 的“背景色”自定义索引不同
-            INT bgIdx = (index == 1) ? 0 : (index == 0 || index == 2) ? 1 : (index == 3) ? 2 : (index == 11 || index == 13) ? 3 : 0;
+            // 确认属性块真的带回了颜色，而不是只创建成功。
+            // 按 egName 找“背景色”，避免每个类型单独写死索引。
+            INT bgIdx = -1;
+            for (int i = FIXED_WIN_UNIT_PROPERTY_COUNT; i < t->m_nPropertyCount; i++)
+            {
+                const char* eg = t->m_pPropertyBegin[i].m_szEgName;
+                if (eg != NULL && strcmp(eg, "backColor") == 0)
+                {
+                    bgIdx = i - FIXED_WIN_UNIT_PROPERTY_COUNT;
+                    break;
+                }
+            }
             UNIT_PROPERTY_VALUE r;
             ZeroMemory(&r, sizeof(r));
-            if (!get(h2, bgIdx, &r) || r.m_clr != RGB(10, 20, 30))
-                if (index != 16) Fail("blob keeps background color");
+            if (bgIdx >= 0 && (!get(h2, bgIdx, &r) || r.m_clr != RGB(10, 20, 30)))
+                Fail("blob keeps background color");
         }
     }
 
@@ -579,6 +588,11 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 16));
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 16));
         }
+        else if (index == 17)
+        {
+            // B02 编辑框：回车触发「按下回车」（原生回退路径）
+            SendMessageA(unitWnd, WM_KEYDOWN, VK_RETURN, 0);
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -597,6 +611,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("size event args");
             if (index == 3 && (g_lastArg0 != 0 || strcmp(g_lastText, "文件") != 0))
                 Fail("menu event args");
+            if (index == 17 && g_lastIndex != 1)
+                Fail("edit enter event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }

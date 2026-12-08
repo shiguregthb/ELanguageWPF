@@ -190,6 +190,12 @@ int main(int argc, char** argv)
     BOOL nestedMode = (lstrcmpA(mode, "nesteddesign") == 0);
     BOOL nestTabsMode = (lstrcmpA(mode, "nesttabs") == 0);
     BOOL tabStyleMode = (lstrcmpA(mode, "tabstyle") == 0);
+    BOOL labelMode = (lstrcmpA(mode, "label") == 0);
+    BOOL editMode = (lstrcmpA(mode, "edit") == 0);
+    BOOL editDesignMode = (lstrcmpA(mode, "editdesign") == 0);
+    BOOL editNativeMode = (lstrcmpA(mode, "editnative") == 0);
+    if (editDesignMode) { design = TRUE; editMode = TRUE; }
+    if (editNativeMode) { nativeOnly = TRUE; editMode = TRUE; }
     if (nestedMode) design = TRUE;
     if (extraDesignMode) { design = TRUE; extraMode = TRUE; }
     if (layoutDesignMode)
@@ -391,6 +397,100 @@ int main(int argc, char** argv)
         if (!design && g_unitCount >= 3)
             SetTextProp(2, g_units[2], 0, "边框内的按钮");
     }
+    else if (editMode)
+    {
+        // B02 编辑框：单行 / 提示文字 / 多行 / 只读 / 最大长度 / 组件效果
+        Make(0, host, 40, 40, 680, 470, 101, design);
+        Make(17, host, 70, 100, 420, 36, 401, design);
+        Make(17, host, 70, 150, 420, 36, 402, design);
+        Make(17, host, 70, 200, 420, 100, 403, design);
+        Make(17, host, 70, 315, 200, 36, 404, design);
+        Make(17, host, 290, 315, 200, 36, 405, design);
+        Make(17, host, 70, 365, 420, 36, 406, design);
+        if (!design && g_unitCount >= 7)
+        {
+            SetTextProp(17, g_units[1], 0, "单行编辑框：可以直接输入");
+            SetIntProp(17, g_units[1], 3, 15);
+
+            SetTextProp(17, g_units[2], 1, "请输入用户名（提示文字）");
+            SetTextProp(17, g_units[2], 0, "");
+
+            SetTextProp(17, g_units[3], 0, "多行编辑框：第一行\r\n第二行，支持换行和滚动。");
+            SetBoolProp(17, g_units[3], 9, TRUE);      // 多行
+
+            SetTextProp(17, g_units[4], 0, "只读文本");
+            SetBoolProp(17, g_units[4], 10, TRUE);     // 只读
+            SetIntProp(17, g_units[4], 12, RGB(244, 244, 244));
+
+            SetTextProp(17, g_units[5], 1, "最多 8 个字");
+            SetIntProp(17, g_units[5], 11, 8);         // 最大长度
+
+            SetTextProp(17, g_units[6], 0, "组件效果：投影");
+            SetIntProp(17, g_units[6], 12, RGB(255, 255, 255));
+            SetIntProp(17, g_units[6], 20, 1);         // 组件效果 = 投影
+            SetIntProp(17, g_units[6], 21, RGB(80, 80, 80));
+            SetIntProp(17, g_units[6], 22, 12);
+            SetIntProp(17, g_units[6], 23, 4);
+            SetIntProp(17, g_units[6], 25, 60);
+        }
+    }
+    else if (labelMode)
+    {
+        // B01 标签：透明 / 背景边框 / 投影 / 外发光 / 对齐
+        Make(0, host, 40, 40, 660, 440, 101, design);
+        Make(16, host, 70, 100, 420, 34, 301, design);
+        Make(16, host, 70, 150, 420, 52, 302, design);
+        Make(16, host, 70, 218, 200, 56, 303, design);
+        Make(16, host, 290, 218, 200, 56, 304, design);
+        Make(16, host, 70, 292, 420, 34, 305, design);
+        Make(16, host, 70, 340, 420, 34, 306, design);
+        if (!design && g_unitCount >= 7)
+        {
+            SetTextProp(16, g_units[1], 0, "透明标签：普通文字");
+            SetIntProp(16, g_units[1], 2, 16);
+
+            SetTextProp(16, g_units[2], 0, "带背景 / 边框 / 圆角的标签");
+            SetIntProp(16, g_units[2], 2, 15);
+            SetIntProp(16, g_units[2], 6, 1);
+            SetIntProp(16, g_units[2], 8, RGB(232, 242, 255));
+            SetIntProp(16, g_units[2], 9, RGB(120, 170, 230));
+            SetIntProp(16, g_units[2], 10, 10);
+            SetIntProp(16, g_units[2], 11, 10);
+            SetBoolProp(16, g_units[2], 14, FALSE);   // 不透明背景
+            SetBoolProp(16, g_units[2], 15, FALSE);   // 显示边框
+
+            SetTextProp(16, g_units[3], 0, "投影");
+            SetIntProp(16, g_units[3], 6, 1);
+            SetIntProp(16, g_units[3], 8, RGB(255, 255, 255));
+            SetBoolProp(16, g_units[3], 14, FALSE);
+            SetBoolProp(16, g_units[3], 15, FALSE);
+            SetIntProp(16, g_units[3], 21, 1);        // 组件效果 = 投影
+            SetIntProp(16, g_units[3], 22, RGB(80, 80, 80));
+            SetIntProp(16, g_units[3], 23, 12);
+            SetIntProp(16, g_units[3], 24, 4);
+            SetIntProp(16, g_units[3], 26, 60);
+
+            SetTextProp(16, g_units[4], 0, "外发光");
+            SetIntProp(16, g_units[4], 6, 1);
+            SetIntProp(16, g_units[4], 8, RGB(255, 250, 236));
+            SetBoolProp(16, g_units[4], 14, FALSE);
+            SetBoolProp(16, g_units[4], 15, FALSE);
+            SetIntProp(16, g_units[4], 21, 2);        // 组件效果 = 外发光
+            SetIntProp(16, g_units[4], 22, RGB(255, 170, 40));
+            SetIntProp(16, g_units[4], 23, 14);
+            SetIntProp(16, g_units[4], 26, 80);
+
+            SetTextProp(16, g_units[5], 0, "右对齐 / 底部");
+            SetIntProp(16, g_units[5], 6, 2);
+            SetIntProp(16, g_units[5], 7, 2);
+
+            SetTextProp(16, g_units[6], 0, "运行期改文本：OK");
+            SetIntProp(16, g_units[6], 6, 1);
+            SetIntProp(16, g_units[6], 8, RGB(240, 255, 240));
+            SetBoolProp(16, g_units[6], 14, FALSE);
+            SetBoolProp(16, g_units[6], 15, FALSE);
+        }
+    }
     else if (alignMode)
     {
         // 字体 / 文本对齐验证：窗口标题 + 三个按钮（左/中/右 + 上/中/下）
@@ -547,7 +647,37 @@ int main(int argc, char** argv)
 
     Pump(800);
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode)
+    if (editMode && !design && g_unitCount >= 3)
+    {
+        // 点中「提示文字」编辑框并输入英文，验证 WPF TextBox 输入与「文本被改变」事件。
+        RECT er;
+        GetWindowRect((HWND)g_units[2], &er);
+        SetCursorPos((er.left + er.right) / 2, (er.top + er.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        // 第一次点击可能只用于激活窗口，再点一次确保 TextBox 获得焦点。
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(250);
+        const char* keys = "Hello";
+        for (const char* k = keys; *k; k++)
+        {
+            INPUT in;
+            ZeroMemory(&in, sizeof(in));
+            in.type = INPUT_KEYBOARD;
+            in.ki.wVk = 0;
+            in.ki.wScan = (WORD)(unsigned char)*k;
+            in.ki.dwFlags = KEYEVENTF_UNICODE;
+            SendInput(1, &in, sizeof(in));
+            in.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+            SendInput(1, &in, sizeof(in));
+            Pump(40);
+        }
+        Pump(300);
+    }
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -594,6 +724,10 @@ int main(int argc, char** argv)
                        nestedMode ? "demo-nested.bmp" :
                        extraDesignMode ? "demo-extradesign.bmp" :
                        extraMode ? "demo-extra.bmp" :
+                       labelMode ? "demo-label.bmp" :
+                       editMode && design ? "demo-edit-design.bmp" :
+                       editMode && nativeOnly ? "demo-edit-native.bmp" :
+                       editMode ? "demo-edit.bmp" :
                        scrollMode ? "demo-scroll.bmp" :
                        borderMode ? "demo-border.bmp" :
                        alignMode ? "demo-align.bmp" :

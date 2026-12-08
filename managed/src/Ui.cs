@@ -602,6 +602,7 @@ namespace ELanguageWPF
                 case Const.K_SPLIT:  return WithEffect(BuildSplit(c), c);
                 case Const.K_POPUP:  return WithEffect(BuildPopup(c), c);
                 case Const.K_LABEL:  return WithEffect(BuildLabel(c), c);
+                case Const.K_EDIT:   return WithEffect(BuildEdit(c), c);
             }
             return new Border();
         }
@@ -1113,6 +1114,112 @@ namespace ELanguageWPF
             }
             return root;
         }
+
+        // B02 编辑框：WPF 下用 TextBox，外层 Border 负责背景/边框/圆角；
+        // 原生回退时由 native 侧的标准 EDIT 子窗口接管输入。
+        private static FrameworkElement BuildEdit(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            bool multiline = c.Prop.EditMultiline != 0;
+
+            Grid root = new Grid();
+
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            frame.Child = content;
+
+            TextBox tb = new TextBox();
+            tb.Text = Text.FromBytes(c.Prop.Text);
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                tb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { tb.FontFamily = UiFont; }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            tb.FontSize = size;
+            tb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            tb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            tb.TextDecorations = c.Prop.FontUnderline != 0 ? TextDecorations.Underline : null;
+            tb.Foreground = new SolidColorBrush(fg);
+            tb.Background = Brushes.Transparent;
+            tb.BorderThickness = new Thickness(0);
+            tb.Padding = new Thickness(0);
+            tb.Margin = new Thickness(0);
+            tb.AcceptsReturn = multiline;
+            tb.TextWrapping = multiline ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            tb.HorizontalScrollBarVisibility = multiline
+                ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
+            tb.VerticalScrollBarVisibility = multiline
+                ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
+            tb.MaxLength = Math.Max(0, c.Prop.EditMaxLength);
+            tb.IsReadOnly = c.Prop.EditReadOnly != 0;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: tb.TextAlignment = TextAlignment.Left; break;
+                case 2: tb.TextAlignment = TextAlignment.Right; break;
+                default: tb.TextAlignment = TextAlignment.Center; break;
+            }
+            switch (c.Prop.TextValign)
+            {
+                case 0: tb.VerticalContentAlignment = VerticalAlignment.Top; break;
+                case 2: tb.VerticalContentAlignment = VerticalAlignment.Bottom; break;
+                default: tb.VerticalContentAlignment = VerticalAlignment.Center; break;
+            }
+            content.Children.Add(tb);
+
+            TextBlock hint = null;
+            string hintText = Text.FromBytes(c.Prop.EditHint);
+            if (!string.IsNullOrEmpty(hintText))
+            {
+                hint = new TextBlock();
+                hint.Text = hintText;
+                hint.FontFamily = tb.FontFamily;
+                hint.FontSize = size;
+                hint.FontStyle = tb.FontStyle;
+                hint.TextAlignment = tb.TextAlignment;
+                hint.Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150));
+                hint.TextTrimming = TextTrimming.CharacterEllipsis;
+                hint.VerticalAlignment = multiline ? VerticalAlignment.Top : VerticalAlignment.Center;
+                hint.IsHitTestVisible = false;
+                hint.Visibility = tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                content.Children.Add(hint);
+            }
+
+            tb.TextChanged += delegate
+            {
+                CopyString(ref c.Prop.Text, tb.Text);
+                if (hint != null)
+                    hint.Visibility = tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                Raise(c.Id, Const.EV_TEXT, 0, tb.Text);
+            };
+            tb.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                if (e.Key == Key.Enter && (!multiline || ctrl))
+                {
+                    Raise(c.Id, Const.EV_ENTER, 0, null);
+                    if (!multiline)
+                        e.Handled = true;
+                }
+            };
+
+            return root;
+        }
+
         private static FrameworkElement BuildButton(Comp c)
         {
             Grid root = new Grid();
@@ -1474,6 +1581,10 @@ namespace ELanguageWPF
                 case Const.P_BORDER_WIDTH:   c.Prop.LabelBorderWidth = cmd.IntValue; break;
                 case Const.P_LABEL_FROST:    c.Prop.LabelFrost = cmd.IntValue; break;
                 case Const.P_FROST_BLUR:     c.Prop.LabelFrostBlur = cmd.IntValue; break;
+                case Const.P_EDIT_HINT:      CopyString(ref c.Prop.EditHint, text); break;
+                case Const.P_EDIT_MULTILINE: c.Prop.EditMultiline = cmd.IntValue; break;
+                case Const.P_EDIT_READONLY:  c.Prop.EditReadOnly = cmd.IntValue; break;
+                case Const.P_EDIT_MAXLEN:    c.Prop.EditMaxLength = cmd.IntValue; break;
                 default: return;
             }
 

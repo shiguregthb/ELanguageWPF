@@ -1,4 +1,4 @@
-# 架构设计（build 103，从零重写）
+# 架构设计（build 104，从零重写）
 
 ## 1. 目标
 
@@ -132,7 +132,7 @@ void __stdcall OnManagedEvent(INT bridgeId, INT eventId, INT arg, LPCSTR utf8Tex
 
 ## 7. 属性数据
 
-`UnitBlob` 是 `Pack=1` 的 POD，魔数 `'ELWP'`，版本 `7`：
+`UnitBlob` 是 `Pack=1` 的 POD，魔数 `'ELWP'`，版本 `12`：
 
 ```
 magic, version, kind,
@@ -146,17 +146,23 @@ fontName[64], fontBold, fontItalic, fontUnderline, textAlign, textValign,
 gridCols[128], gridRows[128], gridGapX, gridGapY,
 stackOrient, stackSpacing, stackStretch, wrapOrient, wrapGapX, wrapGapY,
 dockEdge, gridRow, gridCol, gridRowSpan, gridColSpan,
-tabIndex, expanded, tabItems[256]
+tabIndex, expanded, tabItems[256], pageIndex, tabHeaderPos, tabTextVert,
+tabHideHeader, tabHeaderBg, tabHeaderSel, tabHeaderFg, tabImageFile[260],
+tabPageBg, tabDefaultColors, tabHeaderW, tabHeaderH, tabHeaderNav,
+labelTransparent, labelBorderless, labelBorderWidth, labelFrost, labelFrostBlur,
+editHint[128], editMultiline, editReadOnly, editMaxLength
 ```
 
-- 最后 5 个字段（`dockEdge` / `gridRow` / `gridCol` / 行跨 / 列跨）是**所有子组件共用**的布局附加属性；
-- v7 追加 `tabIndex`（标签页当前页）、`expanded`（展开面板状态）、`tabItems[256]`（标签项文本）；
+- 布局附加属性（`dockEdge` / `gridRow` / `gridCol` / 行跨 / 列跨 / `pageIndex`）**所有子组件共用**；
+- v7 追加标签页当前页、展开状态、标签项文本；随后追加表头位置/文字方向/隐藏表头/表头配色/底图/底色/默认配色/表头宽高/翻页按钮；
+- v8–v11 追加标签的透明/无边框/边框粗细/磨砂/模糊半径；
+- v12 追加编辑框的提示文字、多行、只读、最大长度；
 - `gridCols` / `gridRows` 是网格的行列定义文本，其余是堆叠/换行参数；
-- `imageFile` 为 PNG 路径，窗口/容器/按钮共用；设置后自动关闭特效；
+- `imageFile` 为 PNG 路径，窗口/容器/按钮/标签共用；设置后自动关闭特效；
 - `menuOrient`/`menuImage`/`menuImageMode`/`menuOpacity`/`menuBlur` 控制菜单栏方向、底图、背景不透明度与磨砂；`menuOrient` 的 bit1 表示“置入标题栏”；
 - `btnMin/btnMax/btnClose` 控制标题栏按钮，`movable` 控制拖动，`dpiScale` 控制像素到 DIP 的换算；
 - `ITF_GET_ALL_PROPERTY_DATA`：`GlobalAlloc(sizeof(UnitBlob))` 后整块写入；
-- `ITF_CREATE_UNIT`：校验魔数/版本/kind；`version == 1/2/3/4/5` 的旧块按实际长度拷贝，v6 新字段保留默认值；
+- `ITF_CREATE_UNIT`：校验魔数/版本/kind；旧块按实际长度拷贝，缺失的新字段保留 `SetDefaults` 默认值；
 - 文本 GBK；跨托管时解码为 UTF-16，回传时再编码为 GBK。
 
 ## 8. 线程与 DPI

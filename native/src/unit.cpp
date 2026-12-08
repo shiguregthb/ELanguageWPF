@@ -412,6 +412,13 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.menuItems, sizeof(u->prop.menuItems));
     ClampText(u->prop.imageFile, sizeof(u->prop.imageFile));
     ClampText(u->prop.menuImage, sizeof(u->prop.menuImage));
+
+    // v12：编辑框
+    ClampText(u->prop.editHint, sizeof(u->prop.editHint));
+    u->prop.editMultiline = u->prop.editMultiline ? 1 : 0;
+    u->prop.editReadOnly = u->prop.editReadOnly ? 1 : 0;
+    if (u->prop.editMaxLength < 0) u->prop.editMaxLength = 0;
+    if (u->prop.editMaxLength > 65535) u->prop.editMaxLength = 65535;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -574,6 +581,21 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.padding = 0;
         u->prop.fontSize = 14;
         CopyGbk(u->prop.text, sizeof(u->prop.text), "标签");
+        break;
+    case K_EDIT:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.textAlign = 0;     // 编辑框默认左对齐
+        u->prop.textValign = 1;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.editMultiline = 0;
+        u->prop.editReadOnly = 0;
+        u->prop.editMaxLength = 0;
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -844,6 +866,43 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 32: return P_PAGE;
         }
         break;
+    case K_EDIT:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_EDIT_HINT;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_FONT_UNDERLINE;
+        case 7: return P_TEXT_ALIGN;
+        case 8: return P_TEXT_VALIGN;
+        case 9: return P_EDIT_MULTILINE;
+        case 10: return P_EDIT_READONLY;
+        case 11: return P_EDIT_MAXLEN;
+        case 12: return P_BG;
+        case 13: return P_BORDER;
+        case 14: return P_RADIUS;
+        case 15: return P_PADDING;
+        case 16: return P_MENU_OPACITY;
+        case 17: return P_DPI_SCALE;
+        case 18: return P_LABEL_BORDERLESS;
+        case 19: return P_BORDER_WIDTH;
+        case 20: return P_EFFECT;
+        case 21: return P_EFFECT_COLOR;
+        case 22: return P_EFFECT_BLUR;
+        case 23: return P_EFFECT_DEPTH;
+        case 24: return P_EFFECT_DIR;
+        case 25: return P_EFFECT_OPACITY;
+        case 26: return P_GRID_ROW;
+        case 27: return P_GRID_COL;
+        case 28: return P_GRID_ROWSPAN;
+        case 29: return P_GRID_COLSPAN;
+        case 30: return P_DOCK_EDGE;
+        case 31: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1050,11 +1109,262 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_GRID_COL:       v->m_int = u->prop.gridCol; return TRUE;
     case P_GRID_ROWSPAN:   v->m_int = u->prop.gridRowSpan; return TRUE;
     case P_GRID_COLSPAN:   v->m_int = u->prop.gridColSpan; return TRUE;
+    case P_EDIT_HINT:      v->m_szText = u->prop.editHint; return TRUE;
+    case P_EDIT_MULTILINE: v->m_bool = u->prop.editMultiline ? TRUE : FALSE; return TRUE;
+    case P_EDIT_READONLY:  v->m_bool = u->prop.editReadOnly ? TRUE : FALSE; return TRUE;
+    case P_EDIT_MAXLEN:    v->m_int = u->prop.editMaxLength; return TRUE;
     }
     return FALSE;
 }
 
 static void ApplyHostVisibility(CUnit* u);
+
+// ---------------------------------------------------------------------------
+// B02 编辑框：WPF 不可用时用标准 EDIT 子窗口，保留输入法/光标/选区等原生行为。
+
+static void DestroyEditChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->editHwnd != NULL)
+    {
+        DestroyWindow(u->editHwnd);
+        u->editHwnd = NULL;
+    }
+    if (u->editHintWnd != NULL)
+    {
+        DestroyWindow(u->editHintWnd);
+        u->editHintWnd = NULL;
+    }
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    if (u->editBrush != NULL) { DeleteObject(u->editBrush); u->editBrush = NULL; }
+}
+
+static void ApplyEditVisibility(CUnit* u)
+{
+    if (u == NULL || u->editHwnd == NULL)
+        return;
+    BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
+    ShowWindow(u->editHwnd, show ? SW_SHOW : SW_HIDE);
+    if (u->editHintWnd != NULL)
+    {
+        BOOL hint = show && u->prop.text[0] == 0 && u->prop.editHint[0] != 0;
+        ShowWindow(u->editHintWnd, hint ? SW_SHOW : SW_HIDE);
+    }
+}
+
+static void PositionEditChild(CUnit* u)
+{
+    if (u == NULL || u->editHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    INT border = u->prop.labelBorderless ? 0 : u->prop.labelBorderWidth;
+    if (border < 0) border = 0;
+    if (border > 8) border = 8;
+    INT w = rc.right - border * 2;
+    INT h = rc.bottom - border * 2;
+    if (w < 0) w = 0;
+    if (h < 0) h = 0;
+    SetWindowPos(u->editHwnd, NULL, border, border, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+    INT pad = u->prop.padding;
+    if (pad < 0) pad = 0;
+    if (pad > 40) pad = 40;
+    SendMessageA(u->editHwnd, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN,
+                 MAKELPARAM(pad, pad));
+    if (u->editHintWnd != NULL)
+    {
+        INT hw = w - pad * 2;
+        if (hw < 0) hw = 0;
+        SetWindowPos(u->editHintWnd, NULL, border + pad, border, hw, h,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
+static void UpdateEditChild(CUnit* u);
+static void UpdateEditHint(CUnit* u);
+
+static void GetEditText(CUnit* u, char* out, int cap)
+{
+    if (out == NULL || cap <= 0)
+        return;
+    out[0] = 0;
+    if (u == NULL || u->editHwnd == NULL)
+        return;
+    WCHAR w[256];
+    w[0] = 0;
+    GetWindowTextW(u->editHwnd, w, 256);
+    WideCharToMultiByte(936, 0, w, -1, out, cap, NULL, NULL);
+}
+
+static void SetEditText(CUnit* u, const char* gbk)
+{
+    if (u == NULL || u->editHwnd == NULL)
+        return;
+    WCHAR w[256];
+    w[0] = 0;
+    MultiByteToWideChar(936, 0, gbk ? gbk : "", -1, w, 256);
+    u->suppressEditEvent = TRUE;
+    SendMessageW(u->editHwnd, WM_SETTEXT, 0, (LPARAM)w);
+    u->suppressEditEvent = FALSE;
+}
+
+// 原生 EDIT 的 EM_SETCUEBANNER 在部分系统上不显示，改用可穿透鼠标的 STATIC 覆盖提示文字。
+static void UpdateEditHint(CUnit* u)
+{
+    if (u == NULL || u->editHintWnd == NULL)
+        return;
+    WCHAR hint[128];
+    hint[0] = 0;
+    if (u->prop.editHint[0] != 0)
+        MultiByteToWideChar(936, 0, u->prop.editHint, -1, hint, 128);
+    SetWindowTextW(u->editHintWnd, hint);
+
+    char cur[256];
+    cur[0] = 0;
+    GetEditText(u, cur, sizeof(cur));
+    BOOL show = (cur[0] == 0 && u->prop.editHint[0] != 0 &&
+                 GetFocus() != u->editHwnd) ? TRUE : FALSE;
+    ShowWindow(u->editHintWnd, show ? SW_SHOW : SW_HIDE);
+    if (show)
+        SetWindowPos(u->editHintWnd, HWND_TOP, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+static WNDPROC s_editOldProc = NULL;
+
+// 标准 EDIT 子窗口过程：把回车转成「按下回车」事件（多行需 Ctrl+回车）。
+static LRESULT CALLBACK EditChildProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    CUnit* u = (CUnit*)(INT_PTR)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
+    if (u != NULL)
+    {
+        BOOL ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        if (msg == WM_KEYDOWN && wp == VK_RETURN &&
+            (!u->prop.editMultiline || ctrl))
+        {
+            FireEvent(u, 1, 0, NULL, NULL);
+            if (!u->prop.editMultiline)
+                return 0;
+        }
+        if (msg == WM_CHAR && wp == VK_RETURN && !u->prop.editMultiline)
+            return 0;
+        if (msg == WM_SETFOCUS && u->editHintWnd != NULL)
+            ShowWindow(u->editHintWnd, SW_HIDE);
+        if (msg == WM_KILLFOCUS)
+            UpdateEditHint(u);
+    }
+    return CallWindowProcA(s_editOldProc, hwnd, msg, wp, lp);
+}
+
+static void EnsureEditChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->editHwnd != NULL)
+        return;
+
+    DWORD style = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL;
+    if (u->prop.editMultiline)
+        style |= ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | ES_WANTRETURN;
+    if (u->prop.textAlign == 1)      style |= ES_CENTER;
+    else if (u->prop.textAlign == 2) style |= ES_RIGHT;
+    if (u->prop.editReadOnly)
+        style |= ES_READONLY;
+
+    u->editHwnd = CreateWindowExW(0, L"EDIT", L"", style, 0, 0, 10, 10,
+                                  u->hwnd, (HMENU)(UINT_PTR)1, SelfModule(), NULL);
+    if (u->editHwnd == NULL)
+    {
+        Trace("edit child create failed %lu", GetLastError());
+        return;
+    }
+    u->suppressEditEvent = TRUE;
+    {
+        WCHAR wtext[256];
+        wtext[0] = 0;
+        MultiByteToWideChar(936, 0, u->prop.text, -1, wtext, 256);
+        SendMessageW(u->editHwnd, WM_SETTEXT, 0, (LPARAM)wtext);
+    }
+    u->suppressEditEvent = FALSE;
+    SetWindowLongPtrA(u->editHwnd, GWLP_USERDATA, (LONG_PTR)u);
+    WNDPROC old = (WNDPROC)SetWindowLongPtrA(u->editHwnd, GWLP_WNDPROC,
+                                             (LONG_PTR)EditChildProc);
+    if (old != NULL)
+        s_editOldProc = old;
+
+    DWORD hintStyle = WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX;
+    if (!u->prop.editMultiline)
+        hintStyle |= SS_CENTERIMAGE;
+    u->editHintWnd = CreateWindowExW(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
+                                     L"STATIC", L"", hintStyle, 0, 0, 10, 10,
+                                     u->hwnd, (HMENU)(UINT_PTR)2, SelfModule(), NULL);
+
+    ApplyEditVisibility(u);
+    PositionEditChild(u);
+    UpdateEditChild(u);
+}
+
+static void UpdateEditChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->editHwnd == NULL)
+    {
+        EnsureEditChild(u);
+        return;
+    }
+
+    DWORD style = (DWORD)GetWindowLongPtrA(u->editHwnd, GWL_STYLE);
+    BOOL curMulti  = (style & ES_MULTILINE) ? TRUE : FALSE;
+    BOOL curCenter = (style & ES_CENTER) ? TRUE : FALSE;
+    BOOL curRight  = (style & ES_RIGHT) ? TRUE : FALSE;
+    BOOL wantMulti  = u->prop.editMultiline ? TRUE : FALSE;
+    BOOL wantCenter = u->prop.textAlign == 1 ? TRUE : FALSE;
+    BOOL wantRight  = u->prop.textAlign == 2 ? TRUE : FALSE;
+    if (curMulti != wantMulti || curCenter != wantCenter || curRight != wantRight)
+    {
+        DestroyEditChild(u);
+        EnsureEditChild(u);
+        return;
+    }
+
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    LOGFONTA lf;
+    ZeroMemory(&lf, sizeof(lf));
+    INT px = u->prop.fontSize;
+    if (px < 6) px = 6;
+    if (px > 72) px = 72;
+    lf.lfHeight = -px;
+    lf.lfWeight = u->prop.fontBold ? FW_BOLD : FW_NORMAL;
+    lf.lfItalic = u->prop.fontItalic ? TRUE : FALSE;
+    lf.lfUnderline = u->prop.fontUnderline ? TRUE : FALSE;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lstrcpyA(lf.lfFaceName, u->prop.fontName[0] ? u->prop.fontName : "Microsoft YaHei");
+    u->editFont = CreateFontIndirectA(&lf);
+    if (u->editFont != NULL)
+    {
+        SendMessageA(u->editHwnd, WM_SETFONT, (WPARAM)u->editFont, TRUE);
+        if (u->editHintWnd != NULL)
+            SendMessageA(u->editHintWnd, WM_SETFONT, (WPARAM)u->editFont, TRUE);
+    }
+
+    if (u->editBrush != NULL) { DeleteObject(u->editBrush); u->editBrush = NULL; }
+    u->editBrush = CreateSolidBrush(u->prop.bg);
+
+    SendMessageA(u->editHwnd, EM_SETREADONLY, u->prop.editReadOnly ? TRUE : FALSE, 0);
+    WPARAM limit = u->prop.editMaxLength > 0 ? (WPARAM)u->prop.editMaxLength : (WPARAM)0x7FFFFFFE;
+    SendMessageA(u->editHwnd, EM_SETLIMITTEXT, limit, 0);
+
+    char cur[256];
+    cur[0] = 0;
+    GetEditText(u, cur, sizeof(cur));
+    if (strcmp(cur, u->prop.text) != 0)
+        SetEditText(u, u->prop.text);
+
+    UpdateEditHint(u);
+    PositionEditChild(u);
+    InvalidateRect(u->editHwnd, NULL, TRUE);
+}
 
 static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {
@@ -1224,11 +1534,21 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_GRID_COL:       u->prop.gridCol = v->m_int; ival = u->prop.gridCol; break;
     case P_GRID_ROWSPAN:   u->prop.gridRowSpan = v->m_int; ival = u->prop.gridRowSpan; break;
     case P_GRID_COLSPAN:   u->prop.gridColSpan = v->m_int; ival = u->prop.gridColSpan; break;
+    case P_EDIT_HINT:
+        text = v->m_szText;
+        CopyGbk(u->prop.editHint, sizeof(u->prop.editHint), text);
+        break;
+    case P_EDIT_MULTILINE: u->prop.editMultiline = v->m_bool ? 1 : 0; ival = u->prop.editMultiline; break;
+    case P_EDIT_READONLY:  u->prop.editReadOnly = v->m_bool ? 1 : 0; ival = u->prop.editReadOnly; break;
+    case P_EDIT_MAXLEN:    u->prop.editMaxLength = v->m_int; ival = u->prop.editMaxLength; break;
     default:
         return FALSE;
     }
 
     ClampProps(u);
+
+    if (u->kind == K_EDIT)
+        UpdateEditChild(u);
 
     if (u->bridgeId != 0)
         BridgeSet(u, pid, ival, text);
@@ -1380,6 +1700,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         u->bridgeReady = TRUE;
         u->bridgeFailed = FALSE;
         ApplyHostVisibility(u);
+        ApplyEditVisibility(u);
         InvalidateRect(u->hwnd, NULL, TRUE);
         break;
 
@@ -1387,6 +1708,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         u->bridgeReady = FALSE;
         u->bridgeFailed = TRUE;
         RestoreHost(u);
+        ApplyEditVisibility(u);
         InvalidateRect(u->hwnd, NULL, TRUE);
         break;
 
@@ -1408,6 +1730,28 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
 
     case EV_MENU:
         FireEvent(u, E_MENU_CLICK, 1, &p->arg, p->text);
+        break;
+
+    case EV_TEXT:
+        if (u->kind == K_EDIT)
+        {
+            CopyGbk(u->prop.text, sizeof(u->prop.text), p->text ? p->text : "");
+            if (u->editHwnd != NULL)
+            {
+                char cur[256];
+                cur[0] = 0;
+                GetEditText(u, cur, sizeof(cur));
+                if (strcmp(cur, u->prop.text) != 0)
+                    SetEditText(u, u->prop.text);
+            }
+            UpdateEditHint(u);
+            FireEvent(u, 0, 0, NULL, u->prop.text);
+        }
+        break;
+
+    case EV_ENTER:
+        if (u->kind == K_EDIT)
+            FireEvent(u, 1, 0, NULL, NULL);
         break;
     }
 }
@@ -1489,6 +1833,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         {
             if (u->bridgeId)
                 BridgeGeometry(u);
+            if (u->kind == K_EDIT)
+                PositionEditChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -1496,6 +1842,49 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
         }
         return 0;
+
+    case WM_COMMAND:
+        if (u != NULL && u->kind == K_EDIT && u->editHwnd != NULL &&
+            (HWND)lParam == u->editHwnd && HIWORD(wParam) == EN_CHANGE)
+        {
+            if (!u->suppressEditEvent)
+            {
+                char buf[256];
+                buf[0] = 0;
+                GetEditText(u, buf, sizeof(buf));
+                CopyGbk(u->prop.text, sizeof(u->prop.text), buf);
+                UpdateEditHint(u);
+                FireEvent(u, 0, 0, NULL, u->prop.text);
+            }
+            return 0;
+        }
+        break;
+
+    case WM_CTLCOLORSTATIC:
+        if (u != NULL && u->kind == K_EDIT && u->editHintWnd != NULL &&
+            (HWND)lParam == u->editHintWnd)
+        {
+            HDC dc = (HDC)wParam;
+            SetTextColor(dc, RGB(150, 150, 150));
+            SetBkColor(dc, u->prop.bg);
+            if (u->editBrush == NULL)
+                u->editBrush = CreateSolidBrush(u->prop.bg);
+            return (LRESULT)u->editBrush;
+        }
+        break;
+
+    case WM_CTLCOLOREDIT:
+        if (u != NULL && u->kind == K_EDIT && u->editHwnd != NULL &&
+            (HWND)lParam == u->editHwnd)
+        {
+            HDC dc = (HDC)wParam;
+            SetTextColor(dc, u->prop.fg);
+            SetBkColor(dc, u->prop.bg);
+            if (u->editBrush == NULL)
+                u->editBrush = CreateSolidBrush(u->prop.bg);
+            return (LRESULT)u->editBrush;
+        }
+        break;
 
     case WM_SHOWWINDOW:
         if (u && s_hostChange == 0)
@@ -1691,6 +2080,11 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             FireEvent(u, E_CLICK, 0, NULL, NULL);
             return 0;
         }
+        if (u && u->kind == K_EDIT && wParam == VK_RETURN)
+        {
+            FireEvent(u, 1, 0, NULL, NULL);
+            return 0;
+        }
         break;
 
     case WM_SETCURSOR:
@@ -1781,6 +2175,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             UnregisterUnit(u);
             if (u->bridgeId)
                 BridgeDestroy(u);
+            DestroyEditChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -2275,6 +2670,9 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
 
     RegisterUnit(u);
 
+    if (kind == K_EDIT && !blInDesignMode)
+        EnsureEditChild(u);
+
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
     {
@@ -2475,6 +2873,12 @@ static HUNIT WINAPI Create_Label(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_LABEL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Edit(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_EDIT, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -2615,6 +3019,8 @@ static INT WINAPI Receiver_Split(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 8, 200); }
 static INT WINAPI Receiver_Label(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 120, 28); }
+static INT WINAPI Receiver_Edit(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 180, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -2668,6 +3074,8 @@ PFN_INTERFACE WINAPI Interface_Popup(INT no)
 { return MakeInterface(no, Create_Popup, (PFN_INTERFACE)Receiver_Popup); }
 PFN_INTERFACE WINAPI Interface_Label(INT no)
 { return MakeInterface(no, Create_Label, (PFN_INTERFACE)Receiver_Label); }
+PFN_INTERFACE WINAPI Interface_Edit(INT no)
+{ return MakeInterface(no, Create_Edit, (PFN_INTERFACE)Receiver_Edit); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -3128,6 +3536,14 @@ extern "C" void __cdecl Cmd_GetSplitHandle(PMDATA_INF pRet, INT nArgCount, PMDAT
 }
 
 extern "C" void __cdecl Cmd_GetLabelHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetEditHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
