@@ -539,42 +539,50 @@ int main(int argc, char** argv)
     }
     else if (radioMode)
     {
-        // B06 单选按钮：两组互斥 + 磨砂
+        // B06 单选按钮：两个分组框内各自互斥 + 磨砂
         Make(0, host, 40, 40, 620, 460, 101, design);
-        Make(21, host, 70, 100, 240, 30, 1101, design);
-        Make(21, host, 70, 140, 240, 30, 1102, design);
-        Make(21, host, 70, 180, 240, 30, 1103, design);
-        Make(21, host, 70, 240, 240, 30, 1104, design);
-        Make(21, host, 70, 280, 240, 30, 1105, design);
-        Make(16, host, 70, 330, 420, 50, 1106, design);
-        Make(21, host, 90, 340, 380, 30, 1107, design);
-        if (!design && g_unitCount >= 8)
+        Make(11, host, 60, 85, 260, 150, 1100, design);
+        Make(21, host, 75, 120, 220, 28, 1101, design);
+        Make(21, host, 75, 160, 220, 28, 1102, design);
+        Make(21, host, 75, 200, 220, 28, 1103, design);
+        Make(11, host, 60, 250, 260, 120, 1104, design);
+        Make(21, host, 75, 285, 220, 28, 1105, design);
+        Make(21, host, 75, 325, 220, 28, 1106, design);
+        Make(16, host, 350, 100, 220, 60, 1107, design);
+        Make(21, host, 360, 115, 200, 30, 1108, design);
+        Make(21, host, 350, 200, 220, 28, 1109, design);
+        Make(21, host, 350, 240, 220, 28, 1110, design);
+        if (!design && g_unitCount >= 12)
         {
-            SetTextProp(21, g_units[1], 0, "选项 A");
-            SetTextProp(21, g_units[1], 2, "组1");
+            SetTextProp(11, g_units[1], 0, "组1");
 
-            SetTextProp(21, g_units[2], 0, "选项 B（默认选中）");
-            SetTextProp(21, g_units[2], 2, "组1");
-            SetBoolProp(21, g_units[2], 1, TRUE);
+            SetTextProp(21, g_units[2], 0, "选项 A");
 
-            SetTextProp(21, g_units[3], 0, "选项 C");
-            SetTextProp(21, g_units[3], 2, "组1");
+            SetTextProp(21, g_units[3], 0, "选项 B（默认选中）");
+            SetBoolProp(21, g_units[3], 1, TRUE);
 
-            SetTextProp(21, g_units[4], 0, "选项 X");
-            SetTextProp(21, g_units[4], 2, "组2");
+            SetTextProp(21, g_units[4], 0, "选项 C");
 
-            SetTextProp(21, g_units[5], 0, "选项 Y（默认选中）");
-            SetTextProp(21, g_units[5], 2, "组2");
-            SetBoolProp(21, g_units[5], 1, TRUE);
+            SetTextProp(11, g_units[5], 0, "组2");
 
-            SetTextProp(16, g_units[6], 0, "磨砂背景 RADIO 0123456789");
-            SetIntProp(16, g_units[6], 2, 24);
-            SetIntProp(16, g_units[6], 6, 1);
+            SetTextProp(21, g_units[6], 0, "选项 X");
 
-            SetTextProp(21, g_units[7], 0, "磨砂单选");
-            SetIntProp(21, g_units[7], 4, 16);
-            SetBoolProp(21, g_units[7], 32, TRUE);
-            SetIntProp(21, g_units[7], 33, 12);
+            SetTextProp(21, g_units[7], 0, "选项 Y（默认选中）");
+            SetBoolProp(21, g_units[7], 1, TRUE);
+
+            SetTextProp(16, g_units[8], 0, "磨砂背景 RADIO 0123456789");
+            SetIntProp(16, g_units[8], 2, 20);
+            SetIntProp(16, g_units[8], 6, 1);
+
+            SetTextProp(21, g_units[9], 0, "磨砂单选");
+            SetIntProp(21, g_units[9], 4, 16);
+            SetBoolProp(21, g_units[9], 32, TRUE);
+            SetIntProp(21, g_units[9], 33, 12);
+
+            // 同一路径（都在窗口上、没有分组框）的两个单选按钮：只能选中一个
+            SetTextProp(21, g_units[10], 0, "同路径 A");
+            SetTextProp(21, g_units[11], 0, "同路径 B（默认选中）");
+            SetBoolProp(21, g_units[11], 1, TRUE);
         }
     }
     else if (checkMode)
@@ -978,10 +986,20 @@ int main(int argc, char** argv)
         Pump(400);
     }
 
-    if (radioMode && !design && g_unitCount >= 2)
+    if (radioMode && !design && g_unitCount >= 3)
     {
         RECT cr;
-        GetWindowRect((HWND)g_units[1], &cr);
+        GetWindowRect((HWND)g_units[2], &cr);
+        SetCursorPos(cr.left + 14, (cr.top + cr.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(400);
+
+        // 再点同路径的两个按钮，验证窗口级互斥
+        GetWindowRect((HWND)g_units[10], &cr);
         SetCursorPos(cr.left + 14, (cr.top + cr.bottom) / 2);
         mouse_event(0x0002, 0, 0, 0, 0);
         mouse_event(0x0004, 0, 0, 0, 0);

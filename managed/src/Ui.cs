@@ -63,6 +63,7 @@ namespace ELanguageWPF
             public readonly List<Border> CaptionBorders = new List<Border>();
             public readonly List<TextBlock> CaptionGlyphs = new List<TextBlock>();
             public TextBlock MaxGlyph;
+            public RadioButton RadioControl;
 
             public Window Win;
             public Border Skin;
@@ -1684,6 +1685,7 @@ namespace ELanguageWPF
             rb.Content = Text.FromBytes(c.Prop.Text);
             rb.IsChecked = c.Prop.CheckedState != 0;
             rb.IsEnabled = c.Prop.Enabled != 0;
+            c.RadioControl = rb;
             string group = Text.FromBytes(c.Prop.RadioGroup);
             if (!string.IsNullOrEmpty(group))
                 rb.GroupName = group;
@@ -1709,9 +1711,42 @@ namespace ELanguageWPF
             }
             frame.Child = rb;
 
-            rb.Checked += delegate { c.Prop.CheckedState = 1; Raise(c.Id, Const.EV_CHECK, 1, null); };
+            rb.Checked += delegate
+            {
+                c.Prop.CheckedState = 1;
+                UncheckRadioSiblings(c);
+                Raise(c.Id, Const.EV_CHECK, 1, null);
+            };
             rb.Unchecked += delegate { c.Prop.CheckedState = 0; Raise(c.Id, Const.EV_CHECK, 0, null); };
             return root;
+        }
+
+        // 同一路径 = 同一窗口 + 同一直接容器（分组框/布局/标签页等）+ 同一页；路径内只能选中一个。
+        private static bool SameRadioPath(Comp a, Comp b)
+        {
+            if (a.OwnerId != b.OwnerId || a.ParentId != b.ParentId)
+                return false;
+            if (a.ParentId != 0 && a.Prop.PageIndex != b.Prop.PageIndex)
+                return false;
+            return true;
+        }
+
+        private static void UncheckRadioSiblings(Comp self)
+        {
+            foreach (Comp other in s_comps.Values)
+            {
+                if (other.Id == self.Id || other.Kind != Const.K_RADIO)
+                    continue;
+                if (!SameRadioPath(self, other))
+                    continue;
+                if (other.Prop.CheckedState == 0)
+                    continue;
+                other.Prop.CheckedState = 0;
+                if (other.RadioControl != null)
+                    other.RadioControl.IsChecked = false;   // 触发它自己的 Unchecked 事件
+                else
+                    Raise(other.Id, Const.EV_CHECK, 0, null);
+            }
         }
 
         private static FrameworkElement BuildButton(Comp c)
@@ -2080,7 +2115,11 @@ namespace ELanguageWPF
                 case Const.P_EDIT_READONLY:  c.Prop.EditReadOnly = cmd.IntValue; break;
                 case Const.P_EDIT_MAXLEN:    c.Prop.EditMaxLength = cmd.IntValue; break;
                 case Const.P_PWD_CHAR:       CopyString(ref c.Prop.PasswordChar, text); break;
-                case Const.P_CHECKED:        c.Prop.CheckedState = cmd.IntValue; break;
+                case Const.P_CHECKED:
+                    c.Prop.CheckedState = cmd.IntValue;
+                    if (c.Kind == Const.K_RADIO && cmd.IntValue != 0)
+                        UncheckRadioSiblings(c);
+                    break;
                 case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
                 default: return;
             }

@@ -27,6 +27,7 @@ static INT     LoadPageFromRegistry(DWORD formId, DWORD unitId);
 static CUnit*  FindOwnerTab(CUnit* child);
 static void    ApplyTabPageChildren(CUnit* tab);
 static void    MoveBoundChildren(CUnit* box, const RECT& oldRc, const RECT& newRc);
+static void    UncheckRadioSiblings(CUnit* self);
 
 HINSTANCE      g_hInst = NULL;
 PFN_NOTIFY_SYS g_notifySys = NULL;
@@ -1762,6 +1763,31 @@ static void UpdateCheckChild(CUnit* u)
     InvalidateRect(u->checkHwnd, NULL, TRUE);
 }
 
+// 同一路径（同一窗体 + 同一直接容器 + 同一页）的单选按钮互斥。
+// 原生回退里每个单选按钮的 BUTTON 子窗口分属不同父窗口，系统不会自动互斥，必须手动取消。
+static void UncheckRadioSiblings(CUnit* self)
+{
+    if (self == NULL || self->kind != K_RADIO)
+        return;
+    Lock();
+    for (INT i = 0; i < s_count; i++)
+    {
+        CUnit* o = s_units[i];
+        if (o == self || o->kind != K_RADIO)
+            continue;
+        if (o->formId != self->formId || o->bindParent != self->bindParent)
+            continue;
+        if (o->prop.pageIndex != self->prop.pageIndex)
+            continue;
+        if (!o->prop.checkedState)
+            continue;
+        o->prop.checkedState = 0;
+        if (o->checkHwnd != NULL)
+            SendMessageA(o->checkHwnd, BM_SETCHECK, BST_UNCHECKED, 0);
+    }
+    Unlock();
+}
+
 static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {
     if (u == NULL || v == NULL)
@@ -1941,7 +1967,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         text = v->m_szText;
         CopyGbk(u->prop.passwordChar, sizeof(u->prop.passwordChar), text);
         break;
-    case P_CHECKED:        u->prop.checkedState = v->m_bool ? 1 : 0; ival = u->prop.checkedState; break;
+    case P_CHECKED:        u->prop.checkedState = v->m_bool ? 1 : 0; ival = u->prop.checkedState;
+        if (u->kind == K_RADIO && u->prop.checkedState && u->bridgeId == 0)
+            UncheckRadioSiblings(u);
+        break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyGbk(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2269,6 +2298,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         {
             INT state = SendMessageA(u->checkHwnd, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1 : 0;
             u->prop.checkedState = state;
+            if (u->kind == K_RADIO && state)
+                UncheckRadioSiblings(u);
             FireEvent(u, 0, 1, &state, NULL);
             return 0;
         }

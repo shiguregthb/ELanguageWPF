@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 109）
+# IDE 实测清单（易语言 5.95，build 110）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -81,7 +81,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne radio
 | 11i | 密码框 | 掩码显示、「取文本」返回真实密码、提示/只读/透明/磨砂 | `demo pwd` / `pwdnative` / `pwdesign` 已验证 |
 | 11j | 富文本框 | 多行富文本、粗体/斜体/下划线/对齐、只读、提示/透明/磨砂 | `demo rich` / `richnative` / `richdesign` 已验证 |
 | 11k | 复选框 | 点击切换、「选中被改变」参数 1/0、禁用/背景/磨砂 | `demo check` / `checknative` / `checkdesign` 已验证 |
-| 11l | 单选按钮 | 组内互斥、事件 0/1、磨砂 | `demo radio` / `radionative` / `radiodesign` 已验证 |
+| 11l | 单选按钮 | 同路径互斥（分组框内 + 窗口直连）、事件 0/1、磨砂 | `demo radio` / `radionative` / `radiodesign` 已验证 |
 | 12 | 运行（F5） | 占位框消失，出现真实 WPF 窗口；`_启动窗口` 默认隐藏 | 已验证（日志：`create kind=0` → `shown` → 子元素创建） |
 | 13 | 菜单 | 点击「文件」触发「菜单项被单击」，参数 索引=0、文本=`文件` | demo 已验证事件链 |
 | 14 | 菜单项/菜单磨砂 | 自定义菜单项、字号、底图、磨砂显示正常 | `demo menu` 已验证 |
