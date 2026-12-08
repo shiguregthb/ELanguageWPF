@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -23,6 +24,7 @@ namespace ELanguageWPF
         {
             public int Id;
             public string Path;
+            public double ContentScale = 1.0;
         }
         private sealed class ObjectInfo
         {
@@ -169,6 +171,14 @@ namespace ELanguageWPF
                     Bounds content = chosen != null
                         ? ComputeBounds(chosen, timelines, playStart, playEnd)
                         : null;
+                    if (content != null &&
+                        (!IsFinite(content.X) || !IsFinite(content.Y) ||
+                         !IsFinite(content.Width) || !IsFinite(content.Height) ||
+                         content.Width <= 0 || content.Height <= 0 ||
+                         content.Width > 2000 || content.Height > 2000))
+                    {
+                        content = new Bounds { X = chosen.X, Y = chosen.Y, Width = chosen.W, Height = chosen.H };
+                    }
                     int width = chosen != null
                         ? (int)Math.Ceiling(content.Width)
                         : stageW;
@@ -310,6 +320,27 @@ namespace ELanguageWPF
                 if (!string.IsNullOrEmpty(s.Path)) paths.Add(s.Path);
         }
 
+        private static void BuildCumulative(Timeline tl)
+        {
+            Dictionary<int, Change> state = new Dictionary<int, Change>();
+            for (int i = 0; i < tl.Frames.Count; i++)
+            {
+                foreach (Change c in tl.Frames[i].Changes)
+                {
+                    if (c.Alpha <= 0) state.Remove(c.ObjectId);
+                    else state[c.ObjectId] = c;
+                }
+                List<Change> list = new List<Change>(state.Values);
+                list.Sort(delegate(Change a, Change b) { return a.ZIndex.CompareTo(b.ZIndex); });
+                tl.Frames[i].Changes = list;
+            }
+        }
+
+        private static bool IsFinite(double v)
+        {
+            return !double.IsNaN(v) && !double.IsInfinity(v);
+        }
+
         private sealed class Bounds
         {
             public double X, Y, Width, Height;
@@ -321,7 +352,8 @@ namespace ELanguageWPF
             double maxX = double.MinValue, maxY = double.MinValue;
             bool any = false;
             int count = Math.Max(1, end - start + 1);
-            for (int k = 0; k < count; k++)
+            int samples = Math.Min(count, 24);
+            for (int k = 0; k < samples; k++)
             {
                 int fi = start + k;
                 AccumulateBounds(root, fi, Matrix.Identity, all,
@@ -342,18 +374,13 @@ namespace ELanguageWPF
             if (frameIndex < 0) frameIndex = 0;
             if (frameIndex >= tl.Frames.Count) frameIndex = tl.Frames.Count - 1;
 
-            Dictionary<int, Change> state = new Dictionary<int, Change>();
-            for (int i = 0; i <= frameIndex; i++)
-                foreach (Change c in tl.Frames[i].Changes)
-                    state[c.ObjectId] = c;
-
             double ds = tl.DisplayScale > 0.01 ? tl.DisplayScale : 1.0;
-            foreach (Change c in state.Values)
+            foreach (Change c in tl.Frames[frameIndex].Changes)
             {
                 if (c.Alpha <= 0) continue;
                 ObjectInfo oi = tl.Objects.Find(x => x.ObjectId == c.ObjectId);
                 Matrix cm = new Matrix(c.A, c.B, c.C, c.D, c.Tx, c.Ty);
-                Matrix world = Matrix.Multiply(cm, parent);
+                Matrix world = Matrix.Multiply(parent, cm);
                 if (oi != null && oi.Type == 2)
                 {
                     Timeline child = all.Find(x => x.Id == oi.RegionId);
@@ -393,12 +420,7 @@ namespace ELanguageWPF
             if (frameIndex < 0) frameIndex = 0;
             if (frameIndex >= tl.Frames.Count) frameIndex = tl.Frames.Count - 1;
 
-            Dictionary<int, Change> state = new Dictionary<int, Change>();
-            for (int i = 0; i <= frameIndex; i++)
-                foreach (Change c in tl.Frames[i].Changes)
-                    state[c.ObjectId] = c;
-
-            List<Change> list = new List<Change>(state.Values);
+            List<Change> list = new List<Change>(tl.Frames[frameIndex].Changes);
             list.Sort(delegate(Change a, Change b) { return a.ZIndex.CompareTo(b.ZIndex); });
 
             List<Change> images = new List<Change>();
@@ -515,6 +537,9 @@ namespace ELanguageWPF
                     ParseTimeline(r, tagEnd, timelines);
                 r.BaseStream.Position = tagEnd;
             }
+            while (tl.Frames.Count < tl.FrameCount)
+                tl.Frames.Add(new GafFrame());
+            BuildCumulative(tl);
             timelines.Add(tl);
         }
 
@@ -553,7 +578,7 @@ namespace ELanguageWPF
                     AtlasSource s = new AtlasSource();
                     s.Id = id;
                     s.Path = ReadString(r);
-                    r.ReadSingle();
+                    s.ContentScale = r.ReadSingle();
                     sources.Add(s);
                 }
             }
@@ -608,7 +633,7 @@ namespace ELanguageWPF
             {
             for (int i = 0; i < n; i++)
             {
-                r.ReadInt32();
+                int frameNum = r.ReadInt32();
                 bool hasChanges = true, hasActions = false;
                 if (hasFlags)
                 {
@@ -665,7 +690,12 @@ namespace ELanguageWPF
                         for (int k = 0; k < pcount; k++) ReadString(r);
                     }
                 }
-                frames.Add(f);
+                int frameIndex = frameNum - 1;
+                if (frameIndex < 0 || frameIndex > 4096)
+                    continue;
+                while (frames.Count <= frameIndex)
+                    frames.Add(new GafFrame());
+                frames[frameIndex] = f;
             }
             }
             catch (EndOfStreamException) { }
@@ -701,20 +731,32 @@ namespace ELanguageWPF
             catch { return src; }
         }
 
+        private static readonly Dictionary<string, BitmapSource> s_atlasCache =
+            new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+
         private static BitmapSource LoadAtlas(string sourceDir, List<AtlasSource> sources,
                                                AtlasElement el, out string missing)
         {
             missing = null;
-            AtlasSource s = sources.Find(x => x.Id == el.AtlasId) ?? (sources.Count > 0 ? sources[0] : null);
+            AtlasSource s = sources.Find(x => x.Id == el.AtlasId && Math.Abs(x.ContentScale - 1.0) < 0.001);
+            if (s == null)
+                s = sources.Find(x => x.Id == el.AtlasId) ?? (sources.Count > 0 ? sources[0] : null);
             if (s == null || string.IsNullOrEmpty(s.Path))
                 return null;
             string p = s.Path.Replace('/', Path.DirectorySeparatorChar);
             if (!Path.IsPathRooted(p))
                 p = Path.Combine(sourceDir ?? string.Empty, p);
+            p = Path.GetFullPath(p);
             if (!File.Exists(p))
             {
                 missing = p;
                 return null;
+            }
+            lock (s_atlasCache)
+            {
+                BitmapSource cached;
+                if (s_atlasCache.TryGetValue(p, out cached))
+                    return cached;
             }
             BitmapImage bmp = new BitmapImage();
             bmp.BeginInit();
@@ -722,6 +764,7 @@ namespace ELanguageWPF
             bmp.CacheOption = BitmapCacheOption.OnLoad;
             bmp.EndInit();
             bmp.Freeze();
+            lock (s_atlasCache) { s_atlasCache[p] = bmp; }
             return bmp;
         }
     }

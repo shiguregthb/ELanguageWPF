@@ -72,9 +72,15 @@ namespace ELanguageWPF
                 });
                 return;
             }
-            AnimatedImage local = AnimatedImage.Load(source, animName);
-            lock (s_cache) { s_cache[cacheKey] = local; }
-            done(local);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                AnimatedImage local = AnimatedImage.Load(source, animName);
+                lock (s_cache) { s_cache[cacheKey] = local; }
+                if (Application.Current != null)
+                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate { done(local); }));
+                else
+                    done(local);
+            });
         }
 
         private static string GetCacheRoot()
