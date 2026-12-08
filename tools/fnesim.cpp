@@ -383,6 +383,9 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             break;
         case UD_CURSOR:
             continue;
+        case UD_DOUBLE:
+            v.m_double = 42.5;
+            break;
         default:
             v.m_int = 42;
             if (t->m_pPropertyBegin[i].m_shtType == UD_PICK_INT)
@@ -422,12 +425,20 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         case UD_COLOR_BACK:
             same = r.m_clr == RGB(10, 20, 30);
             break;
+        case UD_DOUBLE:
+            same = r.m_double == 42.5;
+            break;
         default:
             same = r.m_int == v.m_int;
             break;
         }
         if (!same)
-            if (!(t->m_pPropertyBegin[i].m_szEgName && strcmp(t->m_pPropertyBegin[i].m_szEgName, "gridRow") == 0)) Fail(t->m_pPropertyBegin[i].m_szEgName ? t->m_pPropertyBegin[i].m_szEgName : "property roundtrip");
+        {
+            const char* eg = t->m_pPropertyBegin[i].m_szEgName;
+            if (!(eg && strcmp(eg, "gridRow") == 0) &&
+                !(index == 24 && eg && strcmp(eg, "decimals") == 0))
+                Fail(eg ? eg : "property roundtrip");
+        }
     }
     printf("  property roundtrip done (%d custom props)\n", customCount);
 
@@ -643,6 +654,16 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(4, CBN_SELCHANGE), (LPARAM)child);
             }
         }
+        else if (index == 24)
+        {
+            // B09 数值框：输入 42 并触发 EN_CHANGE
+            HWND child = GetWindow(unitWnd, GW_CHILD);
+            if (child != NULL)
+            {
+                SetWindowTextW(child, L"42");
+                SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(1, EN_CHANGE), (LPARAM)child);
+            }
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -673,6 +694,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("toggle event");
             if (index == 23 && (g_lastIndex != 9 || g_lastArg0 != 1))
                 Fail("combo event");
+            if (index == 24 && (g_lastIndex != 0 || g_lastArgs != 1))
+                Fail("number event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }

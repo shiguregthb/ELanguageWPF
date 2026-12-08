@@ -234,6 +234,11 @@ namespace ELanguageWPF
         public byte[] ComboItems;
         public int SelectedIndex;
         public int ComboEditable;
+        public double NumberValue;
+        public double NumberMin;
+        public double NumberMax;
+        public double NumberStep;
+        public int NumberDecimals;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -252,6 +257,7 @@ namespace ELanguageWPF
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
         public byte[] Text;
         public int Utf8Mode;
+        public double DoubleValue;
     }
 
     internal static class Const
@@ -277,6 +283,7 @@ namespace ELanguageWPF
         public const int EV_ENTER = 7;
         public const int EV_CHECK = 8;
         public const int EV_SELCHANGE = 9;
+        public const int EV_NUMBER = 10;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -302,6 +309,7 @@ namespace ELanguageWPF
         public const int K_RADIO = 21;
         public const int K_TOGGLE = 22;
         public const int K_COMBO = 23;
+        public const int K_NUMBER = 24;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -410,6 +418,11 @@ namespace ELanguageWPF
         public const int P_COMBO_SET = 109;
         public const int P_COMBO_INSERT = 110;
         public const int P_COMBO_REMOVE = 111;
+        public const int P_NUMBER_VALUE = 112;
+        public const int P_NUMBER_MIN = 113;
+        public const int P_NUMBER_MAX = 114;
+        public const int P_NUMBER_STEP = 115;
+        public const int P_NUMBER_DECIMALS = 116;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

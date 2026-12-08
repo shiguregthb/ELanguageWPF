@@ -33,8 +33,7 @@ extern "C" void __cdecl Cmd_GetComboHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetComboSel(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetComboText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AddComboItem(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_ClearComboItems(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_ComboSetItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ClearComboItems(PMDATA_INF, INT, PMDATA_INF);extern "C" void __cdecl Cmd_ComboSetItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ComboInsertItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ComboRemoveItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ComboGetItem(PMDATA_INF, INT, PMDATA_INF);
@@ -42,6 +41,10 @@ extern "C" void __cdecl Cmd_ComboCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ComboSetItemUtf8(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ComboAddItemUtf8(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ComboGetItemUtf8(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetNumber(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetNumber(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetNumberText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetNumberHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
@@ -527,6 +530,35 @@ static UNIT_PROPERTY s_comboProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_numberProps[] =
+{
+    FIXED_PROPS,
+    { _WT("数值"),     _WT("value"),      NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("最小值"),   _WT("min"),        NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("最大值"),   _WT("max"),        NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("步长"),     _WT("step"),       NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("小数位"),   _WT("decimals"),   _WT("0-6"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),   NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),       NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),     NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"),  _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -680,6 +712,16 @@ static EVENT_INFO2 s_comboEvents[] =
     { _WT("文本被改变"),   _WT("可编辑组合框的文本变化后触发"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
 };
 
+static EVENT_ARG_INFO2 s_numberArgs[] =
+{
+    { _WT("数值"), _WT("当前数值"), 0, SDT_DOUBLE },
+};
+
+static EVENT_INFO2 s_numberEvents[] =
+{
+    { _WT("数值被改变"), _WT("数值框数值变化后触发"), EV_IS_VER2, 1, s_numberArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -756,6 +798,10 @@ static ARG_INFO s_indexBinArgs[] =
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
     { _WT("UTF8字节集"), _WT("UTF-8 编码的项目文本"), 0, 0, SDT_BIN, 0, 0 },
 };
+static ARG_INFO s_doubleArg[] =
+{
+    { _WT("数值"), _WT("要设置的数值"), 0, 0, SDT_DOUBLE, 0, 0 },
+};
 
 static CMD_INFO s_cmds[] =
 {
@@ -823,6 +869,10 @@ static CMD_INFO s_cmds[] =
     { _WT("置UTF8项目"), _WT("SetComboItemUtf8"), _WT("用 UTF-8 字节集设置指定索引的项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexBinArgs },
     { _WT("加入UTF8项目"), _WT("AddComboItemUtf8"), _WT("在末尾加入 UTF-8 字节集项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_binArg },
     { _WT("取UTF8项目"), _WT("GetComboItemUtf8"), _WT("返回指定索引项目的 UTF-8 字节集"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取数值"), _WT("GetNumber"), _WT("返回数值框当前数值"), -1, 0, SDT_DOUBLE, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置数值"), _WT("SetNumber"), _WT("设置数值框当前数值（自动限制在最小值/最大值之间）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_doubleArg },
+    { _WT("取文本"), _WT("GetNumberText"), _WT("返回格式化后的数值文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取数值框句柄"), _WT("GetNumberHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -891,6 +941,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ComboSetItemUtf8,
     Cmd_ComboAddItemUtf8,
     Cmd_ComboGetItemUtf8,
+    Cmd_GetNumber,
+    Cmd_SetNumber,
+    Cmd_GetNumberText,
+    Cmd_GetNumberHandle,
 };
 
 static const char* const s_cmdNames[] =
@@ -959,6 +1013,10 @@ static const char* const s_cmdNames[] =
     "Cmd_ComboSetItemUtf8",
     "Cmd_ComboAddItemUtf8",
     "Cmd_ComboGetItemUtf8",
+    "Cmd_GetNumber",
+    "Cmd_SetNumber",
+    "Cmd_GetNumberText",
+    "Cmd_GetNumberHandle",
     NULL,
 };
 
@@ -986,6 +1044,7 @@ static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
 static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中
 static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63 };
+static INT s_numberCmdIdx[] = { 67, 64, 65, 66 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1182,6 +1241,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         2, s_comboEvents,
         42, s_comboProps,
         Interface_Combo,
+        0, NULL,
+    },
+    {
+        _WT("WPF数值框"), _WT("WpfNumber"), _WT("数值输入框，带上下调整"),
+        4, s_numberCmdIdx, LDT_WIN_UNIT, 1025,
+        1, s_numberEvents,
+        43, s_numberProps,
+        Interface_Number,
         0, NULL,
     },
 };

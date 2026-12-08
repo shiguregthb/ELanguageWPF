@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 18
+#define ELWP_BLOB_VERSION 19
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        120
+#define ELWP_BUILD        121
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -55,7 +55,8 @@ enum ELWP_KIND
     K_CHECK = 20,
     K_RADIO = 21,
     K_TOGGLE = 22,
-    K_COMBO = 23
+    K_COMBO = 23,
+    K_NUMBER = 24
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -177,7 +178,12 @@ enum ELWP_PROP
     P_COMBO_CLEAR      = 108,
     P_COMBO_SET        = 109,
     P_COMBO_INSERT     = 110,
-    P_COMBO_REMOVE     = 111
+    P_COMBO_REMOVE     = 111,
+    P_NUMBER_VALUE     = 112,
+    P_NUMBER_MIN       = 113,
+    P_NUMBER_MAX       = 114,
+    P_NUMBER_STEP      = 115,
+    P_NUMBER_DECIMALS  = 116
 };
 
 enum ELWP_EFFECT
@@ -321,6 +327,13 @@ struct UnitBlob
     char     comboItems[512];
     INT      selectedIndex;
     INT      comboEditable;
+
+    // ---- v19：数值框 ----
+    DOUBLE   numberValue;
+    DOUBLE   numberMin;
+    DOUBLE   numberMax;
+    DOUBLE   numberStep;
+    INT      numberDecimals;
 };
 #pragma pack(pop)
 
@@ -425,7 +438,8 @@ enum ELWP_EVENT_ID
     EV_TEXT   = 6,   // 文本被改变（arg=0，文本在 utf8Text）
     EV_ENTER  = 7,   // 按下回车
     EV_CHECK  = 8,   // 复选框选中变化（arg=0/1）
-    EV_SELCHANGE = 9 // 组合框选中项变化（arg=索引）
+    EV_SELCHANGE = 9, // 组合框选中项变化（arg=索引）
+    EV_NUMBER = 10    // 数值框数值变化（arg=0，数值在 dblArg）
 };
 
 #pragma pack(push, 1)
@@ -443,6 +457,7 @@ struct BridgeCommand
     INT      intValue;
     char     text[512];
     INT      utf8Mode;      // 文本字段是否 UTF-8（0=GBK 兼容模式）
+    DOUBLE   dblValue;
 };
 #pragma pack(pop)
 
@@ -471,6 +486,7 @@ BOOL BridgeStart();
 void BridgeCreate(CUnit* u, INT ownerBridge);
 void BridgeAttach(CUnit* u, INT ownerBridge);
 void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText);
+void BridgeSetDouble(CUnit* u, INT propId, DOUBLE value);
 void BridgeSetSync(CUnit* u, INT propId, INT intValue, const char* gbkText);
 void BridgeGeometry(CUnit* u);
 void BridgeVisibility(CUnit* u, BOOL show);
@@ -504,4 +520,5 @@ PFN_INTERFACE WINAPI Interface_Check(INT no);
 PFN_INTERFACE WINAPI Interface_Radio(INT no);
 PFN_INTERFACE WINAPI Interface_Toggle(INT no);
 PFN_INTERFACE WINAPI Interface_Combo(INT no);
+PFN_INTERFACE WINAPI Interface_Number(INT no);
 

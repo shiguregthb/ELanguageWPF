@@ -1,5 +1,6 @@
 // ELanguageWPF 3 - 设计期/回退期自绘
 #include "elwp.h"
+#include <stdio.h>
 #include <string.h>
 
 #define MENU_MAX_ITEMS 32
@@ -295,6 +296,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_RADIO:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "单选按钮", (int)cap); break;
     case K_TOGGLE: lstrcpynA(out, u->prop.text[0] ? u->prop.text : "切换按钮", (int)cap); break;
     case K_COMBO:  lstrcpynA(out, "组合框", (int)cap); break;
+    case K_NUMBER: lstrcpynA(out, "数值框", (int)cap); break;
     }
 }
 
@@ -776,6 +778,31 @@ static void PaintCombo(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(brush);
 }
 
+static void PaintNumber(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    char text[64] = { 0 };
+    sprintf_s(text, sizeof(text), "%.*f", u->prop.numberDecimals, u->prop.numberValue);
+    INT pad = u->prop.padding;
+    RECT tr = { rc.left + pad + 2, rc.top, rc.right - 20, rc.bottom };
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    DrawTextIn(dc, tr, text, u->prop.fg, f, TRUE);
+    DeleteObject(f);
+
+    INT cx = rc.right - 10, cy = (rc.top + rc.bottom) / 2;
+    POINT up[3] = { { cx - 4, cy - 2 }, { cx + 4, cy - 2 }, { cx, cy - 8 } };
+    POINT dn[3] = { { cx - 4, cy + 2 }, { cx + 4, cy + 2 }, { cx, cy + 8 } };
+    HBRUSH brush = CreateSolidBrush(u->prop.fg);
+    HGDIOBJ old = SelectObject(dc, brush);
+    Polygon(dc, up, 3);
+    Polygon(dc, dn, 3);
+    SelectObject(dc, old);
+    DeleteObject(brush);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -816,6 +843,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_RADIO:  PaintRadio(u, dc, rc); break;
     case K_TOGGLE: PaintToggle(u, dc, rc); break;
     case K_COMBO:  PaintCombo(u, dc, rc); break;
+    case K_NUMBER: PaintNumber(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

@@ -619,6 +619,7 @@ namespace ELanguageWPF
                 case Const.K_RADIO:  el = WithEffect(BuildRadio(c), c); break;
                 case Const.K_TOGGLE: el = WithEffect(BuildToggle(c), c); break;
                 case Const.K_COMBO:  el = WithEffect(BuildCombo(c), c); break;
+                case Const.K_NUMBER: el = WithEffect(BuildNumber(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2269,6 +2270,126 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildNumber(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(U(c, 22)) });
+            frame.Child = content;
+
+            TextBox tb = new TextBox();
+            tb.Text = c.Prop.NumberValue.ToString("F" + Math.Max(0, Math.Min(6, c.Prop.NumberDecimals)),
+                                                  System.Globalization.CultureInfo.InvariantCulture);
+            tb.BorderThickness = new Thickness(0);
+            tb.Background = Brushes.Transparent;
+            tb.Padding = new Thickness(0);
+            tb.Margin = new Thickness(0);
+            tb.VerticalContentAlignment = VerticalAlignment.Center;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                tb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { tb.FontFamily = UiFont; }
+            tb.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            tb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            tb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            tb.Foreground = new SolidColorBrush(fg);
+            tb.IsEnabled = c.Prop.Enabled != 0;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: tb.TextAlignment = TextAlignment.Left; break;
+                case 2: tb.TextAlignment = TextAlignment.Right; break;
+                default: tb.TextAlignment = TextAlignment.Center; break;
+            }
+            content.Children.Add(tb);
+
+            StackPanel spin = new StackPanel();
+            spin.VerticalAlignment = VerticalAlignment.Stretch;
+            spin.Width = U(c, 22);
+            Grid.SetColumn(spin, 1);
+            content.Children.Add(spin);
+
+            Button up = new Button();
+            up.Content = "▲";
+            up.FontSize = U(c, 8);
+            up.Padding = new Thickness(0);
+            up.Margin = new Thickness(0);
+            up.Height = U(c, 16);
+            up.Background = Brushes.Transparent;
+            up.BorderThickness = new Thickness(0);
+            up.Foreground = new SolidColorBrush(fg);
+            spin.Children.Add(up);
+
+            Button down = new Button();
+            down.Content = "▼";
+            down.FontSize = U(c, 8);
+            down.Padding = new Thickness(0);
+            down.Margin = new Thickness(0);
+            down.Height = U(c, 16);
+            down.Background = Brushes.Transparent;
+            down.BorderThickness = new Thickness(0);
+            down.Foreground = new SolidColorBrush(fg);
+            spin.Children.Add(down);
+
+            Action<double> setValue = delegate(double value)
+            {
+                double lo = Math.Min(c.Prop.NumberMin, c.Prop.NumberMax);
+                double hi = Math.Max(c.Prop.NumberMin, c.Prop.NumberMax);
+                if (value < lo) value = lo;
+                if (value > hi) value = hi;
+                c.Prop.NumberValue = value;
+                tb.Text = value.ToString("F" + Math.Max(0, Math.Min(6, c.Prop.NumberDecimals)),
+                                         System.Globalization.CultureInfo.InvariantCulture);
+                Raise(c.Id, Const.EV_NUMBER, 0,
+                      value.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+            };
+            up.Click += delegate { setValue(c.Prop.NumberValue + Math.Max(0.000001, c.Prop.NumberStep)); };
+            down.Click += delegate { setValue(c.Prop.NumberValue - Math.Max(0.000001, c.Prop.NumberStep)); };
+
+            Action commit = delegate
+            {
+                double v;
+                if (double.TryParse(tb.Text, System.Globalization.NumberStyles.Float,
+                                    System.Globalization.CultureInfo.InvariantCulture, out v))
+                    setValue(v);
+                else
+                    setValue(c.Prop.NumberValue);
+            };
+            tb.LostFocus += delegate { commit(); };
+            tb.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    commit();
+                    e.Handled = true;
+                }
+            };
+            return root;
+        }
+
         private static FrameworkElement BuildRadio(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -2738,6 +2859,11 @@ namespace ELanguageWPF
                 case Const.P_CHECKED_BG:      c.Prop.CheckedBg = (uint)cmd.IntValue; break;
                 case Const.P_CHECKED_FG:      c.Prop.CheckedFg = (uint)cmd.IntValue; break;
                 case Const.P_SEL_INDEX:       c.Prop.SelectedIndex = cmd.IntValue; break;
+                case Const.P_NUMBER_VALUE:    c.Prop.NumberValue = cmd.DoubleValue; break;
+                case Const.P_NUMBER_MIN:      c.Prop.NumberMin = cmd.DoubleValue; break;
+                case Const.P_NUMBER_MAX:      c.Prop.NumberMax = cmd.DoubleValue; break;
+                case Const.P_NUMBER_STEP:     c.Prop.NumberStep = cmd.DoubleValue; break;
+                case Const.P_NUMBER_DECIMALS: c.Prop.NumberDecimals = cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

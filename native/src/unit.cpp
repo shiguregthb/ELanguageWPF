@@ -394,7 +394,7 @@ static BOOL IsLayoutKind(INT kind)
 
 static BOOL IsEditKind(INT kind)
 {
-    return kind == K_EDIT || kind == K_PASSWORD || kind == K_RICHTEXT;
+    return kind == K_EDIT || kind == K_PASSWORD || kind == K_RICHTEXT || kind == K_NUMBER;
 }
 
 static BOOL IsCheckKind(INT kind)
@@ -530,6 +530,17 @@ static void ClampProps(CUnit* u)
     if (u->prop.selectedIndex < 0) u->prop.selectedIndex = 0;
     if (u->prop.selectedIndex > 255) u->prop.selectedIndex = 255;
     u->prop.comboEditable = u->prop.comboEditable ? 1 : 0;
+    if (u->prop.numberDecimals < 0) u->prop.numberDecimals = 0;
+    if (u->prop.numberDecimals > 6) u->prop.numberDecimals = 6;
+    if (u->prop.numberStep <= 0) u->prop.numberStep = 1;
+    if (u->prop.numberMax < u->prop.numberMin)
+    {
+        DOUBLE t = u->prop.numberMin;
+        u->prop.numberMin = u->prop.numberMax;
+        u->prop.numberMax = t;
+    }
+    if (u->prop.numberValue < u->prop.numberMin) u->prop.numberValue = u->prop.numberMin;
+    if (u->prop.numberValue > u->prop.numberMax) u->prop.numberValue = u->prop.numberMax;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -798,6 +809,21 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.comboEditable = 0;
         CopyGbk(u->prop.text, sizeof(u->prop.text), "");
         CopyGbk(u->prop.comboItems, sizeof(u->prop.comboItems), "选项1\n选项2\n选项3");
+        break;
+    case K_NUMBER:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 6;
+        u->prop.padding = 4;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.numberValue = 0;
+        u->prop.numberMin = 0;
+        u->prop.numberMax = 100;
+        u->prop.numberStep = 1;
+        u->prop.numberDecimals = 0;
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1351,6 +1377,46 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 33: return P_FROST_BLUR;
         }
         break;
+    case K_NUMBER:
+        switch (idx)
+        {
+        case 0: return P_NUMBER_VALUE;
+        case 1: return P_NUMBER_MIN;
+        case 2: return P_NUMBER_MAX;
+        case 3: return P_NUMBER_STEP;
+        case 4: return P_NUMBER_DECIMALS;
+        case 5: return P_FONT_NAME;
+        case 6: return P_FONTSIZE;
+        case 7: return P_FONT_BOLD;
+        case 8: return P_FONT_ITALIC;
+        case 9: return P_FONT_UNDERLINE;
+        case 10: return P_TEXT_ALIGN;
+        case 11: return P_FG;
+        case 12: return P_BG;
+        case 13: return P_BORDER;
+        case 14: return P_RADIUS;
+        case 15: return P_PADDING;
+        case 16: return P_MENU_OPACITY;
+        case 17: return P_DPI_SCALE;
+        case 18: return P_LABEL_BORDERLESS;
+        case 19: return P_BORDER_WIDTH;
+        case 20: return P_EFFECT;
+        case 21: return P_EFFECT_COLOR;
+        case 22: return P_EFFECT_BLUR;
+        case 23: return P_EFFECT_DEPTH;
+        case 24: return P_EFFECT_DIR;
+        case 25: return P_EFFECT_OPACITY;
+        case 26: return P_GRID_ROW;
+        case 27: return P_GRID_COL;
+        case 28: return P_GRID_ROWSPAN;
+        case 29: return P_GRID_COLSPAN;
+        case 30: return P_DOCK_EDGE;
+        case 31: return P_PAGE;
+        case 32: return P_TRANSPARENT_BG;
+        case 33: return P_LABEL_FROST;
+        case 34: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1576,6 +1642,11 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SEL_INDEX:      v->m_int = u->prop.selectedIndex; return TRUE;
     case P_COMBO_ITEMS:    v->m_szText = u->prop.comboItems; return TRUE;
     case P_EDITABLE:       v->m_bool = u->prop.comboEditable ? TRUE : FALSE; return TRUE;
+    case P_NUMBER_VALUE:   v->m_double = u->prop.numberValue; return TRUE;
+    case P_NUMBER_MIN:     v->m_double = u->prop.numberMin; return TRUE;
+    case P_NUMBER_MAX:     v->m_double = u->prop.numberMax; return TRUE;
+    case P_NUMBER_STEP:    v->m_double = u->prop.numberStep; return TRUE;
+    case P_NUMBER_DECIMALS:v->m_int = u->prop.numberDecimals; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -1862,6 +1933,13 @@ static void UpdateEditChild(CUnit* u)
 
     char cur[256];
     cur[0] = 0;
+    if (u->kind == K_NUMBER)
+    {
+        char num[64];
+        sprintf_s(num, sizeof(num), "%.*f", u->prop.numberDecimals, u->prop.numberValue);
+        CopyUtf8(u->prop.text, sizeof(u->prop.text), num);
+        SetEditText(u, num);
+    }
     GetEditText(u, cur, sizeof(cur));
     if (strcmp(cur, u->prop.text) != 0)
         SetEditText(u, u->prop.text);
@@ -2304,6 +2382,11 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         CopyApiText(u->prop.comboItems, sizeof(u->prop.comboItems), text);
         break;
     case P_EDITABLE:       u->prop.comboEditable = v->m_bool ? 1 : 0; ival = u->prop.comboEditable; break;
+    case P_NUMBER_VALUE:   u->prop.numberValue = v->m_double; break;
+    case P_NUMBER_MIN:     u->prop.numberMin = v->m_double; break;
+    case P_NUMBER_MAX:     u->prop.numberMax = v->m_double; break;
+    case P_NUMBER_STEP:    u->prop.numberStep = v->m_double; break;
+    case P_NUMBER_DECIMALS:u->prop.numberDecimals = v->m_int; ival = u->prop.numberDecimals; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2320,7 +2403,12 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         UpdateCheckChild(u);
 
     if (u->bridgeId != 0)
-        BridgeSet(u, pid, ival, text);
+    {
+        if (pid >= P_NUMBER_VALUE && pid <= P_NUMBER_STEP)
+            BridgeSetDouble(u, pid, v->m_double);
+        else
+            BridgeSet(u, pid, ival, text);
+    }
     if (needRepaint && u->hwnd)
         InvalidateRect(u->hwnd, NULL, TRUE);
     return TRUE;
@@ -2401,6 +2489,20 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const ch
         n++;
     }
     ev.m_nArgCount = n;
+    ev.m_blHasRetVal = FALSE;
+    ev.m_infRetData.m_dtDataType = _SDT_NULL;
+    NotifySys(NRS_EVENT_NOTIFY2, (DWORD)(INT_PTR)&ev, 0);
+}
+
+void FireEventNumber(CUnit* u, INT eventIndex, DOUBLE value)
+{
+    if (u == NULL || g_notifySys == NULL)
+        return;
+    EVENT_NOTIFY2 ev(u->formId, u->unitId, eventIndex);
+    ev.m_arg[0].m_inf.m_double = value;
+    ev.m_arg[0].m_inf.m_dtDataType = SDT_DOUBLE;
+    ev.m_arg[0].m_dwState = 0;
+    ev.m_nArgCount = 1;
     ev.m_blHasRetVal = FALSE;
     ev.m_infRetData.m_dtDataType = _SDT_NULL;
     NotifySys(NRS_EVENT_NOTIFY2, (DWORD)(INT_PTR)&ev, 0);
@@ -2674,6 +2776,15 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 char buf[256];
                 buf[0] = 0;
                 GetEditText(u, buf, sizeof(buf));
+                if (u->kind == K_NUMBER)
+                {
+                    DOUBLE v = atof(buf);
+                    if (v < u->prop.numberMin) v = u->prop.numberMin;
+                    if (v > u->prop.numberMax) v = u->prop.numberMax;
+                    u->prop.numberValue = v;
+                    FireEventNumber(u, 0, v);
+                    return 0;
+                }
                 if (g_utf8Mode)
                     CopyUtf8(u->prop.text, sizeof(u->prop.text), buf);
                 else
@@ -3800,6 +3911,12 @@ static HUNIT WINAPI Create_Combo(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_COMBO, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Number(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_NUMBER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -3954,6 +4071,8 @@ static INT WINAPI Receiver_Toggle(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Combo(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Number(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -4021,6 +4140,8 @@ PFN_INTERFACE WINAPI Interface_Toggle(INT no)
 { return MakeInterface(no, Create_Toggle, (PFN_INTERFACE)Receiver_Toggle); }
 PFN_INTERFACE WINAPI Interface_Combo(INT no)
 { return MakeInterface(no, Create_Combo, (PFN_INTERFACE)Receiver_Combo); }
+PFN_INTERFACE WINAPI Interface_Number(INT no)
+{ return MakeInterface(no, Create_Number, (PFN_INTERFACE)Receiver_Number); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -4864,6 +4985,47 @@ extern "C" void __cdecl Cmd_ComboGetItemUtf8(PMDATA_INF pRet, INT nArgCount, PMD
     pRet->m_pBin = MakeBin(utf8, utf8 ? (int)strlen(utf8) : 0);
     pRet->m_dtDataType = SDT_BIN;
     if (utf8) free(utf8);
+}
+
+extern "C" void __cdecl Cmd_GetNumber(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf){
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_double = u ? u->prop.numberValue : 0;
+    pRet->m_dtDataType = SDT_DOUBLE;
+}
+
+extern "C" void __cdecl Cmd_GetNumberHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_SetNumber(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_NUMBER || nArgCount < 2)
+        return;
+    DOUBLE v = pArgInf[1].m_double;
+    if (v < u->prop.numberMin) v = u->prop.numberMin;
+    if (v > u->prop.numberMax) v = u->prop.numberMax;
+    u->prop.numberValue = v;
+    UpdateEditChild(u);
+    if (u->bridgeId) BridgeSetDouble(u, P_NUMBER_VALUE, v);
+    FireEventNumber(u, 0, v);
+}
+
+extern "C" void __cdecl Cmd_GetNumberText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    char buf[64] = { 0 };
+    if (u)
+        sprintf_s(buf, sizeof(buf), "%.*f", u->prop.numberDecimals, u->prop.numberValue);
+    pRet->m_pText = CloneGbkText(buf);
+    pRet->m_dtDataType = SDT_TEXT;
 }
 
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
