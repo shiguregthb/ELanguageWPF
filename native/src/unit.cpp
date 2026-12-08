@@ -555,6 +555,19 @@ static void ClampProps(CUnit* u)
     if (u->prop.sliderValue > u->prop.sliderMax) u->prop.sliderValue = u->prop.sliderMax;
     u->prop.sliderOrient = u->prop.sliderOrient ? 1 : 0;
     u->prop.sliderShowValue = u->prop.sliderShowValue ? 1 : 0;
+    if (u->prop.progressMax < u->prop.progressMin)
+    {
+        DOUBLE t = u->prop.progressMin;
+        u->prop.progressMin = u->prop.progressMax;
+        u->prop.progressMax = t;
+    }
+    if (u->prop.progressValue < u->prop.progressMin) u->prop.progressValue = u->prop.progressMin;
+    if (u->prop.progressValue > u->prop.progressMax) u->prop.progressValue = u->prop.progressMax;
+    u->prop.progressOrient = u->prop.progressOrient ? 1 : 0;
+    u->prop.progressShowText = u->prop.progressShowText ? 1 : 0;
+    u->prop.progressIndeterminate = u->prop.progressIndeterminate ? 1 : 0;
+    u->prop.progressSystemStyle = u->prop.progressSystemStyle ? 1 : 0;
+    u->prop.progressImageMode = u->prop.progressImageMode ? 1 : 0;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -854,6 +867,24 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.sliderStep = 1;
         u->prop.sliderOrient = 0;
         u->prop.sliderShowValue = 0;
+        break;
+    case K_PROGRESS:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(30, 111, 184);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 6;
+        u->prop.padding = 4;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.progressMin = 0;
+        u->prop.progressMax = 100;
+        u->prop.progressValue = 40;
+        u->prop.progressOrient = 0;
+        u->prop.progressShowText = 0;
+        u->prop.progressIndeterminate = 0;
+        u->prop.progressSystemStyle = 1;
+        u->prop.progressImageMode = 0;
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1488,6 +1519,52 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 35: return P_FROST_BLUR;
         }
         break;
+    case K_PROGRESS:
+        switch (idx)
+        {
+        case 0: return P_PROGRESS_MIN;
+        case 1: return P_PROGRESS_MAX;
+        case 2: return P_PROGRESS_VALUE;
+        case 3: return P_PROGRESS_ORIENT;
+        case 4: return P_PROGRESS_SHOWTEXT;
+        case 5: return P_PROGRESS_INDETERMINATE;
+        case 6: return P_PROGRESS_SYSTEMSTYLE;
+        case 7: return P_PROGRESS_BGIMAGE;
+        case 8: return P_PROGRESS_FILLIMAGE;
+        case 9: return P_PROGRESS_THUMBIMAGE;
+        case 10: return P_PROGRESS_IMAGEMODE;
+        case 11: return P_FONT_NAME;
+        case 12: return P_FONTSIZE;
+        case 13: return P_FONT_BOLD;
+        case 14: return P_FONT_ITALIC;
+        case 15: return P_FONT_UNDERLINE;
+        case 16: return P_TEXT_ALIGN;
+        case 17: return P_FG;
+        case 18: return P_BG;
+        case 19: return P_BORDER;
+        case 20: return P_RADIUS;
+        case 21: return P_PADDING;
+        case 22: return P_MENU_OPACITY;
+        case 23: return P_DPI_SCALE;
+        case 24: return P_LABEL_BORDERLESS;
+        case 25: return P_BORDER_WIDTH;
+        case 26: return P_EFFECT;
+        case 27: return P_EFFECT_COLOR;
+        case 28: return P_EFFECT_BLUR;
+        case 29: return P_EFFECT_DEPTH;
+        case 30: return P_EFFECT_DIR;
+        case 31: return P_EFFECT_OPACITY;
+        case 32: return P_GRID_ROW;
+        case 33: return P_GRID_COL;
+        case 34: return P_GRID_ROWSPAN;
+        case 35: return P_GRID_COLSPAN;
+        case 36: return P_DOCK_EDGE;
+        case 37: return P_PAGE;
+        case 38: return P_TRANSPARENT_BG;
+        case 39: return P_LABEL_FROST;
+        case 40: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1724,6 +1801,17 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SLIDER_STEP:    v->m_double = u->prop.sliderStep; return TRUE;
     case P_SLIDER_ORIENT:  v->m_int = u->prop.sliderOrient; return TRUE;
     case P_SLIDER_SHOWVALUE:v->m_bool = u->prop.sliderShowValue ? TRUE : FALSE; return TRUE;
+    case P_PROGRESS_MIN:   v->m_double = u->prop.progressMin; return TRUE;
+    case P_PROGRESS_MAX:   v->m_double = u->prop.progressMax; return TRUE;
+    case P_PROGRESS_VALUE: v->m_double = u->prop.progressValue; return TRUE;
+    case P_PROGRESS_ORIENT:v->m_int = u->prop.progressOrient; return TRUE;
+    case P_PROGRESS_SHOWTEXT:v->m_bool = u->prop.progressShowText ? TRUE : FALSE; return TRUE;
+    case P_PROGRESS_INDETERMINATE:v->m_bool = u->prop.progressIndeterminate ? TRUE : FALSE; return TRUE;
+    case P_PROGRESS_SYSTEMSTYLE:v->m_bool = u->prop.progressSystemStyle ? TRUE : FALSE; return TRUE;
+    case P_PROGRESS_BGIMAGE:v->m_szText = u->prop.progressBgImage; return TRUE;
+    case P_PROGRESS_FILLIMAGE:v->m_szText = u->prop.progressFillImage; return TRUE;
+    case P_PROGRESS_THUMBIMAGE:v->m_szText = u->prop.progressThumbImage; return TRUE;
+    case P_PROGRESS_IMAGEMODE:v->m_int = u->prop.progressImageMode; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2310,6 +2398,76 @@ static void UpdateTrackChild(CUnit* u)
     PositionTrackChild(u);
 }
 
+// 进度条原生回退：标准 PROGRESS。
+static void ApplyProgressVisibility(CUnit* u)
+{
+    if (u == NULL || u->progressHwnd == NULL)
+        return;
+    BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
+    ShowWindow(u->progressHwnd, show ? SW_SHOW : SW_HIDE);
+}
+
+static void PositionProgressChild(CUnit* u)
+{
+    if (u == NULL || u->progressHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->progressHwnd, NULL, 0, 0, rc.right, rc.bottom,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void DestroyProgressChild(CUnit* u)
+{
+    if (u != NULL && u->progressHwnd != NULL)
+    {
+        DestroyWindow(u->progressHwnd);
+        u->progressHwnd = NULL;
+    }
+}
+
+static void UpdateProgressChild(CUnit* u);
+
+static void EnsureProgressChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->progressHwnd != NULL)
+        return;
+    DWORD style = WS_CHILD | WS_VISIBLE |
+                  (u->prop.progressOrient ? PBS_VERTICAL : PBS_SMOOTH);
+    u->progressHwnd = CreateWindowExW(0, PROGRESS_CLASSW, L"", style, 0, 0, 10, 10,
+                                      u->hwnd, (HMENU)(UINT_PTR)6, SelfModule(), NULL);
+    if (u->progressHwnd == NULL)
+    {
+        Trace("progress child create failed %lu", GetLastError());
+        return;
+    }
+    ApplyProgressVisibility(u);
+    PositionProgressChild(u);
+    UpdateProgressChild(u);
+}
+
+static void UpdateProgressChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->progressHwnd == NULL)
+    {
+        EnsureProgressChild(u);
+        return;
+    }
+    INT lo = (INT)u->prop.progressMin;
+    INT hi = (INT)u->prop.progressMax;
+    if (hi <= lo) hi = lo + 1;
+    SendMessageA(u->progressHwnd, PBM_SETRANGE32, lo, hi);
+    SendMessageA(u->progressHwnd, PBM_SETPOS, (WPARAM)(INT)u->prop.progressValue, 0);
+    if (u->prop.progressIndeterminate)
+        SendMessageA(u->progressHwnd, PBM_SETMARQUEE, TRUE, 30);
+    else
+        SendMessageA(u->progressHwnd, PBM_SETMARQUEE, FALSE, 0);
+    EnableWindow(u->progressHwnd, u->prop.enabled ? TRUE : FALSE);
+    PositionProgressChild(u);
+}
+
 static void UncheckRadioSiblings(CUnit* self){
     if (self == NULL || self->kind != K_RADIO)
         return;
@@ -2534,6 +2692,26 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SLIDER_STEP:    u->prop.sliderStep = v->m_double; break;
     case P_SLIDER_ORIENT:  u->prop.sliderOrient = v->m_int ? 1 : 0; ival = u->prop.sliderOrient; break;
     case P_SLIDER_SHOWVALUE:u->prop.sliderShowValue = v->m_bool ? 1 : 0; ival = u->prop.sliderShowValue; break;
+    case P_PROGRESS_MIN:   u->prop.progressMin = v->m_double; break;
+    case P_PROGRESS_MAX:   u->prop.progressMax = v->m_double; break;
+    case P_PROGRESS_VALUE: u->prop.progressValue = v->m_double; break;
+    case P_PROGRESS_ORIENT:u->prop.progressOrient = v->m_int ? 1 : 0; ival = u->prop.progressOrient; break;
+    case P_PROGRESS_SHOWTEXT:u->prop.progressShowText = v->m_bool ? 1 : 0; ival = u->prop.progressShowText; break;
+    case P_PROGRESS_INDETERMINATE:u->prop.progressIndeterminate = v->m_bool ? 1 : 0; ival = u->prop.progressIndeterminate; break;
+    case P_PROGRESS_SYSTEMSTYLE:u->prop.progressSystemStyle = v->m_bool ? 1 : 0; ival = u->prop.progressSystemStyle; break;
+    case P_PROGRESS_BGIMAGE:
+        text = v->m_szText;
+        CopyApiText(u->prop.progressBgImage, sizeof(u->prop.progressBgImage), text);
+        break;
+    case P_PROGRESS_FILLIMAGE:
+        text = v->m_szText;
+        CopyApiText(u->prop.progressFillImage, sizeof(u->prop.progressFillImage), text);
+        break;
+    case P_PROGRESS_THUMBIMAGE:
+        text = v->m_szText;
+        CopyApiText(u->prop.progressThumbImage, sizeof(u->prop.progressThumbImage), text);
+        break;
+    case P_PROGRESS_IMAGEMODE:u->prop.progressImageMode = v->m_int ? 1 : 0; ival = u->prop.progressImageMode; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2552,7 +2730,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     if (u->bridgeId != 0)
     {
         if ((pid >= P_NUMBER_VALUE && pid <= P_NUMBER_STEP) ||
-            (pid >= P_SLIDER_MIN && pid <= P_SLIDER_STEP))
+            (pid >= P_SLIDER_MIN && pid <= P_SLIDER_STEP) ||
+            pid == P_PROGRESS_MIN || pid == P_PROGRESS_MAX || pid == P_PROGRESS_VALUE)
             BridgeSetDouble(u, pid, v->m_double);
         else
             BridgeSet(u, pid, ival, text);
@@ -2882,6 +3061,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 PositionComboChild(u);
             if (u->kind == K_SLIDER)
                 PositionTrackChild(u);
+            if (u->kind == K_PROGRESS)
+                PositionProgressChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -3298,6 +3479,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             DestroyCheckChild(u);
             DestroyComboChild(u);
             DestroyTrackChild(u);
+            DestroyProgressChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -3836,6 +4018,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureComboChild(u);
     if (kind == K_SLIDER && !blInDesignMode)
         EnsureTrackChild(u);
+    if (kind == K_PROGRESS && !blInDesignMode)
+        EnsureProgressChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -4091,6 +4275,12 @@ static HUNIT WINAPI Create_Slider(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
     return CreateUnitCommon(K_SLIDER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Progress(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_PROGRESS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -4249,6 +4439,8 @@ static INT WINAPI Receiver_Number(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Slider(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Progress(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -4320,6 +4512,8 @@ PFN_INTERFACE WINAPI Interface_Number(INT no)
 { return MakeInterface(no, Create_Number, (PFN_INTERFACE)Receiver_Number); }
 PFN_INTERFACE WINAPI Interface_Slider(INT no)
 { return MakeInterface(no, Create_Slider, (PFN_INTERFACE)Receiver_Slider); }
+PFN_INTERFACE WINAPI Interface_Progress(INT no)
+{ return MakeInterface(no, Create_Progress, (PFN_INTERFACE)Receiver_Progress); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -5244,6 +5438,48 @@ extern "C" void __cdecl Cmd_GetSliderText(PMDATA_INF pRet, INT nArgCount, PMDATA
     char buf[64] = { 0 };
     if (u)
         sprintf_s(buf, sizeof(buf), "%.3f", u->prop.sliderValue);
+    pRet->m_pText = CloneGbkText(buf);
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_GetProgressHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetProgress(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_double = u ? u->prop.progressValue : 0;
+    pRet->m_dtDataType = SDT_DOUBLE;
+}
+
+extern "C" void __cdecl Cmd_SetProgress(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_PROGRESS || nArgCount < 2)
+        return;
+    DOUBLE v = pArgInf[1].m_double;
+    if (v < u->prop.progressMin) v = u->prop.progressMin;
+    if (v > u->prop.progressMax) v = u->prop.progressMax;
+    u->prop.progressValue = v;
+    UpdateProgressChild(u);
+    if (u->bridgeId) BridgeSetDouble(u, P_PROGRESS_VALUE, v);
+    FireEventNumber(u, 0, v);
+}
+
+extern "C" void __cdecl Cmd_GetProgressText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    char buf[64] = { 0 };
+    if (u)
+        sprintf_s(buf, sizeof(buf), "%.2f", u->prop.progressValue);
     pRet->m_pText = CloneGbkText(buf);
     pRet->m_dtDataType = SDT_TEXT;
 }

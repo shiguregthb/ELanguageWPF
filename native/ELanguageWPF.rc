@@ -28,10 +28,11 @@
 1024 BITMAP "native\\res\\icon_combo.bmp"
 1025 BITMAP "native\\res\\icon_number.bmp"
 1026 BITMAP "native\\res\\icon_slider.bmp"
+1027 BITMAP "native\\res\\icon_progress.bmp"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,0,122
- PRODUCTVERSION 0,1,0,122
+ FILEVERSION 0,1,0,123
+ PRODUCTVERSION 0,1,0,123
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -44,11 +45,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ELanguageWPF"
             VALUE "FileDescription", "ELanguageWPF support library for E-language"
-            VALUE "FileVersion", "0.1.0.122"
+            VALUE "FileVersion", "0.1.0.123"
             VALUE "InternalName", "ELanguageWPF"
             VALUE "OriginalFilename", "ELanguageWPF.fne"
             VALUE "ProductName", "ELanguageWPF"
-            VALUE "ProductVersion", "0.1.0.122"
+            VALUE "ProductVersion", "0.1.0.123"
         END
     END
     BLOCK "VarFileInfo"

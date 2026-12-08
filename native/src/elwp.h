@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 20
+#define ELWP_BLOB_VERSION 21
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        122
+#define ELWP_BUILD        123
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -57,7 +57,8 @@ enum ELWP_KIND
     K_TOGGLE = 22,
     K_COMBO = 23,
     K_NUMBER = 24,
-    K_SLIDER = 25
+    K_SLIDER = 25,
+    K_PROGRESS = 26
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -190,7 +191,18 @@ enum ELWP_PROP
     P_SLIDER_VALUE     = 119,
     P_SLIDER_STEP      = 120,
     P_SLIDER_ORIENT    = 121,
-    P_SLIDER_SHOWVALUE = 122
+    P_SLIDER_SHOWVALUE = 122,
+    P_PROGRESS_MIN     = 123,
+    P_PROGRESS_MAX     = 124,
+    P_PROGRESS_VALUE   = 125,
+    P_PROGRESS_ORIENT  = 126,
+    P_PROGRESS_SHOWTEXT= 127,
+    P_PROGRESS_INDETERMINATE = 128,
+    P_PROGRESS_SYSTEMSTYLE   = 129,
+    P_PROGRESS_BGIMAGE = 130,
+    P_PROGRESS_FILLIMAGE = 131,
+    P_PROGRESS_THUMBIMAGE = 132,
+    P_PROGRESS_IMAGEMODE = 133
 };
 
 enum ELWP_EFFECT
@@ -349,6 +361,19 @@ struct UnitBlob
     DOUBLE   sliderStep;
     INT      sliderOrient;
     INT      sliderShowValue;
+
+    // ---- v21：进度条 ----
+    DOUBLE   progressMin;
+    DOUBLE   progressMax;
+    DOUBLE   progressValue;
+    INT      progressOrient;
+    INT      progressShowText;
+    INT      progressIndeterminate;
+    INT      progressSystemStyle;
+    char     progressBgImage[260];
+    char     progressFillImage[260];
+    char     progressThumbImage[260];
+    INT      progressImageMode;
 };
 #pragma pack(pop)
 
@@ -388,6 +413,7 @@ struct CUnit
     HWND      checkHwnd;    // 复选框/单选/切换：原生回退用的 BUTTON
     HWND      comboHwnd;    // 组合框：原生回退用的 COMBOBOX
     HWND      trackHwnd;    // 滑块：原生回退用的 TRACKBAR
+    HWND      progressHwnd; // 进度条：原生回退用的 PROGRESS
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -538,4 +564,5 @@ PFN_INTERFACE WINAPI Interface_Toggle(INT no);
 PFN_INTERFACE WINAPI Interface_Combo(INT no);
 PFN_INTERFACE WINAPI Interface_Number(INT no);
 PFN_INTERFACE WINAPI Interface_Slider(INT no);
+PFN_INTERFACE WINAPI Interface_Progress(INT no);
 

@@ -49,6 +49,10 @@ extern "C" void __cdecl Cmd_GetSliderHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetSlider(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetSlider(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetSliderText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetProgressHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetProgress(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetProgress(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetProgressText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
@@ -593,6 +597,41 @@ static UNIT_PROPERTY s_sliderProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_progressProps[] =
+{
+    FIXED_PROPS,
+    { _WT("最小值"),   _WT("min"),        NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("最大值"),   _WT("max"),        NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("数值"),     _WT("value"),      NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("方向"),     _WT("orientation"),_WT("0=水平 1=垂直"), UD_PICK_INT, _PROP_OS(OS_ALL), s_orientPick },
+    { _WT("显示文本"), _WT("showText"),   NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("不确定"),   _WT("indeterminate"), _WT("跑马灯"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("系统样式"), _WT("systemStyle"), _WT("默认真，使用系统进度条"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("背景图片"), _WT("bgImage"),    _WT("未加载图片，PNG/GIF（可为空）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("填充图片"), _WT("fillImage"),  _WT("已加载图片，PNG/GIF（可为空）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("位置图片"), _WT("thumbImage"), _WT("当前位置提示图片，PNG/GIF（可为空）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("图片模式"), _WT("imageMode"),  _WT("0=拉伸 1=等比填充"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
+    { _WT("字体"),     _WT("fontName"),   NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),       NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),     NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"),  _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -911,6 +950,10 @@ static CMD_INFO s_cmds[] =
     { _WT("取数值"), _WT("GetSlider"), _WT("返回滑块当前数值"), -1, 0, SDT_DOUBLE, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置数值"), _WT("SetSlider"), _WT("设置滑块当前数值（自动限制在最小值/最大值之间）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_doubleArg },
     { _WT("取文本"), _WT("GetSliderText"), _WT("返回滑块数值文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取进度条句柄"), _WT("GetProgressHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取进度"), _WT("GetProgress"), _WT("返回当前进度值"), -1, 0, SDT_DOUBLE, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置进度"), _WT("SetProgress"), _WT("设置当前进度值（自动限制在最小/最大值之间）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_doubleArg },
+    { _WT("取进度文本"), _WT("GetProgressText"), _WT("返回进度文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -987,6 +1030,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetSlider,
     Cmd_SetSlider,
     Cmd_GetSliderText,
+    Cmd_GetProgressHandle,
+    Cmd_GetProgress,
+    Cmd_SetProgress,
+    Cmd_GetProgressText,
 };
 
 static const char* const s_cmdNames[] =
@@ -1063,6 +1110,10 @@ static const char* const s_cmdNames[] =
     "Cmd_GetSlider",
     "Cmd_SetSlider",
     "Cmd_GetSliderText",
+    "Cmd_GetProgressHandle",
+    "Cmd_GetProgress",
+    "Cmd_SetProgress",
+    "Cmd_GetProgressText",
     NULL,
 };
 
@@ -1092,6 +1143,7 @@ static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中
 static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63 };
 static INT s_numberCmdIdx[] = { 67, 64, 65, 66 };
 static INT s_sliderCmdIdx[] = { 68, 69, 70, 71 };
+static INT s_progressCmdIdx[] = { 72, 73, 74, 75 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1304,6 +1356,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_numberEvents,
         44, s_sliderProps,
         Interface_Slider,
+        0, NULL,
+    },
+    {
+        _WT("WPF进度条"), _WT("WpfProgress"), _WT("系统样式/自定义图片进度条"),
+        4, s_progressCmdIdx, LDT_WIN_UNIT, 1027,
+        1, s_numberEvents,
+        49, s_progressProps,
+        Interface_Progress,
         0, NULL,
     },
 };

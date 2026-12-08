@@ -315,6 +315,11 @@ int main(int argc, char** argv)
     BOOL sliderNativeMode = (lstrcmpA(mode, "slidernative") == 0);
     if (sliderDesignMode) { design = TRUE; sliderMode = TRUE; }
     if (sliderNativeMode) { nativeOnly = TRUE; sliderMode = TRUE; }
+    BOOL progressMode = (lstrcmpA(mode, "progress") == 0);
+    BOOL progressDesignMode = (lstrcmpA(mode, "progressdesign") == 0);
+    BOOL progressNativeMode = (lstrcmpA(mode, "progressnative") == 0);
+    if (progressDesignMode) { design = TRUE; progressMode = TRUE; }
+    if (progressNativeMode) { nativeOnly = TRUE; progressMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -784,6 +789,43 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (progressMode)
+    {
+        // B11 进度条：系统样式 / 自定义图片 / 不确定 / 垂直 / 禁用
+        Make(0, host, 40, 40, 560, 430, 101, design);
+        Make(26, host, 70, 100, 440, 36, 1901, design);
+        Make(26, host, 70, 150, 440, 36, 1902, design);
+        Make(26, host, 70, 200, 440, 36, 1903, design);
+        Make(26, host, 70, 250, 300, 36, 1904, design);
+        Make(26, host, 380, 250, 120, 120, 1905, design);
+        if (!design && g_unitCount >= 6)
+        {
+            SetDblProp(26, g_units[1], 2, 40);
+
+            char bg[260], fill[260], thumb[260];
+            GetFullPathNameA("build\\tools\\progress-bg.png", 260, bg, NULL);
+            GetFullPathNameA("build\\tools\\progress-fill.png", 260, fill, NULL);
+            GetFullPathNameA("build\\tools\\progress-thumb.png", 260, thumb, NULL);
+            SetBoolProp(26, g_units[2], 6, FALSE);
+            SetDblProp(26, g_units[2], 2, 65);
+            SetBoolProp(26, g_units[2], 4, TRUE);
+            SetTextProp(26, g_units[2], 7, bg);
+            SetTextProp(26, g_units[2], 8, fill);
+            SetTextProp(26, g_units[2], 9, thumb);
+
+            SetBoolProp(26, g_units[3], 5, TRUE);
+            SetBoolProp(26, g_units[3], 4, TRUE);
+
+            SetDblProp(26, g_units[4], 2, 70);
+            SetBoolProp(26, g_units[4], 6, FALSE);
+            SetTextProp(26, g_units[4], 8, fill);
+
+            SetDblProp(26, g_units[5], 2, 55);
+            SetBoolProp(26, g_units[5], 6, FALSE);
+            SetIntProp(26, g_units[5], 3, 1);
+            SetTextProp(26, g_units[5], 8, fill);
         }
     }
     else if (sliderMode)
@@ -1429,7 +1471,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1495,6 +1537,9 @@ int main(int argc, char** argv)
                        sliderMode && design ? "demo-slider-design.bmp" :
                        sliderMode && nativeOnly ? "demo-slider-native.bmp" :
                        sliderMode ? "demo-slider.bmp" :
+                       progressMode && design ? "demo-progress-design.bmp" :
+                       progressMode && nativeOnly ? "demo-progress-native.bmp" :
+                       progressMode ? "demo-progress.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

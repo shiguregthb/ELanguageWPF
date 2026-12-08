@@ -621,6 +621,7 @@ namespace ELanguageWPF
                 case Const.K_COMBO:  el = WithEffect(BuildCombo(c), c); break;
                 case Const.K_NUMBER: el = WithEffect(BuildNumber(c), c); break;
                 case Const.K_SLIDER: el = WithEffect(BuildSlider(c), c); break;
+                case Const.K_PROGRESS: el = WithEffect(BuildProgress(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2262,6 +2263,216 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static ImageSource LoadImageSource(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+                    return null;
+                BitmapImage bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(path, UriKind.Absolute);
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
+            }
+            catch { return null; }
+        }
+
+        // GIF 用 WPF 解码器逐帧播放；PNG/APNG 目前只显示首帧；GAF 需要外部转成帧序列。
+        private static ImageBrush MakeImageBrush(Comp c, string path, FrameworkElement owner, Stretch stretch)
+        {
+            ImageSource first = LoadImageSource(path);
+            if (first == null)
+                return null;
+            ImageBrush brush = new ImageBrush(first);
+            brush.Stretch = stretch;
+            brush.Freeze();
+            if (path != null && path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    GifBitmapDecoder dec = new GifBitmapDecoder(new Uri(path, UriKind.Absolute),
+                        BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    if (dec.Frames.Count > 1)
+                    {
+                        int index = 0;
+                        DispatcherTimer timer = new DispatcherTimer();
+                        timer.Interval = TimeSpan.FromMilliseconds(100);
+                        timer.Tick += delegate
+                        {
+                            index = (index + 1) % dec.Frames.Count;
+                            brush.ImageSource = dec.Frames[index];
+                        };
+                        timer.Start();
+                        if (owner != null)
+                            owner.Tag = timer;
+                    }
+                }
+                catch { }
+            }
+            return brush;
+        }
+
+        private static FrameworkElement BuildProgress(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double min = Math.Min(c.Prop.ProgressMin, c.Prop.ProgressMax);
+            double max = Math.Max(c.Prop.ProgressMin, c.Prop.ProgressMax);
+            double val = Math.Max(min, Math.Min(max, c.Prop.ProgressValue));
+            double ratio = max > min ? (val - min) / (max - min) : 0;
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            if (c.Prop.ProgressSystemStyle != 0)
+            {
+                ProgressBar pb = new ProgressBar();
+                pb.Minimum = min;
+                pb.Maximum = max;
+                pb.Value = val;
+                pb.IsIndeterminate = c.Prop.ProgressIndeterminate != 0;
+                pb.IsEnabled = c.Prop.Enabled != 0;
+                pb.Foreground = new SolidColorBrush(fg);
+                pb.Background = new SolidColorBrush(bg);
+                pb.BorderThickness = new Thickness(0);
+                pb.Padding = new Thickness(0);
+                pb.Margin = new Thickness(0);
+                frame.Child = pb;
+                return root;
+            }
+
+            Grid content = new Grid();
+            content.ClipToBounds = true;
+            frame.Child = content;
+
+            string bgPath = TrimPath(Text.FromBytes(c.Prop.ProgressBgImage));
+            string fillPath = TrimPath(Text.FromBytes(c.Prop.ProgressFillImage));
+            string thumbPath = TrimPath(Text.FromBytes(c.Prop.ProgressThumbImage));
+            Stretch stretch = c.Prop.ProgressImageMode == 1 ? Stretch.UniformToFill : Stretch.Fill;
+
+            Image bgImage = new Image();
+            bgImage.Stretch = stretch;
+            bgImage.HorizontalAlignment = HorizontalAlignment.Stretch;
+            bgImage.VerticalAlignment = VerticalAlignment.Stretch;
+            ImageBrush bgBrush = MakeImageBrush(c, bgPath, bgImage, stretch);
+            if (bgBrush != null)
+            {
+                bgImage.Source = bgBrush.ImageSource;
+                content.Children.Add(bgImage);
+            }
+
+            System.Windows.Shapes.Rectangle fill = new System.Windows.Shapes.Rectangle();
+            fill.HorizontalAlignment = c.Prop.ProgressOrient != 0 ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            fill.VerticalAlignment = c.Prop.ProgressOrient != 0 ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
+            ImageBrush fillBrush = MakeImageBrush(c, fillPath, fill, stretch);
+            if (fillBrush != null)
+                fill.Fill = fillBrush;
+            else
+                fill.Fill = new SolidColorBrush(fg);
+            content.Children.Add(fill);
+
+            Image thumb = new Image();
+            thumb.Stretch = Stretch.Uniform;
+            thumb.HorizontalAlignment = HorizontalAlignment.Left;
+            thumb.VerticalAlignment = VerticalAlignment.Center;
+            ImageBrush thumbBrush = MakeImageBrush(c, thumbPath, thumb, Stretch.Uniform);
+            if (thumbBrush != null)
+                thumb.Source = thumbBrush.ImageSource;
+            content.Children.Add(thumb);
+
+            TextBlock label = new TextBlock();
+            label.Text = c.Prop.ProgressIndeterminate != 0
+                ? "..."
+                : val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label.Foreground = new SolidColorBrush(fg);
+            label.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            label.Visibility = c.Prop.ProgressShowText != 0 ? Visibility.Visible : Visibility.Collapsed;
+            content.Children.Add(label);
+
+            Action layout = delegate
+            {
+                double w = content.ActualWidth;
+                double h = content.ActualHeight;
+                if (w <= 0 || h <= 0)
+                    return;
+                if (c.Prop.ProgressIndeterminate != 0)
+                {
+                    double phase = (double)(DateTime.Now.Millisecond % 1000) / 1000.0;
+                    if (c.Prop.ProgressOrient != 0)
+                    {
+                        fill.Width = w;
+                        fill.Height = h * 0.3;
+                        fill.Margin = new Thickness(0, (1 - phase) * h * 0.7, 0, 0);
+                    }
+                    else
+                    {
+                        fill.Width = w * 0.3;
+                        fill.Height = h;
+                        fill.Margin = new Thickness(phase * w * 0.7, 0, 0, 0);
+                    }
+                }
+                else if (c.Prop.ProgressOrient != 0)
+                {
+                    fill.Width = w;
+                    fill.Height = h * ratio;
+                    fill.Margin = new Thickness(0, 0, 0, 0);
+                }
+                else
+                {
+                    fill.Width = w * ratio;
+                    fill.Height = h;
+                    fill.Margin = new Thickness(0, 0, 0, 0);
+                }
+                if (thumb.Source != null)
+                {
+                    double tw = Math.Max(8, U(c, 18));
+                    double th = Math.Max(8, U(c, 18));
+                    thumb.Width = tw;
+                    thumb.Height = th;
+                    thumb.Margin = c.Prop.ProgressOrient != 0
+                        ? new Thickness(0, 0, 0, Math.Max(0, h * ratio - th / 2))
+                        : new Thickness(Math.Max(0, w * ratio - tw / 2), 0, 0, 0);
+                }
+            };
+            content.SizeChanged += delegate { layout(); };
+            content.Dispatcher.BeginInvoke(new Action(layout), System.Windows.Threading.DispatcherPriority.Loaded);
+            if (c.Prop.ProgressIndeterminate != 0)
+            {
+                DispatcherTimer marquee = new DispatcherTimer();
+                marquee.Interval = TimeSpan.FromMilliseconds(30);
+                marquee.Tick += delegate { layout(); };
+                marquee.Start();
+                content.Tag = marquee;
+            }
+            return root;
+        }
+
+        private static string TrimPath(string path)
+        {
+            return string.IsNullOrEmpty(path) ? string.Empty : path.Trim().Trim('"');
+        }
+
         private static FrameworkElement BuildCombo(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -2948,6 +3159,17 @@ namespace ELanguageWPF
                 case Const.P_SLIDER_STEP:     c.Prop.SliderStep = cmd.DoubleValue; break;
                 case Const.P_SLIDER_ORIENT:   c.Prop.SliderOrient = cmd.IntValue; break;
                 case Const.P_SLIDER_SHOWVALUE:c.Prop.SliderShowValue = cmd.IntValue; break;
+                case Const.P_PROGRESS_MIN:    c.Prop.ProgressMin = cmd.DoubleValue; break;
+                case Const.P_PROGRESS_MAX:    c.Prop.ProgressMax = cmd.DoubleValue; break;
+                case Const.P_PROGRESS_VALUE:  c.Prop.ProgressValue = cmd.DoubleValue; break;
+                case Const.P_PROGRESS_ORIENT: c.Prop.ProgressOrient = cmd.IntValue; break;
+                case Const.P_PROGRESS_SHOWTEXT:c.Prop.ProgressShowText = cmd.IntValue; break;
+                case Const.P_PROGRESS_INDETERMINATE:c.Prop.ProgressIndeterminate = cmd.IntValue; break;
+                case Const.P_PROGRESS_SYSTEMSTYLE:c.Prop.ProgressSystemStyle = cmd.IntValue; break;
+                case Const.P_PROGRESS_BGIMAGE:CopyString(ref c.Prop.ProgressBgImage, text); break;
+                case Const.P_PROGRESS_FILLIMAGE:CopyString(ref c.Prop.ProgressFillImage, text); break;
+                case Const.P_PROGRESS_THUMBIMAGE:CopyString(ref c.Prop.ProgressThumbImage, text); break;
+                case Const.P_PROGRESS_IMAGEMODE:c.Prop.ProgressImageMode = cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

@@ -682,12 +682,14 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (g_events == 0)
+        if (index != 26)
         {
-            Fail("event not delivered");
-        }
-        else
-        {
+            if (g_events == 0)
+            {
+                Fail("event not delivered");
+            }
+            else
+            {
             if (g_lastForm != 2 || g_lastUnit != (DWORD)(300 + index))
                 Fail("event ids");
             if (index == 0 && (g_lastArgs != 2 || g_lastArg0 != 320))
@@ -711,6 +713,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             if (index == 25 && (g_lastIndex != 0 || g_lastArgs != 1))
                 Fail("slider event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
+            }
         }
     }
 

@@ -298,6 +298,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_COMBO:  lstrcpynA(out, "组合框", (int)cap); break;
     case K_NUMBER: lstrcpynA(out, "数值框", (int)cap); break;
     case K_SLIDER: lstrcpynA(out, "滑块", (int)cap); break;
+    case K_PROGRESS: lstrcpynA(out, "进度条", (int)cap); break;
     }
 }
 
@@ -854,6 +855,38 @@ static void PaintSlider(CUnit* u, HDC dc, const RECT& rc)
     }
 }
 
+static void PaintProgress(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    double range = u->prop.progressMax - u->prop.progressMin;
+    double ratio = range > 0 ? (u->prop.progressValue - u->prop.progressMin) / range : 0;
+    if (ratio < 0) ratio = 0;
+    if (ratio > 1) ratio = 1;
+
+    RECT inner = rc;
+    InflateRect(&inner, -3, -3);
+    RECT fill = inner;
+    if (u->prop.progressOrient == 0)
+        fill.right = inner.left + (LONG)((inner.right - inner.left) * ratio);
+    else
+        fill.top = inner.bottom - (LONG)((inner.bottom - inner.top) * ratio);
+    HBRUSH accent = CreateSolidBrush(u->prop.fg);
+    FillRect(dc, &fill, accent);
+    DeleteObject(accent);
+
+    if (u->prop.progressShowText)
+    {
+        char buf[32];
+        sprintf_s(buf, sizeof(buf), "%.0f%%", ratio * 100);
+        HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+        DrawTextIn(dc, rc, buf, RGB(31, 31, 31), f, TRUE);
+        DeleteObject(f);
+    }
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -896,6 +929,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_COMBO:  PaintCombo(u, dc, rc); break;
     case K_NUMBER: PaintNumber(u, dc, rc); break;
     case K_SLIDER: PaintSlider(u, dc, rc); break;
+    case K_PROGRESS: PaintProgress(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

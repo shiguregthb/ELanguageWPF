@@ -245,6 +245,20 @@ namespace ELanguageWPF
         public double SliderStep;
         public int SliderOrient;
         public int SliderShowValue;
+        public double ProgressMin;
+        public double ProgressMax;
+        public double ProgressValue;
+        public int ProgressOrient;
+        public int ProgressShowText;
+        public int ProgressIndeterminate;
+        public int ProgressSystemStyle;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] ProgressBgImage;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] ProgressFillImage;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] ProgressThumbImage;
+        public int ProgressImageMode;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -317,6 +331,7 @@ namespace ELanguageWPF
         public const int K_COMBO = 23;
         public const int K_NUMBER = 24;
         public const int K_SLIDER = 25;
+        public const int K_PROGRESS = 26;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -436,6 +451,17 @@ namespace ELanguageWPF
         public const int P_SLIDER_STEP = 120;
         public const int P_SLIDER_ORIENT = 121;
         public const int P_SLIDER_SHOWVALUE = 122;
+        public const int P_PROGRESS_MIN = 123;
+        public const int P_PROGRESS_MAX = 124;
+        public const int P_PROGRESS_VALUE = 125;
+        public const int P_PROGRESS_ORIENT = 126;
+        public const int P_PROGRESS_SHOWTEXT = 127;
+        public const int P_PROGRESS_INDETERMINATE = 128;
+        public const int P_PROGRESS_SYSTEMSTYLE = 129;
+        public const int P_PROGRESS_BGIMAGE = 130;
+        public const int P_PROGRESS_FILLIMAGE = 131;
+        public const int P_PROGRESS_THUMBIMAGE = 132;
+        public const int P_PROGRESS_IMAGEMODE = 133;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;
