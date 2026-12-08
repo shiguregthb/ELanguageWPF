@@ -1002,6 +1002,7 @@ namespace ELanguageWPF
         private static FrameworkElement BuildLabel(Comp c)
         {
             Grid root = new Grid();
+            Image snap = null;
             string path = Text.FromBytes(c.Prop.ImageFile);
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
             {
@@ -1026,6 +1027,17 @@ namespace ELanguageWPF
                     root.Children.Add(img);
                 }
                 catch { }
+            }
+
+            if (c.Prop.LabelFrost != 0 && root.Children.Count == 0)
+            {
+                // 无底图：截取标签背后的窗口内容作为磨砂底
+                snap = new Image();
+                snap.Stretch = Stretch.Fill;
+                BlurEffect sb = new BlurEffect();
+                sb.Radius = U(c, Math.Max(1, c.Prop.LabelFrostBlur));
+                snap.Effect = sb;
+                root.Children.Add(snap);
             }
 
             Border b = new Border();
@@ -1065,6 +1077,40 @@ namespace ELanguageWPF
             t.TextTrimming = TextTrimming.CharacterEllipsis;
             b.Child = t;
             root.Children.Add(b);
+
+            if (snap != null)
+            {
+                FrameworkElement host = root;
+                Action capture = delegate
+                {
+                    try
+                    {
+                        Window w = Window.GetWindow(host);
+                        if (w == null || w.Content == null)
+                            return;
+                        FrameworkElement content = w.Content as FrameworkElement;
+                        if (content == null || content.ActualWidth < 1 || content.ActualHeight < 1)
+                            return;
+                        Visibility old = host.Visibility;
+                        host.Visibility = Visibility.Hidden;
+                        content.UpdateLayout();
+                        RenderTargetBitmap rtb = new RenderTargetBitmap(
+                            (int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                        rtb.Render(content);
+                        host.Visibility = old;
+                        GeneralTransform tr = host.TransformToAncestor(content);
+                        Point p = tr.Transform(new Point(0, 0));
+                        int x = Math.Max(0, (int)p.X), y = Math.Max(0, (int)p.Y);
+                        int cw = Math.Min((int)host.ActualWidth, (int)content.ActualWidth - x);
+                        int ch = Math.Min((int)host.ActualHeight, (int)content.ActualHeight - y);
+                        if (cw > 0 && ch > 0)
+                            snap.Source = new CroppedBitmap(rtb, new Int32Rect(x, y, cw, ch));
+                    }
+                    catch { }
+                };
+                host.Loaded += delegate { host.Dispatcher.BeginInvoke(capture, DispatcherPriority.Loaded); };
+                host.SizeChanged += delegate { host.Dispatcher.BeginInvoke(capture, DispatcherPriority.Background); };
+            }
             return root;
         }
         private static FrameworkElement BuildButton(Comp c)
