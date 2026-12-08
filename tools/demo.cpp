@@ -335,6 +335,11 @@ int main(int argc, char** argv)
     BOOL tipNativeMode = (lstrcmpA(mode, "tipnative") == 0);
     if (tipDesignMode) { design = TRUE; tipMode = TRUE; }
     if (tipNativeMode) { nativeOnly = TRUE; tipMode = TRUE; }
+    BOOL sepMode = (lstrcmpA(mode, "separator") == 0);
+    BOOL sepDesignMode = (lstrcmpA(mode, "separatordesign") == 0);
+    BOOL sepNativeMode = (lstrcmpA(mode, "separatornative") == 0);
+    if (sepDesignMode) { design = TRUE; sepMode = TRUE; }
+    if (sepNativeMode) { nativeOnly = TRUE; sepMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -804,6 +809,21 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (sepMode)
+    {
+        // B15 分隔线：水平 / 垂直 / 粗线 / 不同颜色
+        Make(0, host, 40, 40, 520, 300, 101, design);
+        Make(30, host, 70, 80, 420, 2, 2301, design);
+        Make(30, host, 70, 110, 420, 1, 2302, design);
+        Make(30, host, 70, 130, 1, 150, 2303, design);
+        Make(30, host, 90, 140, 300, 8, 2304, design);
+        if (!design && g_unitCount >= 5)
+        {
+            SetIntProp(30, g_units[2], 0, 1);
+            SetIntProp(30, g_units[2], 1, 1);
+            SetIntProp(30, g_units[3], 1, 8);
         }
     }
     else if (tipMode)
@@ -1572,7 +1592,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1650,6 +1670,9 @@ int main(int argc, char** argv)
                        tipMode && design ? "demo-tip-design.bmp" :
                        tipMode && nativeOnly ? "demo-tip-native.bmp" :
                        tipMode ? "demo-tip.bmp" :
+                       sepMode && design ? "demo-separator-design.bmp" :
+                       sepMode && nativeOnly ? "demo-separator-native.bmp" :
+                       sepMode ? "demo-separator.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

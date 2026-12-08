@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 25
+#define ELWP_BLOB_VERSION 26
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        144
+#define ELWP_BUILD        145
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -61,7 +61,8 @@ enum ELWP_KIND
     K_PROGRESS = 26,
     K_IMAGE = 27,
     K_LINK = 28,
-    K_TIP = 29
+    K_TIP = 29,
+    K_SEPARATOR = 30
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -214,7 +215,10 @@ enum ELWP_PROP
     P_LINK_HOVER      = 140,
     P_TIP_TEXT        = 141,
     P_TIP_AUTOHIDE    = 142,
-    P_TIP_VISIBLE     = 143
+    P_TIP_VISIBLE     = 143,
+    P_SEP_ORIENT      = 144,
+    P_SEP_THICKNESS   = 145,
+    P_SEP_COLOR       = 146
 };
 
 enum ELWP_EFFECT
@@ -399,6 +403,11 @@ struct UnitBlob
     // ---- v25：提示 ----
     INT      tipAutoHide;
     INT      tipVisible;
+
+    // ---- v26：分隔线 ----
+    INT      sepOrient;
+    INT      sepThickness;
+    COLORREF sepColor;
 };
 #pragma pack(pop)
 
@@ -597,4 +606,5 @@ PFN_INTERFACE WINAPI Interface_Progress(INT no);
 PFN_INTERFACE WINAPI Interface_Image(INT no);
 PFN_INTERFACE WINAPI Interface_Link(INT no);
 PFN_INTERFACE WINAPI Interface_Tip(INT no);
+PFN_INTERFACE WINAPI Interface_Separator(INT no);
 

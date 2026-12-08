@@ -269,6 +269,9 @@ namespace ELanguageWPF
         public uint LinkHover;
         public int TipAutoHide;
         public int TipVisible;
+        public int SepOrient;
+        public int SepThickness;
+        public uint SepColor;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -346,6 +349,7 @@ namespace ELanguageWPF
         public const int K_IMAGE = 27;
         public const int K_LINK = 28;
         public const int K_TIP = 29;
+        public const int K_SEPARATOR = 30;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -485,6 +489,9 @@ namespace ELanguageWPF
         public const int P_TIP_TEXT = 141;
         public const int P_TIP_AUTOHIDE = 142;
         public const int P_TIP_VISIBLE = 143;
+        public const int P_SEP_ORIENT = 144;
+        public const int P_SEP_THICKNESS = 145;
+        public const int P_SEP_COLOR = 146;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

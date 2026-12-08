@@ -625,6 +625,7 @@ namespace ELanguageWPF
                 case Const.K_IMAGE: el = WithEffect(BuildImage(c), c); break;
                 case Const.K_LINK: el = WithEffect(BuildLink(c), c); break;
                 case Const.K_TIP: el = WithEffect(BuildTip(c), c); break;
+                case Const.K_SEPARATOR: el = WithEffect(BuildSeparator(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2663,6 +2664,28 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildSeparator(Comp c)
+        {
+            Grid g = new Grid();
+            Border line = new Border();
+            line.Background = new SolidColorBrush(ColorOf(c.Prop.SepColor));
+            int thick = Math.Max(1, (int)U(c, Math.Max(1, c.Prop.SepThickness)));
+            if (c.Prop.SepOrient == 1)
+            {
+                line.Width = thick;
+                line.HorizontalAlignment = HorizontalAlignment.Center;
+                line.VerticalAlignment = VerticalAlignment.Stretch;
+            }
+            else
+            {
+                line.Height = thick;
+                line.HorizontalAlignment = HorizontalAlignment.Stretch;
+                line.VerticalAlignment = VerticalAlignment.Center;
+            }
+            g.Children.Add(line);
+            return g;
+        }
+
         private static FrameworkElement BuildTip(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -3429,6 +3452,9 @@ namespace ELanguageWPF
                 case Const.P_TIP_TEXT:        CopyString(ref c.Prop.Text, text); break;
                 case Const.P_TIP_AUTOHIDE:    c.Prop.TipAutoHide = cmd.IntValue; break;
                 case Const.P_TIP_VISIBLE:     c.Prop.TipVisible = cmd.IntValue; break;
+                case Const.P_SEP_ORIENT:      c.Prop.SepOrient = cmd.IntValue; break;
+                case Const.P_SEP_THICKNESS:   c.Prop.SepThickness = cmd.IntValue; break;
+                case Const.P_SEP_COLOR:       c.Prop.SepColor = (uint)cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

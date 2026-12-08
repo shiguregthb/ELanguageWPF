@@ -302,6 +302,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
+    case K_SEPARATOR: lstrcpynA(out, "分隔线", (int)cap); break;
     }
 }
 
@@ -951,6 +952,36 @@ static void PaintTip(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintSeparator(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    FillRect(dc, &rc, GetSysColorBrush(COLOR_WINDOW));
+    if (!u->prop.labelTransparent)
+    {
+        HBRUSH b = CreateSolidBrush(bg);
+        FillRect(dc, &rc, b);
+        DeleteObject(b);
+    }
+    HBRUSH line = CreateSolidBrush(u->prop.sepColor);
+    RECT lr = rc;
+    if (u->prop.sepOrient == 1)
+    {
+        int cx = (rc.left + rc.right) / 2;
+        int half = u->prop.sepThickness / 2;
+        lr.left = cx - half;
+        lr.right = lr.left + u->prop.sepThickness;
+    }
+    else
+    {
+        int cy = (rc.top + rc.bottom) / 2;
+        int half = u->prop.sepThickness / 2;
+        lr.top = cy - half;
+        lr.bottom = lr.top + u->prop.sepThickness;
+    }
+    FillRect(dc, &lr, line);
+    DeleteObject(line);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -997,6 +1028,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_LINK: PaintLink(u, dc, rc); break;
     case K_TIP: PaintTip(u, dc, rc); break;
+    case K_SEPARATOR: PaintSeparator(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

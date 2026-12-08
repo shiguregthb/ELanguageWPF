@@ -580,6 +580,9 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.linkUrl, sizeof(u->prop.linkUrl));
     if (u->prop.tipAutoHide < 0) u->prop.tipAutoHide = 0;
     u->prop.tipVisible = u->prop.tipVisible ? 1 : 0;
+    if (u->prop.sepThickness < 1) u->prop.sepThickness = 1;
+    if (u->prop.sepThickness > 64) u->prop.sepThickness = 64;
+    u->prop.sepOrient = u->prop.sepOrient ? 1 : 0;
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
@@ -941,6 +944,15 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.tipAutoHide = 2000;
         u->prop.tipVisible = 0;
         CopyGbk(u->prop.text, sizeof(u->prop.text), "提示");
+        break;
+    case K_SEPARATOR:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.border = RGB(255, 255, 255);
+        u->prop.labelBorderless = 1;
+        u->prop.labelBorderWidth = 0;
+        u->prop.sepOrient = 0;
+        u->prop.sepThickness = 1;
+        u->prop.sepColor = RGB(196, 196, 196);
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1728,6 +1740,26 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 31: return P_FROST_BLUR;
         }
         break;
+    case K_SEPARATOR:
+        switch (idx)
+        {
+        case 0: return P_SEP_ORIENT;
+        case 1: return P_SEP_THICKNESS;
+        case 2: return P_SEP_COLOR;
+        case 3: return P_BG;
+        case 4: return P_BORDER;
+        case 5: return P_RADIUS;
+        case 6: return P_PADDING;
+        case 7: return P_MENU_OPACITY;
+        case 8: return P_DPI_SCALE;
+        case 9: return P_GRID_ROW;
+        case 10: return P_GRID_COL;
+        case 11: return P_GRID_ROWSPAN;
+        case 12: return P_GRID_COLSPAN;
+        case 13: return P_DOCK_EDGE;
+        case 14: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1984,6 +2016,9 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TIP_TEXT:       v->m_szText = u->prop.text; return TRUE;
     case P_TIP_AUTOHIDE:   v->m_int = u->prop.tipAutoHide; return TRUE;
     case P_TIP_VISIBLE:    v->m_bool = u->prop.tipVisible ? TRUE : FALSE; return TRUE;
+    case P_SEP_ORIENT:     v->m_int = u->prop.sepOrient; return TRUE;
+    case P_SEP_THICKNESS:  v->m_int = u->prop.sepThickness; return TRUE;
+    case P_SEP_COLOR:      v->m_clr = u->prop.sepColor; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -3127,6 +3162,9 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_TIP_AUTOHIDE:   u->prop.tipAutoHide = v->m_int; ival = u->prop.tipAutoHide; break;
     case P_TIP_VISIBLE:    u->prop.tipVisible = v->m_bool ? 1 : 0; ival = u->prop.tipVisible; break;
+    case P_SEP_ORIENT:     u->prop.sepOrient = v->m_int ? 1 : 0; ival = u->prop.sepOrient; break;
+    case P_SEP_THICKNESS:  u->prop.sepThickness = v->m_int; ival = u->prop.sepThickness; break;
+    case P_SEP_COLOR:      u->prop.sepColor = v->m_clr; ival = (INT)v->m_clr; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -4739,6 +4777,12 @@ static HUNIT WINAPI Create_Tip(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
     return CreateUnitCommon(K_TIP, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Separator(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_SEPARATOR, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -4905,6 +4949,8 @@ static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Tip(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Separator(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -4984,6 +5030,8 @@ PFN_INTERFACE WINAPI Interface_Link(INT no)
 { return MakeInterface(no, Create_Link, (PFN_INTERFACE)Receiver_Link); }
 PFN_INTERFACE WINAPI Interface_Tip(INT no)
 { return MakeInterface(no, Create_Tip, (PFN_INTERFACE)Receiver_Tip); }
+PFN_INTERFACE WINAPI Interface_Separator(INT no)
+{ return MakeInterface(no, Create_Separator, (PFN_INTERFACE)Receiver_Separator); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -6203,6 +6251,14 @@ extern "C" void __cdecl Cmd_OpenLink(PMDATA_INF pRet, INT nArgCount, PMDATA_INF 
 }
 
 extern "C" void __cdecl Cmd_GetTipHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetSeparatorHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
