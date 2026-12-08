@@ -2,6 +2,15 @@
 
 > 总体清单与进度表：见 [status.md](status.md)（每次进度变化在那里追加记录）。
 
+## 2026-12-08 · build 124：GIF/APNG/GAF 动画解码
+
+- 新增 `AnimatedImage` 统一解码，B11/B12 共用；
+- APNG：解析 `acTL`/`fcTL`/`fdAT`，重组帧、处理 blend/dispose；
+- GAF：解析 `FAG\0`、atlas1/2/3、stage、objects、animation frames，支持矩阵/透明度；
+- GIF 继续由 WPF 解码；
+- `demo progress` 已用 APNG 填充和 GAF 填充验证；
+- GAF 蒙版/滤镜/嵌套 timeline 暂不渲染。
+
 ## 2026-12-08 · build 123：B11 进度条
 
 ### 组件与属性

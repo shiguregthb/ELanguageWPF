@@ -804,15 +804,17 @@ int main(int argc, char** argv)
         {
             SetDblProp(26, g_units[1], 2, 40);
 
-            char bg[260], fill[260], thumb[260];
+            char bg[260], fill[260], thumb[260], apng[260], gaf[260];
             GetFullPathNameA("build\\tools\\progress-bg.png", 260, bg, NULL);
             GetFullPathNameA("build\\tools\\progress-fill.png", 260, fill, NULL);
             GetFullPathNameA("build\\tools\\progress-thumb.png", 260, thumb, NULL);
+            GetFullPathNameA("build\\tools\\progress-fill-apng.png", 260, apng, NULL);
+            GetFullPathNameA("build\\tools\\test.gaf", 260, gaf, NULL);
             SetBoolProp(26, g_units[2], 6, FALSE);
             SetDblProp(26, g_units[2], 2, 65);
             SetBoolProp(26, g_units[2], 4, TRUE);
             SetTextProp(26, g_units[2], 7, bg);
-            SetTextProp(26, g_units[2], 8, fill);
+            SetTextProp(26, g_units[2], 8, apng);
             SetTextProp(26, g_units[2], 9, thumb);
 
             SetBoolProp(26, g_units[3], 5, TRUE);
@@ -820,7 +822,7 @@ int main(int argc, char** argv)
 
             SetDblProp(26, g_units[4], 2, 70);
             SetBoolProp(26, g_units[4], 6, FALSE);
-            SetTextProp(26, g_units[4], 8, fill);
+            SetTextProp(26, g_units[4], 8, gaf);
 
             SetDblProp(26, g_units[5], 2, 55);
             SetBoolProp(26, g_units[5], 6, FALSE);

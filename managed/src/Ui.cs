@@ -2267,52 +2267,42 @@ namespace ELanguageWPF
         {
             try
             {
-                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
-                    return null;
-                BitmapImage bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.UriSource = new Uri(path, UriKind.Absolute);
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.EndInit();
-                bmp.Freeze();
-                return bmp;
+                AnimatedImage anim = AnimatedImage.Load(path);
+                return anim.Frames.Count > 0 ? anim.Frames[0] : null;
             }
             catch { return null; }
         }
 
-        // GIF 用 WPF 解码器逐帧播放；PNG/APNG 目前只显示首帧；GAF 需要外部转成帧序列。
+        // GIF/APNG/GAF 统一走 AnimatedImage；静态图只取第一帧。
         private static ImageBrush MakeImageBrush(Comp c, string path, FrameworkElement owner, Stretch stretch)
         {
-            ImageSource first = LoadImageSource(path);
-            if (first == null)
-                return null;
-            ImageBrush brush = new ImageBrush(first);
-            brush.Stretch = stretch;
-            brush.Freeze();
-            if (path != null && path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase))
+            try
             {
-                try
+                AnimatedImage anim = AnimatedImage.Load(path);
+                if (anim.Frames.Count == 0)
+                    return null;
+                ImageBrush brush = new ImageBrush(anim.Frames[0]);
+                brush.Stretch = stretch;
+                if (anim.Frames.Count == 1)
+                    brush.Freeze();
+                if (anim.Frames.Count > 1)
                 {
-                    GifBitmapDecoder dec = new GifBitmapDecoder(new Uri(path, UriKind.Absolute),
-                        BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                    if (dec.Frames.Count > 1)
+                    int index = 0;
+                    DispatcherTimer timer = new DispatcherTimer();
+                    timer.Interval = anim.FrameDelay > TimeSpan.Zero
+                        ? anim.FrameDelay : TimeSpan.FromMilliseconds(100);
+                    timer.Tick += delegate
                     {
-                        int index = 0;
-                        DispatcherTimer timer = new DispatcherTimer();
-                        timer.Interval = TimeSpan.FromMilliseconds(100);
-                        timer.Tick += delegate
-                        {
-                            index = (index + 1) % dec.Frames.Count;
-                            brush.ImageSource = dec.Frames[index];
-                        };
-                        timer.Start();
-                        if (owner != null)
-                            owner.Tag = timer;
-                    }
+                        index = (index + 1) % anim.Frames.Count;
+                        brush.ImageSource = anim.Frames[index];
+                    };
+                    timer.Start();
+                    if (owner != null)
+                        owner.Tag = timer;
                 }
-                catch { }
+                return brush;
             }
-            return brush;
+            catch { return null; }
         }
 
         private static FrameworkElement BuildProgress(Comp c)

@@ -1,4 +1,4 @@
-# 架构设计（build 123，从零重写）
+# 架构设计（build 124，从零重写）
 
 ## 1. 目标
 
@@ -187,7 +187,16 @@ passwordChar[32], checkedState, radioGroup[32], checkedBg, checkedFg, comboItems
 - 窗口打开：`Opacity` 0→1（160ms）；按钮悬停 1.02、按下 0.98；菜单项悬停底色；均由 `动画 = 真` 控制；
 - 窗口 `AllowsTransparency` 下 `Window` 不允许 `RenderTransform`，动画只作用在内容元素上。
 
-## 10. 已知限制（M1）
+## 10. 动画图片解码（build 124）
+
+`managed/src/AnimatedImage.cs` 与 `GafDecoder.cs` 统一解码，B11 及后续 B12 共用：
+
+- GIF：WPF `GifBitmapDecoder`；
+- APNG：解析 `acTL`/`fcTL`/`fdAT`，按帧重组 PNG、处理 `dispose_op`/`blend_op`；
+- GAF：读取 `FAG\0` 头、atlas1/2/3、stage、objects、animation frames，按对象矩阵/透明度合成帧；
+- 暂不渲染 GAF 蒙版、滤镜和嵌套 timeline。
+
+## 11. 已知限制（M1）
 
 1. 只有 `WPF窗口` 是真正的窗口；其它组件单独使用走原生回退，没有 WPF 外观；
 2. 窗口大小由组件矩形决定，`ResizeMode=NoResize`；
