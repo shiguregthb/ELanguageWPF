@@ -111,7 +111,7 @@ namespace ELanguageWPF
                     {
                         foreach (Timeline t in timelines)
                         {
-                            if (t.Frames.Count == 0 || t.Elements.Count == 0)
+                            if (t.Frames.Count == 0)
                                 continue;
                             if (string.Equals(t.Linkage, animName, StringComparison.OrdinalIgnoreCase) ||
                                 t.Id.ToString() == animName)
@@ -120,6 +120,13 @@ namespace ELanguageWPF
                                 break;
                             }
                         }
+                    }
+                    if (chosen == null)
+                    {
+                        foreach (Timeline t in timelines)
+                            if (t.Frames.Count > 0 &&
+                                string.Equals(t.Linkage, "IDLE", StringComparison.OrdinalIgnoreCase))
+                            { chosen = t; break; }
                     }
                     if (chosen == null)
                     foreach (Timeline t in timelines)
@@ -149,55 +156,39 @@ namespace ELanguageWPF
                         result.Error = "GAF 缺少舞台尺寸";
                         return result;
                     }
-                    if (elements.Count == 0 || frames.Count == 0)
+                    if (frames.Count == 0)
                     {
-                        result.Error = "GAF 没有可渲染的 timeline/atlas/frames";
+                        result.Error = "GAF 没有可渲染的 timeline/frames";
                         return result;
                     }
 
                     Dictionary<int, Change> state = new Dictionary<int, Change>();
                     string missingAtlas = null;
                     bool drewAny = false;
+                    int frameIndex = 0;
                     foreach (GafFrame f in frames)
                     {
-                        foreach (Change c in f.Changes)
-                            state[c.ObjectId] = c;
                         DrawingVisual visual = new DrawingVisual();
                         using (DrawingContext dc = visual.RenderOpen())
                         {
-                            List<Change> list = new List<Change>(state.Values);
-                            list.Sort(delegate(Change a, Change b) { return a.ZIndex.CompareTo(b.ZIndex); });
-                            foreach (Change c in list)
+                            if (chosen != null)
                             {
-                                ObjectInfo oi = objects.Find(x => x.ObjectId == c.ObjectId);
-                                int elId = oi != null ? oi.RegionId : c.ObjectId;
-                                AtlasElement el = elements.Find(x => x.ElementId == elId);
-                                if (el == null || el.Width <= 0 || el.Height <= 0)
-                                    continue;
-                                BitmapSource img = LoadAtlas(Path.GetDirectoryName(path), sources, el,
-                                                             out missingAtlas);
-                                if (img == null)
-                                    continue;
-                                drewAny = true;
-                                int sx = (int)Math.Round(el.TopLeftX);
-                                int sy = (int)Math.Round(el.TopLeftY);
-                                int sw = (int)Math.Round(el.Width);
-                                int sh = (int)Math.Round(el.Height);
-                                if (sx < 0) sx = 0;
-                                if (sy < 0) sy = 0;
-                                if (sx + sw > img.PixelWidth) sw = img.PixelWidth - sx;
-                                if (sy + sh > img.PixelHeight) sh = img.PixelHeight - sy;
-                                if (sw <= 0 || sh <= 0)
-                                    continue;
-                                CroppedBitmap crop = new CroppedBitmap(img, new Int32Rect(sx, sy, sw, sh));
-                                Matrix m = new Matrix(c.A, c.B, c.C, c.D, c.Tx + offX, c.Ty + offY);
-                                dc.PushTransform(new MatrixTransform(m));
-                                dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
-                                dc.DrawImage(crop, new Rect(-el.PivotX, -el.PivotY, sw, sh));
-                                dc.Pop();
-                                dc.Pop();
+                                DrawTimeline(dc, chosen, frameIndex, timelines,
+                                             Path.GetDirectoryName(path), offX, offY,
+                                             ref drewAny, ref missingAtlas, 0);
+                            }
+                            else
+                            {
+                                foreach (Change c in f.Changes)
+                                    state[c.ObjectId] = c;
+                                List<Change> list = new List<Change>(state.Values);
+                                list.Sort(delegate(Change a, Change b) { return a.ZIndex.CompareTo(b.ZIndex); });
+                                DrawChanges(dc, list, objects, elements, sources,
+                                            Path.GetDirectoryName(path), offX, offY,
+                                            ref drewAny, ref missingAtlas);
                             }
                         }
+                        frameIndex++;
                         RenderTargetBitmap rtb = new RenderTargetBitmap(width, height, 96, 96,
                                                                        PixelFormats.Pbgra32);
                         rtb.Render(visual);
@@ -287,6 +278,88 @@ namespace ELanguageWPF
             ReadAtlas(r, tag, new List<AtlasElement>(), tmp);
             foreach (AtlasSource s in tmp)
                 if (!string.IsNullOrEmpty(s.Path)) paths.Add(s.Path);
+        }
+
+        private static void DrawTimeline(DrawingContext dc, Timeline tl, int frameIndex,
+                                         List<Timeline> all, string dir, double offX, double offY,
+                                         ref bool drew, ref string missing, int depth)
+        {
+            if (tl == null || tl.Frames.Count == 0 || depth > 5)
+                return;
+            if (frameIndex < 0) frameIndex = 0;
+            if (frameIndex >= tl.Frames.Count) frameIndex = tl.Frames.Count - 1;
+
+            Dictionary<int, Change> state = new Dictionary<int, Change>();
+            for (int i = 0; i <= frameIndex; i++)
+                foreach (Change c in tl.Frames[i].Changes)
+                    state[c.ObjectId] = c;
+
+            List<Change> list = new List<Change>(state.Values);
+            list.Sort(delegate(Change a, Change b) { return a.ZIndex.CompareTo(b.ZIndex); });
+
+            List<Change> images = new List<Change>();
+            foreach (Change c in list)
+            {
+                ObjectInfo oi = tl.Objects.Find(x => x.ObjectId == c.ObjectId);
+                int type = oi != null ? oi.Type : 0;
+                if (type == 2 && oi != null)
+                {
+                    Timeline child = all.Find(x => x.Id == oi.RegionId);
+                    if (child != null && child.Frames.Count > 0)
+                    {
+                        int childFrame = tl.Frames.Count > 0
+                            ? (int)((long)frameIndex * child.Frames.Count / tl.Frames.Count)
+                            : 0;
+                        Matrix cm = new Matrix(c.A, c.B, c.C, c.D, c.Tx, c.Ty);
+                        dc.PushTransform(new MatrixTransform(cm));
+                        dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
+                        DrawTimeline(dc, child, childFrame, all, dir, 0, 0,
+                                     ref drew, ref missing, depth + 1);
+                        dc.Pop();
+                        dc.Pop();
+                    }
+                    continue;
+                }
+                images.Add(c);
+            }
+            DrawChanges(dc, images, tl.Objects, tl.Elements, tl.Sources, dir,
+                        offX, offY, ref drew, ref missing);
+        }
+
+        private static void DrawChanges(DrawingContext dc, List<Change> list,
+                                        List<ObjectInfo> objects, List<AtlasElement> elements,
+                                        List<AtlasSource> sources, string dir,
+                                        double offX, double offY, ref bool drew, ref string missing)
+        {
+            foreach (Change c in list)
+            {
+                ObjectInfo oi = objects.Find(x => x.ObjectId == c.ObjectId);
+                int elId = oi != null ? oi.RegionId : c.ObjectId;
+                AtlasElement el = elements.Find(x => x.ElementId == elId);
+                if (el == null || el.Width <= 0 || el.Height <= 0)
+                    continue;
+                BitmapSource img = LoadAtlas(dir, sources, el, out missing);
+                if (img == null)
+                    continue;
+                drew = true;
+                int sx = (int)Math.Round(el.TopLeftX);
+                int sy = (int)Math.Round(el.TopLeftY);
+                int sw = (int)Math.Round(el.Width);
+                int sh = (int)Math.Round(el.Height);
+                if (sx < 0) sx = 0;
+                if (sy < 0) sy = 0;
+                if (sx + sw > img.PixelWidth) sw = img.PixelWidth - sx;
+                if (sy + sh > img.PixelHeight) sh = img.PixelHeight - sy;
+                if (sw <= 0 || sh <= 0)
+                    continue;
+                CroppedBitmap crop = new CroppedBitmap(img, new Int32Rect(sx, sy, sw, sh));
+                Matrix m = new Matrix(c.A, c.B, c.C, c.D, c.Tx + offX, c.Ty + offY);
+                dc.PushTransform(new MatrixTransform(m));
+                dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
+                dc.DrawImage(crop, new Rect(-el.PivotX, -el.PivotY, sw, sh));
+                dc.Pop();
+                dc.Pop();
+            }
         }
 
         private static void ParseTimeline(BinaryReader r, long end, List<Timeline> timelines)

@@ -40,22 +40,15 @@ C:\Users\HUAWEI\Downloads\D3449_1_3.png
 
 ## 3. 已知问题
 
-### 3.1 嵌套 timeline 未完整合成
+### 3.1 嵌套 timeline 已支持基础合成
 
-GAF 的父 timeline 可以引用子 timeline 作为对象。当前只播放**一个选中的 timeline**，不会把父 timeline 里引用的子 timeline 逐帧合成进来。
+build 134 起，父 timeline 引用的子 timeline 会递归绘制，子帧按父帧比例推进。D3445 的 `IDLE` 本身没有图集，靠子 timeline，已验证能完整显示。
 
-表现：
+限制：
 
-- 角色主体正常，但某些特效/影子/附加部件缺失；
-- 选中 `ATTACK` 这类含嵌套对象的 timeline 时尤其明显。
-
-临时办法：
-
-```text
-图片框.动画 = "IDLE"
-```
-
-选择对象全是图片的 timeline；或选择具体部件所在的 timeline。
+- 嵌套深度上限 5；
+- 子 timeline 的序列/循环控制未实现，按父帧比例取帧；
+- 复杂嵌套（同一子 timeline 多次实例化、不同 playhead）仍可能与官方播放器有差异。
 
 ### 3.2 蒙版（masks）未渲染
 
