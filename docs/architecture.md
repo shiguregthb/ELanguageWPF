@@ -1,122 +1,199 @@
-# 架构设计
+# 架构设计（build 103，从零重写）
 
-## 1. 目标与非目标
+## 1. 目标
 
-**目标**：让易语言程序以“组件”的方式使用 WPF —— 在工具箱里拖出 `WPF窗口`、`WPF容器`、`按钮`，在属性面板改属性，在事件里写易语言代码，运行时由 WPF 渲染。
+让易语言程序以组件方式使用 WPF：工具箱拖出 `WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单`，属性面板改属性，事件里写易语言代码，运行时由 WPF 渲染。
 
-**非目标**（至少 M0 不做）：
+这一版的第一原则是**先保证组件库能被 IDE 正常使用**：原生层可以在没有 CLR、没有 `Core.dll`、WPF 初始化失败的情况下独立完成创建、设计期绘制、属性读写、事件和运行；WPF 只是叠加在上面的渲染层。
 
-- 不做完整的 XAML 框架移植；
-- 不让易语言直接操作 WPF 对象树（没有 `WPF_取控件` 这类反射式 API）；
-- 不支持 64 位（易语言本体只有 32 位）；
-- 不追求炫彩/EXUI 那种“给原生控件换皮”，WPF 组件就是独立渲染的控件。
+## 2. 分层
 
-## 2. 易语言组件协议要点
+```
+易语言 IDE / 运行时
+   │  ITF_* / 成员命令 / NRS_EVENT_NOTIFY2
+   ▼
+ELanguageWPF.fne（原生，C++ / MSVC x86）
+   │  BridgeCommand*（PostMessage，异步，不等待）
+   ▼
+ELanguageWPF.Core.dll（C# / .NET Framework 4.8 x86）
+   │  WPF Window / Canvas 元素
+   ▼
+DWM
+```
 
-支持库是一个导出 `GetNewInf` 的 32 位 DLL，返回 `LIB_INFO`。关键约定（来自易语言支持库 SDK）：
+- 设计期：原生 `.fne` 用 GDI 自绘占位框，**完全不加载 CLR**；
+- 运行期：先创建原生占位窗口；若 `Core.dll` 可用且 WPF 启动成功，再由 WPF 画真实界面；
+- WPF 失败/缺失：保留原生回退界面，组件仍然可用（不会白屏、不会把宿主窗体藏没）。
 
-- 数据类型标 `LDT_WIN_UNIT` 即为窗口组件；`m_pfnGetInterface` 返回 `ITF_CREATE_UNIT` / `ITF_NOTIFY_PROPERTY_CHANGED` / `ITF_GET_PROPERTY_DATA` / `ITF_GET_ALL_PROPERTY_DATA` 等实现。
-- `ITF_CREATE_UNIT` 返回 `HUNIT`（本库中就是组件对象指针），并收到 `dwWinFormID` / `dwUnitID` 用于事件通知。
-- 成员命令的参数 `pArgInf[0]` 是 `MUNIT`（窗体 ID + 组件 ID），用 `NL_SYS_NOTIFY_FUNCTION` 拿到的通知函数发 `NRS_GET_AND_CHECK_UNIT_PTR` 取回 `HUNIT`。
-- 事件用 `NRS_EVENT_NOTIFY2` 抛给运行时，`m_dwFormID` / `m_dwUnitID` 必须与创建时一致。
-- 组件的全部属性数据由库自行序列化（`ITF_GET_ALL_PROPERTY_DATA`），创建时原样传回（`pAllData`）；格式是本库私有的。
+## 3. 原生组件协议
 
-## 3. 承载模型：一个组件 = 一个子 HWND
+支持库是导出 `GetNewInf` 的 32 位 DLL，返回 `LIB_INFO`：
 
-| 阶段 | 窗口 | 渲染 |
-| --- | --- | --- |
-| 设计期（`blInDesignMode = TRUE`） | 原生占位窗口（自绘灰底 + 名称 + 边框） | GDI，不加载 CLR |
-| 运行期 | WPF `HwndSource`（`WS_CHILD`，父窗口为易语言窗体） | WPF |
+- 9 个 `LDT_WIN_UNIT` 数据类型（窗口 / 容器 / 按钮 / 菜单 / 网格 / 堆叠 / 停靠 / 换行 / 画布），各自的 `m_pfnGetInterface` 提供 `ITF_CREATE_UNIT`、`ITF_NOTIFY_PROPERTY_CHANGED`、`ITF_GET_PROPERTY_DATA`、`ITF_GET_ALL_PROPERTY_DATA`、`ITF_PROPERTY_UPDATE_UI`、`ITF_IS_NEED_THIS_KEY`、`ITF_GET_NOTIFY_RECEIVER`；
+- `ITF_CREATE_UNIT` 创建真正的子窗口，再用 `NAS_CREATE_CWND_OBJECT_FROM_HWND` 取得易系统 `CWnd*` 作为 `HUNIT` 返回；
+- 所有回调按 `HUNIT` 反查组件；成员命令按 `pArgInf[0]` 的 formID/unitID 反查；
+- 事件通过 `NRS_EVENT_NOTIFY2` 抛回运行时。
 
-选择“每组件一个 `HwndSource`”而不是“共享宿主 + 元素代理”，原因：
+关键约定（旧版踩过的坑，本版在代码里固定下来）：
 
-- 组件的移动/缩放/裁剪/层级全部交给 Win32，不需要在易语言和 WPF 之间同步布局；
-- 组件销毁由窗口销毁驱动，生命周期简单；
-- 不需要在易语言侧伪造无窗口组件。
+| 约定 | 原因 |
+| --- | --- |
+| 不使用 `GWLP_USERDATA` 存组件指针 | 设计器/运行时会占用该槽位 |
+| `HUNIT` 必须是 `NAS_CREATE_CWND_OBJECT_FROM_HWND` 返回的系统 `CWnd*` | IDE 把它当 `CWnd*` 使用 |
+| 属性回调索引是“自定义属性”的 0 基索引 | 固定 8 项由系统处理；误当整表索引会让改颜色变成改坐标 |
+| `ITF_NOTIFY_PROPERTY_CHANGED` 始终返回假 | 返回真会被 IDE 理解成“需要重建组件” |
+| 设计期不加载 CLR | 避免 IDE 进程被 .NET/WPF 初始化影响 |
+| 不修改进程 DPI 感知级别 | 会让宿主进程/其它组件出现难以解释的尺寸和字体问题 |
 
-代价：每个组件一个合成层，组件数量多时开销上升；后续可以在 M2 引入“共享宿主 + 元素代理”作为可选模式。
+## 4. 组件生命周期
 
-**设计期不加载 CLR** 是硬约束：易语言 IDE 会加载 `.fne` 并在设计器里实例化组件，任何托管初始化、崩溃、弹窗都会污染 IDE。
-
-## 4. CLR 宿主方式
-
-原生侧用 `mscoree.dll` 的 `CLRCreateInstance` → `ICLRRuntimeInfo("v4.0.30319")` → `ICLRRuntimeHost`：
-
-- `Start()` 启动 CLR（首次创建运行期组件时才调用，设计期绝不调用）；
-- `ExecuteInDefaultAppDomain(assembly, L"ELanguageWPF.Bridge", L"Entry", command, &ret)` 调用托管入口。
-
-`Entry` 必须是 `public static int Entry(string)`，这正是 `ExecuteInDefaultAppDomain` 的约定。选它而不是 `_AppDomain` 反射或 C++/CLI 的理由：
-
-- **不用 C++/CLI**：混合模式程序集在 `LoadLibrary` 时就会初始化 CLR，等于把 .NET 拖进 IDE；
-- **不用 `_AppDomain` + `InvokeMember`**：能传任意参数，但需要一堆 COM 接口和反射，出错面大；
-- **字符串协议**足够：创建组件、改属性都是低频操作，一次调用几十微秒的解析成本可以忽略。
+1. `ITF_CREATE_UNIT`：分配 `CUnit`，读属性块（v1/v2 兼容），创建 `WS_CHILD` 占位窗口；
+2. 调 `NAS_CREATE_CWND_OBJECT_FROM_HWND`，把返回的 `CWND*` 作为 `HUNIT`；
+3. 注册到库内表（按 HWND / HUNIT / formID+unitID / bridgeId 四种键）；
+4. 运行期若 `BridgeStart()` 成功，给组件分配 `bridgeId`，把 `BridgeCommand` `PostMessage` 给 WPF 线程；
+5. `WM_NCDESTROY`：停止定时器、恢复宿主窗体、通知托管销毁、`NAS_DELETE_CWND_OBJECT`、释放 `CUnit`。
 
 ## 5. 原生 ↔ 托管协议
 
-一行一条命令，`|` 分隔，文本字段用 `base64(UTF-8)`：
+### 原生 → 托管
+
+`PostMessage(g_msgWnd, WM_APP+100, 0, BridgeCommand*)`，托管处理完负责 `GlobalFree`。结构（`Pack=1`）：
 
 ```
-init|<回调函数指针>
-create|<kind>|<parentHwnd>|<x>|<y>|<w>|<h>|<title_b64>|<text_b64>|<bg>|<fg>|<border>|<radius>|<enabled>|<borderless>|<padding>|<fontSize>
-set|<handle>|<propId>|<intValue>|<text_b64>
-destroy|<handle>
-ping
+UINT size; UINT type; INT bridgeId; INT ownerBridge; INT kind; INT_PTR hwnd;
+RECT rect; UnitBlob prop; INT propId; INT intValue; char text[512];
 ```
 
-返回值：`create` 返回组件句柄（>0），其余返回 1/0。
+命令类型：
 
-颜色统一用 Win32 `COLORREF`（`0x00BBGGRR`），托管侧拆成 RGB。
+| type | 含义 |
+| --- | --- |
+| 1 `create` | 创建组件，携带屏幕矩形和完整属性 |
+| 2 `set` | 改属性，`propId` + `intValue` + GBK 文本 |
+| 3 `geom` | 几何变化（屏幕矩形） |
+| 4 `vis` | 可视性 |
+| 5 `destroy` | 销毁 |
+| 6 `attach` | 收编到某个 WPF 窗口 |
+| 7 `activate` | 激活窗口 |
 
-## 6. 属性数据
+原生侧**从不等待** WPF 线程：`PostMessage` 失败或消息窗口消失就保留原生回退。这样不会出现“父窗口销毁等子线程、子线程等父窗口”的死锁。
 
-`UnitBlob` 是 POD 结构，带魔数 `'ELWP'` 与版本号，字段固定：
+### 托管 → 原生
+
+启动时把回调函数指针（stdcall）传给托管：
+
+```c
+void __stdcall OnManagedEvent(INT bridgeId, INT eventId, INT arg, LPCSTR utf8Text);
+```
+
+托管在 WPF 线程调用它；原生只做三件事：
+
+1. 按 `bridgeId` 找组件 HWND；
+2. 把 UTF-8 文本转 GBK，装进 `EventPacket`；
+3. `PostMessage(hwnd, WM_APP+10, 0, packet)`，由易语言 UI 线程释放并抛 `NRS_EVENT_NOTIFY2`。
+
+事件 ID：`0` 按钮/容器单击，`1` 菜单项（arg=索引，text=文本），`3` WPF 就绪，`4` WPF 失败，`5` 关闭请求。
+
+## 6. 承载模型
+
+| 组件 | 运行期实体 |
+| --- | --- |
+| `WPF窗口` | 真正的 `Window`（`WindowStyle=None`、`AllowsTransparency`、`ShowInTaskbar=false`） |
+| `WPF菜单` | 窗口 `Canvas` 上的横向菜单 `Border+StackPanel` |
+| `WPF容器` | 窗口 `Canvas` 上的圆角 `Border` |
+| `WPF按钮` | 窗口 `Canvas` 上的圆角 `Border+TextBlock`，带悬停/按下动画 |
+| `WPF网格布局` | 窗口 `Canvas` 底层的圆角 `Border`（`ZIndex = -1`）+ 排版结果 |
+| `WPF堆叠布局` | 同上；按方向/间距依次排列 |
+| `WPF停靠布局` | 同上；按「停靠」贴边，填充项平分剩余区域 |
+| `WPF换行布局` | 同上；排满一行/列后换行 |
+| `WPF画布` | 同上；不改变子组件位置 |
+
+### 6.1 布局引擎
+
+布局容器**不改变 WPF 父子关系**：所有子组件仍然挂在窗口 `Canvas` 上，
+布局容器只负责算出每个子组件的目标矩形，再换算成 `Canvas.Left/Top` 与宽高：
+
+1. 归属：子组件中心点落在哪个布局容器内就归谁（嵌套取最小面积），否则归窗口；
+2. 排序：按设计期位置（上→下、左→右）排序，网格的自动填充也按这个顺序；
+3. 计算：网格按「列定义 / 行定义」算单元格；堆叠按方向累计；停靠按剩余矩形贴边；
+   换行按容器尺寸折行；画布保持原坐标；
+4. 递归：布局容器先由父容器定位，再排它自己的子组件（支持嵌套）；
+5. 应用：`ApplyChildGeometry` / `UpdateChildPosition` 统一使用排版结果，
+   DPI 换算仍走 `1/scale`。
+
+任何 `create` / `geom` / 属性变化 / `attach` / `destroy` 都会触发所属窗口重排，
+所以设计期拖动子组件、运行期改列定义都会立即生效。设计期不加载 CLR，
+布局容器只画占位框（网格带列参考虚线）。
+
+- 子组件中心点落在哪个运行期窗口矩形内，就归属哪个窗口；
+- 后创建的窗口收编此前创建的独立子组件（原生 `attach` + 托管侧按中心点兜底）；
+- 找不到宿主窗口的子组件**不创建独立 WPF 窗口**，而是保留原生回退界面——少一个窗口，少一类 DPI/焦点问题；
+- `WPF窗口` 的标题栏是内容区顶部 36px 的覆盖层；`无边框 = 真` 时没有这一层。
+
+## 7. 属性数据
+
+`UnitBlob` 是 `Pack=1` 的 POD，魔数 `'ELWP'`，版本 `7`：
 
 ```
 magic, version, kind,
 bg, fg, border, radius, enabled, borderless, padding, fontSize,
-title[128], text[256]   // GBK
+tag[64], title[128], text[256],
+menuItems[512], effect, effectColor, effectAlpha, effectBlur, effectDepth,
+effectDir, effectOpacity, animate, hideHost, menuFontSize, menuBg, menuFg, menuRadius,
+imageFile[260], imageMode, movable, btnMin, btnMax, btnClose, dpiScale,
+menuOrient, menuImage[260], menuImageMode, menuOpacity, menuBlur,
+fontName[64], fontBold, fontItalic, fontUnderline, textAlign, textValign,
+gridCols[128], gridRows[128], gridGapX, gridGapY,
+stackOrient, stackSpacing, stackStretch, wrapOrient, wrapGapX, wrapGapY,
+dockEdge, gridRow, gridCol, gridRowSpan, gridColSpan,
+tabIndex, expanded, tabItems[256]
 ```
 
-- `ITF_GET_ALL_PROPERTY_DATA`：`GlobalAlloc` 一块 `sizeof(UnitBlob)` 的内存写入并返回；
-- `ITF_CREATE_UNIT`：校验魔数与尺寸后直接 `memcpy`，否则用默认值；
-- 文本属性一律 GBK，跨到托管侧时转 UTF-8。
+- 最后 5 个字段（`dockEdge` / `gridRow` / `gridCol` / 行跨 / 列跨）是**所有子组件共用**的布局附加属性；
+- v7 追加 `tabIndex`（标签页当前页）、`expanded`（展开面板状态）、`tabItems[256]`（标签项文本）；
+- `gridCols` / `gridRows` 是网格的行列定义文本，其余是堆叠/换行参数；
+- `imageFile` 为 PNG 路径，窗口/容器/按钮共用；设置后自动关闭特效；
+- `menuOrient`/`menuImage`/`menuImageMode`/`menuOpacity`/`menuBlur` 控制菜单栏方向、底图、背景不透明度与磨砂；`menuOrient` 的 bit1 表示“置入标题栏”；
+- `btnMin/btnMax/btnClose` 控制标题栏按钮，`movable` 控制拖动，`dpiScale` 控制像素到 DIP 的换算；
+- `ITF_GET_ALL_PROPERTY_DATA`：`GlobalAlloc(sizeof(UnitBlob))` 后整块写入；
+- `ITF_CREATE_UNIT`：校验魔数/版本/kind；`version == 1/2/3/4/5` 的旧块按实际长度拷贝，v6 新字段保留默认值；
+- 文本 GBK；跨托管时解码为 UTF-16，回传时再编码为 GBK。
 
-## 7. 事件
+## 8. 线程与 DPI
 
-```
-WPF 事件（托管 UI 线程）
-  → 原生回调函数指针（stdcall）
-  → PostMessage(组件窗口, WM_APP+1, 事件ID, 参数)
-  → 组件窗口过程（易语言 UI 线程）
-  → NotifySys(NRS_EVENT_NOTIFY2, &EVENT_NOTIFY2, 0)
-  → 易语言事件子程序
-```
+- 易语言 UI 线程：组件创建/销毁、属性、设计期绘制、事件；
+- WPF 专用 STA 线程：`Application.Run()`，所有 WPF 对象只在该线程；
+- 原生 → 托管用 `PostMessage`，托管 → 原生用回调 + `PostMessage`，双向都不阻塞；
+- 启动时原生读取宿主线程的 `DPI_AWARENESS_CONTEXT`，传给托管；托管只对**自己的 WPF 线程**调用 `SetThreadDpiAwarenessContext`，不改进程；
+- 托管用 `GetDpiForWindow` 算出缩放，把“原生像素”统一换算成 WPF DIP：窗口位置/尺寸、标题栏、字号、圆角、边距、特效参数都乘 `1/scale`，保证 125%/150%/200% 下与原生矩形对齐；
+- 原生组件窗口不做 `SetWindowRgn` 空区域裁剪：WPF 窗口是独立顶层窗口，天然盖住占位窗口；WPF 失败时占位窗口还能正常显示。
 
-必须绕回组件窗口的线程再抛事件：`NotifySys` 只能在易语言运行时所在线程调用。
+## 9. 效果与动画
 
-## 8. 线程模型
+- 窗口根布局：`Grid` → 发光层 `Border` + 皮肤 `Border`（外边距 = 特效预留）→ `Canvas` + 标题栏；
+- 投影：`DropShadowEffect`；外发光：皮肤下方同尺寸 `Border` + `BlurEffect`；模糊：皮肤自身 `BlurEffect`；
+- 无效果时外边距为 0；
+- 窗口打开：`Opacity` 0→1（160ms）；按钮悬停 1.02、按下 0.98；菜单项悬停底色；均由 `动画 = 真` 控制；
+- 窗口 `AllowsTransparency` 下 `Window` 不允许 `RenderTransform`，动画只作用在内容元素上。
 
-- 易语言 UI 线程：创建/销毁组件、设置属性、接收事件；
-- WPF 专用 STA 线程：`Dispatcher.Run()`，所有 WPF 对象只在该线程创建和修改；
-- 跨线程调用统一 `Dispatcher.Invoke`（同步），避免托管侧出现竞态。
+## 10. 已知限制（M1）
 
-## 9. 编码
+1. 只有 `WPF窗口` 是真正的窗口；其它组件单独使用走原生回退，没有 WPF 外观；
+2. 窗口大小由组件矩形决定，`ResizeMode=NoResize`；
+3. 标题栏 36px 是覆盖层，子组件放在顶部 36px 内会被盖住；
+4. 阴影/发光预留边距，`特效模糊`/`特效深度` 过大时会被裁剪；
+5. 模糊模糊的是窗口自身内容，不是桌面背景；
+6. `WPF窗口` 默认隐藏 `_启动窗口`：直接 `ShowWindow(SW_HIDE)`；WPF 窗口保持设计期组件矩形，不再撑满宿主客户区（否则外围会出现宿主/背景色大白框）；
+7. `磨砂` 在窗口内抓取桌面背景并做两遍 box blur（近似高斯），作为窗口内部背景；窗口特效 margin 不参与磨砂；
+8. 只支持 .NET Framework 4.8 x86；目标机需装 4.8；
+9. 不支持静态编译（未提供 `.lib`）。
 
-- 易语言字符串是 GBK（代码页 936）；
-- 源文件 UTF-8，MSVC 编译加 `/utf-8 /execution-charset:.936`，保证字符串字面量以 GBK 进入 DLL；
-- 跨协议文本统一 `UTF-8` 再 `base64`，避免分隔符与编码歧义。
+## 11. 布局组件限制（A05–A09）
 
-## 10. 生命周期
-
-- 组件窗口销毁（`WM_NCDESTROY`）→ 通知托管销毁对应单元 → 释放 `CUnit`；
-- 支持库卸载（`NL_FREE_LIB_DATA`）→ 停止 CLR 调用、释放全局表；
-- 托管侧在进程退出时由 CLR 回收，不强行 `Shutdown`。
-
-## 11. 已知限制（M0）
-
-1. 组件窗口是矩形子窗口，**没有逐像素透明**，圆角只能在窗口内绘制；
-2. 不是真正的顶层 `Window`：`WPF窗口` 是“窗体外观的容器”，标题栏是画出来的，不参与系统窗口管理；
-3. 每个组件一个 `HwndSource`，几十个组件时内存与合成开销明显；
-4. 只支持 .NET Framework 4.8 x86，目标机需装 4.8（Win10 1903+ 自带）；
-5. 设计期只能看到占位框，真实外观要运行后才可见；
-6. 不支持静态编译（未提供 `.lib`）。
+1. 布局只在运行期生效；设计期仍按组件矩形显示占位框（网格会画列参考虚线），
+   不加载 CLR 预演真实排布；
+2. 网格的单元格固定拉满子组件，暂不支持单元格内边距、独立对齐、子组件固定尺寸；
+3. 停靠布局没有独立「间距」属性，需要间隔时用内边距或嵌套容器；
+4. 布局容器不裁剪子组件：超出容器的子组件仍会画在容器外（与 Canvas 行为一致）；
+5. 子组件归属按设计期中心点计算，运行期移动布局容器不会重新分配归属顺序；
+6. 布局容器背景固定在窗口 `Canvas` 最底层（`ZIndex = -1`），不能盖住其它组件。

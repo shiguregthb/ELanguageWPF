@@ -1,86 +1,129 @@
-// fnetest - 加载 .fne 并检查 GetNewInf 返回的结构是否合理
+// fnetest - 校验 .fne 的 GetNewInf 元数据（不创建窗口）
 #include <windows.h>
 #include <stdio.h>
+#include <string.h>
 #include "lib2.h"
 
-static void PrintUtf8(const char* gbk)
+static int g_fail = 0;
+
+static const char* GbkToUtf8(const char* gbk, char* out, size_t cap)
 {
-    if (gbk == NULL) { printf("(null)"); return; }
+    out[0] = 0;
+    if (gbk == NULL) return out;
     int wlen = MultiByteToWideChar(936, 0, gbk, -1, NULL, 0);
-    if (wlen <= 0) { printf("(bad)"); return; }
-    WCHAR* w = new WCHAR[wlen];
+    if (wlen <= 0) return out;
+    WCHAR* w = (WCHAR*)malloc(sizeof(WCHAR) * wlen);
+    if (!w) return out;
     MultiByteToWideChar(936, 0, gbk, -1, w, wlen);
-    int ulen = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
-    char* u = new char[ulen];
-    WideCharToMultiByte(CP_UTF8, 0, w, -1, u, ulen, NULL, NULL);
-    printf("%s", u);
-    delete[] u;
-    delete[] w;
+    WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL);
+    free(w);
+    return out;
+}
+
+static void Expect(BOOL ok, const char* what)
+{
+    if (!ok)
+    {
+        printf("  [FAIL] %s\n", what);
+        g_fail++;
+    }
 }
 
 int main(int argc, char** argv)
 {
     SetConsoleOutputCP(CP_UTF8);
-    if (argc < 2) { printf("usage: fnetest <fne>\n"); return 2; }
+    if (argc < 2)
+    {
+        printf("usage: fnetest <fne>\n");
+        return 2;
+    }
 
-    HMODULE h = LoadLibraryA(argv[1]);
-    if (!h) { printf("LoadLibrary failed: %lu\n", GetLastError()); return 3; }
+    HMODULE mod = LoadLibraryA(argv[1]);
+    if (!mod)
+    {
+        printf("LoadLibrary failed: %lu\n", GetLastError());
+        return 3;
+    }
 
-    PFN_GET_LIB_INFO fn = (PFN_GET_LIB_INFO)GetProcAddress(h, "GetNewInf");
-    if (!fn) { printf("GetNewInf missing\n"); return 4; }
-
+    PFN_GET_LIB_INFO fn = (PFN_GET_LIB_INFO)GetProcAddress(mod, "GetNewInf");
+    if (!fn)
+    {
+        printf("GetNewInf missing\n");
+        return 4;
+    }
     PLIB_INFO li = fn();
-    if (!li) { printf("GetNewInf returned NULL\n"); return 5; }
+    if (!li)
+    {
+        printf("GetNewInf returned NULL\n");
+        return 5;
+    }
 
-    printf("format=%lu major=%d minor=%d build=%d\n",
-           li->m_dwLibFormatVer, li->m_nMajorVersion, li->m_nMinorVersion, li->m_nBuildNumber);
-    printf("name="); PrintUtf8(li->m_szName); printf("\n");
-    printf("types=%d cmds=%d\n", li->m_nDataTypeCount, li->m_nCmdCount);
+    char name[256], eg[256], ex[512];
+    GbkToUtf8(li->m_szName, name, sizeof(name));
+    printf("library: %s  build=%d  format=%lu\n", name, li->m_nBuildNumber, li->m_dwLibFormatVer);
 
-    for (int i = 0; i < li->m_nDataTypeCount; i++)
+    Expect(li->m_dwLibFormatVer == LIB_FORMAT_VER, "format version");
+    Expect(li->m_nMajorVersion > 0, "major version");
+    Expect(li->m_nDataTypeCount == 17, "17 data types");
+    Expect(li->m_pDataType != NULL, "data type table");
+    Expect(li->m_nCmdCount == 21, "19 commands");
+    Expect(li->m_pCmdsFunc != NULL, "command functions");
+    Expect(li->m_pfnNotify != NULL, "notify function");
+
+    static const int kPropCount[17] = { 38, 23, 38, 31, 24, 23, 20, 23, 20, 20, 20, 23, 35, 24, 20, 20, 31 };
+    static const int kEventCount[16] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+    static const int kCmdCount[17] = { 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1 };
+    static const unsigned kIcon[16] = { 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016 };
+
+    for (int i = 0; i < li->m_nDataTypeCount && i < 16; i++)
     {
         PLIB_DATA_TYPE_INFO t = &li->m_pDataType[i];
-        printf("type[%d] name=", i); PrintUtf8(t->m_szName);
-        printf(" state=0x%08lX cmds=%d props=%d events=%d\n",
-               t->m_dwState, t->m_nCmdCount, t->m_nPropertyCount, t->m_nEventCount);
+        GbkToUtf8(t->m_szName, name, sizeof(name));
+        GbkToUtf8(t->m_szEgName, eg, sizeof(eg));
+        GbkToUtf8(t->m_szExplain, ex, sizeof(ex));
+        printf("type[%d]: %s (%s) props=%d events=%d cmds=%d bitmap=%lu\n",
+               i, name, eg, t->m_nPropertyCount, t->m_nEventCount, t->m_nCmdCount,
+               (unsigned long)t->m_dwUnitBmpID);
+
+        Expect((t->m_dwState & LDT_WIN_UNIT) != 0, "LDT_WIN_UNIT");
+        Expect(t->m_nPropertyCount == kPropCount[i], "property count");
+        Expect(t->m_nEventCount == kEventCount[i], "event count");
+        Expect(t->m_nCmdCount == kCmdCount[i], "command count");
+        Expect(t->m_pfnGetInterface != NULL, "interface entry");
+        Expect(t->m_dwUnitBmpID == kIcon[i], "icon id");
+
+        if (t->m_dwUnitBmpID)
+        {
+            HRSRC r = FindResourceA(mod, MAKEINTRESOURCEA(t->m_dwUnitBmpID), RT_BITMAP);
+            Expect(r != NULL, "icon resource exists");
+        }
 
         for (int p = 0; p < t->m_nPropertyCount; p++)
         {
-            printf("  prop[%d] ", p);
-            PrintUtf8(t->m_pPropertyBegin[p].m_szName);
-            printf(" type=%d\n", t->m_pPropertyBegin[p].m_shtType);
+            Expect(t->m_pPropertyBegin[p].m_szName != NULL, "property name");
+            Expect(t->m_pPropertyBegin[p].m_szEgName != NULL, "property eg name");
         }
+
         for (int e = 0; e < t->m_nEventCount; e++)
         {
-            printf("  event[%d] ", e);
-            PrintUtf8(t->m_pEventBegin[e].m_szName);
-            printf(" args=%d\n", t->m_pEventBegin[e].m_nArgCount);
+            Expect(t->m_pEventBegin[e].m_szName != NULL, "event name");
+            Expect((t->m_pEventBegin[e].m_dwState & EV_IS_VER2) != 0, "event v2 flag");
         }
-    }
 
-    printf("OK\n");
-
-    HMODULE data = LoadLibraryExA(argv[1], NULL, LOAD_LIBRARY_AS_DATAFILE);
-    if (data)
-    {
-        const int ids[3] = { 1001, 1002, 1003 };
-        for (int i = 0; i < 3; i++)
+        for (int c = 0; c < t->m_nCmdCount; c++)
         {
-            HBITMAP bmp = (HBITMAP)LoadImageA(data, MAKEINTRESOURCEA(ids[i]), IMAGE_BITMAP, 0, 0,
-                                              LR_CREATEDIBSECTION);
-            if (bmp)
-            {
-                BITMAP bm;
-                GetObject(bmp, sizeof(bm), &bm);
-                printf("icon %d: %dx%d\n", ids[i], (int)bm.bmWidth, (int)bm.bmHeight);
-                DeleteObject(bmp);
-            }
-            else
-            {
-                printf("icon %d: MISSING\n", ids[i]);
-            }
+            INT idx = t->m_pnCmdsIndex[c];
+            Expect(idx >= 0 && idx < li->m_nCmdCount, "command index range");
+            GbkToUtf8(li->m_pBeginCmdInfo[idx].m_szName, name, sizeof(name));
+            printf("    cmd: %s\n", name);
         }
     }
 
-    return 0;
+    if (g_fail == 0)
+        printf("PASS\n");
+    else
+        printf("FAILED (%d)\n", g_fail);
+
+    FreeLibrary(mod);
+    return g_fail == 0 ? 0 : 1;
 }

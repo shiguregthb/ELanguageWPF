@@ -3,48 +3,45 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 主线段：**A01 WPF窗口 / A02 WPF容器 / A03 WPF按钮**（M0 垂直切片）
-- 后续组件以分支形式在本主线基础上拓展
+- 当前实现：**build 103，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层`（16 类型 / 19 命令）
 
 ## 现在是什么状态
 
 | 项 | 状态 |
 | --- | --- |
-| 架构与组件规格文档 | 完成 |
-| 原生支持库 `.fne`（3 个组件、设计期占位、属性/事件表） | 完成（M0，可编译） |
-| C# WPF 桥接（`ELanguageWPF.Core.dll`，net48 x86） | 完成（M0） |
+| 原生支持库 `.fne`（16 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 103：4 基础组件 + A05–A16；字体/对齐修复） |
+| C# WPF 桥（`ELanguageWPF.Core.dll`，net48 x86） | 完成（异步协议 + 窗口/元素/特效/动画 + 字体/对齐 + 布局排版） |
+| 原生回退（没有 Core.dll / WPF 初始化失败） | 完成，组件仍可显示和交互 |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
-| 结构校验（`fnetest`）、运行时冒烟（`smoke`）、协议模拟（`fnesim`） | 全部通过 |
-| 示例工程（拖放步骤 + 可粘贴代码） | 完成（`samples/A01-A03`） |
-| 易语言 IDE 内实测 | 首次反馈工具箱无组件，已按“位图资源 ID”修复，等待复测 |
-| GitHub 同步 | 完成（`main`） |
+| `fnetest` 结构校验、`fnesim` 协议模拟、`smoke` 冒烟、`demo` 可视化 | 全部通过（含 build 102 v4/v5 旧属性块兼容测试） |
+| 易语言 5.95 IDE：支持库配置显示“16 种数据类型、19 种命令”；支持库树显示 16 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 103） |
+| IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
-详细进度见 [docs/progress.md](docs/progress.md)。
+**总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)。
 
 ## 设计要点（一句话版）
 
-每个组件是一个真实的子窗口（运行时由 WPF `HwndSource` 承载，设计期由原生占位窗口承载）；原生 `.fne` 只负责易语言组件协议，所有 WPF 逻辑在 C# 侧，CLR 按需加载，通过一条极简字符串协议通信。
+组件库是**原生优先**的：`.fne` 自己就是完整可用的窗口组件库，设计期用 GDI 自绘，运行期在 WPF 不可用时也能显示；WPF 就绪后，`WPF窗口` 变成真正的 WPF `Window`，菜单/容器/按钮变成窗口 `Canvas` 上的元素。原生与托管之间用**异步 `PostMessage` 命令 + 回调事件**，任何一侧都不等待另一侧，避免死锁和 IDE 卡死。
 
-完整说明见 [docs/architecture.md](docs/architecture.md)。
+完整说明见 [docs/architecture.md](docs/architecture.md)，窗口模型见 [docs/wpf-native-plan.md](docs/wpf-native-plan.md)，组件规格见 [docs/components.md](docs/components.md)。
 
 ## 目录
 
 ```
 native/     原生支持库（C++ / MSVC x86），产出 ELanguageWPF.fne
-managed/    C# WPF 桥接（.NET Framework 4.8 x86），产出 ELanguageWPF.Core.dll
-docs/       架构、组件规格、路线图、进度
+managed/    C# WPF 桥（.NET Framework 4.8 x86），产出 ELanguageWPF.Core.dll
+docs/       总体清单/进度表、架构、组件规格、路线图、进度、IDE 测试清单
 samples/    易语言示例（拖放步骤 + 可粘贴代码）
-tools/      构建与辅助脚本
+tools/      构建与验证脚本（build.ps1、fnetest、fnesim、smoke、demo）
 ```
-
-示例入口：[samples/A01-A03](samples/A01-A03/README.md)。新增组件见 [docs/contributing.md](docs/contributing.md)。
 
 ## 构建
 
 前置条件：
 
 - Windows 10/11 x64
-- 易语言 5.9x（提供支持库 SDK 头文件，默认 `D:\Language-E\sdk\cpp`）
+- 易语言 5.9x（提供支持库 SDK 头文件，默认 `D:\Language-E\sdk\cpp\elib`）
 - Visual Studio 2022/2026 的 C++ 生成工具（x86）
 - .NET Framework 4.8 参考程序集
 
@@ -54,16 +51,53 @@ set E_LANG_HOME=D:\Language-E
 build.cmd
 ```
 
-或 `powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1`。
+或：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1
+```
 
 产物：
 
 - `build\fne\ELanguageWPF.fne`
 - `build\managed\ELanguageWPF.Core.dll`（构建脚本会复制到 `build\fne`）
-- `build\tools\*.exe`（`fnetest` 结构校验、`smoke` 运行时冒烟、`fnesim` 协议模拟、`demo` 可视化演示）
-- `build\dist\ELanguageWPF-0.1.0.zip`（发布包：`.fne` + `Core.dll`）
+- `build\tools\fnetest.exe` / `fnesim.exe` / `smoke.exe` / `demo.exe`
+- `build\dist\ELanguageWPF-1.0.0.zip`（`.fne` + `Core.dll`）
 
-将 `.fne` 与 `Core.dll` 放在同一目录，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载），即可在工具箱看到组件。
+把 `.fne` 与 `Core.dll` **放在同一目录**，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载）。在“工具 → 支持库配置”里勾选「易语言WPF组件库」，完全重启 IDE 后，支持库树会出现 16 个组件。
+
+## 验证
+
+```bat
+build\tools\fnetest.exe build\fne\ELanguageWPF.fne
+build\tools\fnesim.exe  build\fne\ELanguageWPF.fne
+build\tools\smoke.exe   build\fne\ELanguageWPF.fne
+
+:: 原生回退界面（不加载 WPF）
+build\tools\demo.exe build\fne\ELanguageWPF.fne native
+:: 设计期占位框
+build\tools\demo.exe build\fne\ELanguageWPF.fne design
+:: WPF 真实窗口（自动点按钮/菜单并打印事件）
+build\tools\demo.exe build\fne\ELanguageWPF.fne
+:: 字体与文本对齐
+build\tools\demo.exe build\fne\ELanguageWPF.fne align
+:: 菜单项/字号/菜单磨砂
+build\tools\demo.exe build\fne\ELanguageWPF.fne menu
+:: Aero 磨砂背景
+build\tools\demo.exe build\fne\ELanguageWPF.fne aero
+:: 布局：网格/堆叠/停靠/换行
+build\tools\demo.exe build\fne\ELanguageWPF.fne layout
+:: 布局嵌套
+build\tools\demo.exe build\fne\ELanguageWPF.fne layout2
+:: 布局设计期占位
+build\tools\demo.exe build\fne\ELanguageWPF.fne layoutdesign
+:: 边框
+build\tools\demo.exe build\fne\ELanguageWPF.fne border
+:: 滚动视图（滚轮）
+build\tools\demo.exe build\fne\ELanguageWPF.fne scroll
+:: 分组框/标签页/展开面板/分割条/弹出层
+build\tools\demo.exe build\fne\ELanguageWPF.fne extra
+```
 
 ## 许可
 

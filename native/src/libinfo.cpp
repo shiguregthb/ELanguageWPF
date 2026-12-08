@@ -1,45 +1,34 @@
-// ELanguageWPF - 支持库信息表与命令实现
-#include "fne.h"
+// ELanguageWPF 3 - 支持库元数据、命令表、属性表、事件表
+#include "elwp.h"
 #include <string.h>
 
 // ---------------------------------------------------------------------------
-// 命令实现
+// 命令实现（unit.cpp）
 
-static LPTSTR CmdResultText(PMDATA_INF pRet, const char* text)
-{
-    size_t n = strlen(text) + 1;
-    char* p = (char*)MAlloc(n);
-    if (p)
-        memcpy(p, text, n);
-    pRet->m_pText = p;
-    pRet->m_dtDataType = SDT_TEXT;
-    return p;
-}
-
-extern "C" void __cdecl Cmd_GetHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
-{
-    (void)nArgCount;
-    CUnit* u = UnitFromArg(pArgInf);
-    pRet->m_int = u ? (INT)(INT_PTR)u->hWnd : 0;
-    pRet->m_dtDataType = SDT_INT;
-}
-
-extern "C" void __cdecl Cmd_GetTitle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
-{
-    (void)nArgCount;
-    CUnit* u = UnitFromArg(pArgInf);
-    CmdResultText(pRet, u ? u->prop.title : "");
-}
-
-extern "C" void __cdecl Cmd_GetText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
-{
-    (void)nArgCount;
-    CUnit* u = UnitFromArg(pArgInf);
-    CmdResultText(pRet, u ? u->prop.text : "");
-}
+extern "C" void __cdecl Cmd_GetWindowHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetPanelHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetButtonHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetMenuHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetGridHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetStackHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetDockHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetWrapHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetCanvasHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetBorderHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetScrollHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetGroupHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetTabsHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetExpandHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetSplitHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetPopupHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetLabelHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_EditTabItems(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_EditMenuItems(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetTitle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetText(PMDATA_INF, INT, PMDATA_INF);
 
 // ---------------------------------------------------------------------------
-// 属性表
+// 固定属性（索引 0-7，由易语言系统处理）
 
 #define FIXED_PROPS \
     { _WT("左边"),     _WT("left"),         NULL, UD_INT,    _PROP_OS(OS_ALL), NULL }, \
@@ -51,15 +40,80 @@ extern "C" void __cdecl Cmd_GetText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF p
     { _WT("禁止"),     _WT("disable"),      NULL, UD_BOOL,   _PROP_OS(OS_ALL), NULL }, \
     { _WT("鼠标指针"), _WT("MousePointer"), NULL, UD_CURSOR, _PROP_OS(OS_ALL), NULL }
 
+// 特效属性块（WPF窗口 / WPF按钮 共用）
+static char s_effectPick[] = "无\0" "投影\0" "外发光\0" "模糊\0" "\0";
+static char s_imagePick[]  = "填充\0" "适应\0" "居中\0" "\0";
+static char s_pngPick[]    = "图片文件(*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif|所有文件(*.*)|*.*";
+static char s_orientPick[] = "水平\0" "垂直\0" "\0";
+static char s_frostPick[]  = "整个窗口\0" "仅边框\0" "\0";
+static char s_alignPick[]  = "靠左\0" "居中\0" "靠右\0" "\0";
+static char s_valignPick[] = "顶部\0" "居中\0" "底部\0" "\0";
+static char s_stackPick[]  = "垂直\0" "水平\0" "\0";
+static char s_dockPick[]   = "填充\0" "左\0" "上\0" "右\0" "下\0" "\0";
+static char s_tabPosPick[] = "上方\0" "下方\0" "左侧\0" "右侧\0" "\0";
+static char s_tabTextPick[]= "横排\0" "竖排\0" "\0";
+
+#define EFFECT_PROPS \
+    { _WT("窗口效果"),     _WT("windowEffect"),  _WT("0=无 1=投影 2=外发光 3=模糊"), \
+      UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick }, \
+    { _WT("特效颜色"),     _WT("effectColor"),   _WT("投影/发光/模糊的颜色"), \
+      UD_COLOR,    _PROP_OS(OS_ALL), NULL }, \
+    { _WT("特效模糊"),     _WT("effectBlur"),    _WT("模糊半径（投影模糊、发光半径、模糊强度共用）"), \
+      UD_INT,      _PROP_OS(OS_ALL), NULL }, \
+    { _WT("特效深度"),     _WT("effectDepth"),   _WT("投影偏移距离"), \
+      UD_INT,      _PROP_OS(OS_ALL), NULL }, \
+    { _WT("特效方向"),     _WT("effectDir"),     _WT("投影方向，0-360 度"), \
+      UD_INT,      _PROP_OS(OS_ALL), NULL }, \
+    { _WT("特效不透明度"), _WT("effectOpacity"), _WT("0-100"), \
+      UD_INT,      _PROP_OS(OS_ALL), NULL }, \
+    { _WT("动画"),         _WT("animate"),       _WT("打开淡入、按钮悬停/按下过渡"), \
+      UD_BOOL,     _PROP_OS(OS_ALL), NULL }
+
+// 布局组件共用的外观属性
+#define LAYOUT_SKIN_PROPS \
+    { _WT("背景色"),       _WT("backColor"),   NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("边框色"),       _WT("borderColor"), NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("圆角"),         _WT("radius"),      _WT("像素"),           UD_INT,   _PROP_OS(OS_ALL), NULL }, \
+    { _WT("内边距"),       _WT("padding"),     _WT("像素"),           UD_INT,   _PROP_OS(OS_ALL), NULL }, \
+    { _WT("背景不透明度"), _WT("bgOpacity"),   _WT("0-100，只影响背景"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("跟随DPI"),      _WT("dpiScale"),    _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL }
+
+// 所有子组件共用的“布局附加属性”，由父布局容器读取（追加在属性表末尾）
+#define ATTACHED_LAYOUT_PROPS \
+    { _WT("行"),   _WT("gridRow"),      _WT("网格布局中的行，-1 = 自动"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("列"),   _WT("gridCol"),      _WT("网格布局中的列，-1 = 自动"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("跨行"), _WT("gridRowSpan"),  _WT("占几行"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("跨列"), _WT("gridColSpan"),  _WT("占几列"), UD_INT, _PROP_OS(OS_ALL), NULL }, \
+    { _WT("停靠"), _WT("dock"),         _WT("停靠布局中的位置"), UD_PICK_INT, _PROP_OS(OS_ALL), s_dockPick }, \
+    { _WT("页"),   _WT("page"),         _WT("所属标签页（0 基）"), UD_INT, _PROP_OS(OS_ALL), NULL }
+
 static UNIT_PROPERTY s_winProps[] =
 {
     FIXED_PROPS,
-    { _WT("标题"),   _WT("title"),      _WT("窗口标题栏文字"), UD_TEXT,  _PROP_OS(OS_ALL), NULL },
-    { _WT("背景色"), _WT("backColor"),  NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
-    { _WT("前景色"), _WT("foreColor"),  NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
-    { _WT("圆角"),   _WT("radius"),     _WT("像素"),           UD_INT,   _PROP_OS(OS_ALL), NULL },
-    { _WT("无边框"), _WT("borderless"), _WT("隐藏标题栏"),     UD_BOOL,  _PROP_OS(OS_ALL), NULL },
-    { _WT("边框色"), _WT("borderColor"),NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("标题"),         _WT("title"),        _WT("窗口标题栏文字"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("背景色"),       _WT("backColor"),    NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"),       _WT("foreColor"),    NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),         _WT("radius"),       _WT("像素"),           UD_INT,   _PROP_OS(OS_ALL), NULL },
+    { _WT("无边框"),       _WT("borderless"),   _WT("隐藏标题栏"),     UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框色"),       _WT("borderColor"),  NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("隐藏宿主窗体"), _WT("hideHostForm"), _WT("运行时自动隐藏 _启动窗口"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    EFFECT_PROPS,
+    { _WT("底图"),         _WT("imageFile"),    _WT("PNG 图片文件；设置后自动关闭窗口效果"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("底图模式"),     _WT("imageMode"),    _WT("0=填充 1=适应 2=居中"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
+    { _WT("可移动"),       _WT("movable"),      _WT("是否允许用户拖动窗口"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("最小化按钮"),   _WT("btnMin"),       _WT("显示标题栏最小化按钮"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("最大化按钮"),   _WT("btnMax"),       _WT("显示标题栏最大化/还原按钮"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("关闭按钮"),     _WT("btnClose"),     _WT("显示标题栏关闭按钮"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"),      _WT("dpiScale"),     _WT("按系统 DPI 缩放；关=按原生像素"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("背景不透明度"), _WT("bgOpacity"),    _WT("0-100，只影响背景"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("磨砂"),         _WT("frosted"),      _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("磨砂范围"),     _WT("frostScope"),   _WT("0=整个窗口 1=仅边框/标题栏"), UD_PICK_INT, _PROP_OS(OS_ALL), s_frostPick },
+    { _WT("磨砂边宽"),     _WT("frostWidth"),   _WT("仅边框模式下的宽度（像素）"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),         _WT("fontSize"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),         _WT("fontName"),     _WT("字体名称"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),         _WT("fontBold"),     NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),         _WT("fontItalic"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),       _WT("fontUnderline"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
 };
 
 static UNIT_PROPERTY s_panelProps[] =
@@ -69,6 +123,12 @@ static UNIT_PROPERTY s_panelProps[] =
     { _WT("边框色"), _WT("borderColor"), NULL,        UD_COLOR, _PROP_OS(OS_ALL), NULL },
     { _WT("圆角"),   _WT("radius"),      _WT("像素"), UD_INT,   _PROP_OS(OS_ALL), NULL },
     { _WT("内边距"), _WT("padding"),     _WT("像素"), UD_INT,   _PROP_OS(OS_ALL), NULL },
+    { _WT("底图"),   _WT("imageFile"),   _WT("PNG 图片文件（可空）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("底图模式"), _WT("imageMode"), _WT("0=填充 1=适应 2=居中"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
+    { _WT("背景不透明度"), _WT("bgOpacity"), _WT("0-100，只影响背景"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("磨砂"),   _WT("frosted"),    _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"), _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
 };
 
 static UNIT_PROPERTY s_buttonProps[] =
@@ -80,15 +140,190 @@ static UNIT_PROPERTY s_buttonProps[] =
     { _WT("圆角"),   _WT("radius"),     _WT("像素"), UD_INT,   _PROP_OS(OS_ALL), NULL },
     { _WT("启用"),   _WT("enabled"),    NULL,        UD_BOOL,  _PROP_OS(OS_ALL), NULL },
     { _WT("字号"),   _WT("fontSize"),   _WT("像素"), UD_INT,   _PROP_OS(OS_ALL), NULL },
+    EFFECT_PROPS,
+    { _WT("底图"),   _WT("imageFile"),  _WT("PNG 图片文件（可空）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("底图模式"), _WT("imageMode"), _WT("0=填充 1=适应 2=居中"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
+    { _WT("背景不透明度"), _WT("bgOpacity"), _WT("0-100，只影响背景"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("磨砂"),   _WT("frosted"),    _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"), _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),   _WT("fontName"),   _WT("字体名称"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),   _WT("fontBold"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),   _WT("fontItalic"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"), _WT("fontUnderline"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"), _WT("靠左/居中/靠右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("垂直对齐"), _WT("textValign"), _WT("顶部/居中/底部"), UD_PICK_INT, _PROP_OS(OS_ALL), s_valignPick },
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_menuProps[] =
+{
+    FIXED_PROPS,
+    { _WT("菜单项"), _WT("items"),      _WT("每行一个；行首两个空格=子项"), UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),   _WT("fontSize"),   _WT("像素"),           UD_INT,   _PROP_OS(OS_ALL), NULL },
+    { _WT("背景色"), _WT("backColor"),  NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"), _WT("foreColor"),  NULL,                  UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),   _WT("radius"),     _WT("像素"),           UD_INT,   _PROP_OS(OS_ALL), NULL },
+    { _WT("方向"),   _WT("orientation"),_WT("0=水平 1=垂直"),  UD_PICK_INT, _PROP_OS(OS_ALL), s_orientPick },
+    { _WT("底图"),   _WT("imageFile"),  _WT("PNG 菜单栏底图"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("底图模式"), _WT("imageMode"),_WT("0=填充 1=适应 2=铺满"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
+    { _WT("背景不透明度"), _WT("bgOpacity"), _WT("0-100，只影响菜单背景"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("磨砂"),   _WT("frosted"),    _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("置入标题栏"), _WT("inTitleBar"), _WT("菜单显示在 WPF 窗口标题栏内"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"), _WT("dpiScale"), _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("对齐"),   _WT("align"),     _WT("靠左 / 居中 / 靠右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("字体"),   _WT("fontName"),  _WT("字体名称"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),   _WT("fontBold"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),   _WT("fontItalic"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"), _WT("fontUnderline"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
 };
 
 // ---------------------------------------------------------------------------
-// 事件表
+// 布局组件（A05-A09）
+
+static UNIT_PROPERTY s_gridProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    { _WT("列定义"), _WT("columns"), _WT("逗号分隔：100=固定像素，1*=比例，auto=自动；留空=两等列"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("行定义"), _WT("rows"),    _WT("逗号分隔，规则同列定义；留空=按子组件自动分行"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("列间距"), _WT("gapX"),    _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("行间距"), _WT("gapY"),    _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_stackProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    { _WT("方向"),   _WT("orientation"), _WT("垂直 / 水平"), UD_PICK_INT, _PROP_OS(OS_ALL), s_stackPick },
+    { _WT("间距"),   _WT("spacing"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("拉伸"),   _WT("stretch"),     _WT("子组件拉伸到容器宽度/高度"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_dockProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_wrapProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    { _WT("方向"),     _WT("orientation"), _WT("垂直 / 水平"), UD_PICK_INT, _PROP_OS(OS_ALL), s_stackPick },
+    { _WT("水平间距"), _WT("gapX"),        _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("垂直间距"), _WT("gapY"),        _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_canvasProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_borderProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_labelProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文本"),   _WT("text"),      NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),   _WT("fontName"),  NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),   _WT("fontSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),   _WT("bold"),      NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),   _WT("italic"),    NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"), _WT("underline"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("水平对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("垂直对齐"), _WT("textValign"), _WT("上/中/下"), UD_PICK_INT, _PROP_OS(OS_ALL), s_valignPick },
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+static UNIT_PROPERTY s_scrollProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_groupProps[] =
+{
+    FIXED_PROPS,
+    { _WT("标题"),   _WT("title"),     _WT("分组标题"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),   _WT("fontSize"),  _WT("像素"),     UD_INT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"), _WT("foreColor"), NULL,            UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_tabsProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    { _WT("当前页（0 基）"), _WT("tabIndex"), _WT("从 0 开始的页索引"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("标签项"), _WT("tabItems"), _WT("每行一个标签；默认 标签1/2/3"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头方向"), _WT("headerPos"), _WT("上方/下方/左侧/右侧"), UD_PICK_INT, _PROP_OS(OS_ALL), s_tabPosPick },
+    { _WT("表头文字"), _WT("textVert"), _WT("横排/竖排"), UD_PICK_INT, _PROP_OS(OS_ALL), s_tabTextPick },
+    { _WT("隐藏表头"), _WT("hideHeader"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头背景色"), _WT("headerBg"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头选中色"), _WT("headerSel"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头文字色"), _WT("headerFg"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头图片"), _WT("headerImage"), _WT("PNG 表头底图"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("标签页底色"), _WT("pageBg"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("默认配色"), _WT("defaultColors"), _WT("真=使用内置默认配色，忽略上面颜色"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头宽度"), _WT("headerWidth"), _WT("像素，0=自动"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("表头高度"), _WT("headerHeight"), _WT("像素，0=自动"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("管理标签页"), _WT("manageTabs"), _WT("设为“真”打开标题管理窗口（自动复位）"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示翻页按钮"), _WT("headerNav"), _WT("表头两端显示 ◀ ▶/▲ ▼"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_expandProps[] =
+{
+    FIXED_PROPS,
+    { _WT("标题"),   _WT("title"),     _WT("展开面板标题"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),   _WT("fontSize"),  _WT("像素"),         UD_INT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"), _WT("foreColor"), NULL,                UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("展开"),   _WT("expanded"),  _WT("是否展开"),     UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_splitProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+static UNIT_PROPERTY s_popupProps[] =
+{
+    FIXED_PROPS,
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+};
+
+// ---------------------------------------------------------------------------
+// 事件
 
 static EVENT_ARG_INFO2 s_sizeArgs[] =
 {
     { _WT("宽度"), _WT("改变后的宽度"), 0, SDT_INT },
     { _WT("高度"), _WT("改变后的高度"), 0, SDT_INT },
+};
+
+static EVENT_ARG_INFO2 s_menuArgs[] =
+{
+    { _WT("索引"), _WT("顶层菜单项索引（从 0 开始）；子项单击时仍是其顶层父项的索引"), 0, SDT_INT },
+    { _WT("文本"), _WT("顶层项为自身文本；子项为 父项/子项，例如 文件/新建"), 0, SDT_TEXT },
 };
 
 static EVENT_INFO2 s_winEvents[] =
@@ -101,45 +336,137 @@ static EVENT_INFO2 s_panelEvents[] =
     { _WT("被单击"), _WT("在面板空白处单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
 };
 
+static EVENT_INFO2 s_labelEvents[] =
+{
+    { _WT("被单击"), _WT("标签被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
 };
 
+static EVENT_INFO2 s_menuEvents[] =
+{
+    { _WT("菜单项被单击"), _WT("菜单栏中的菜单项被单击时触发"), EV_IS_VER2, 2, s_menuArgs, _SDT_NULL },
+};
+
+static EVENT_ARG_INFO2 s_intArgs[] =
+{
+    { _WT("值"), _WT("新的索引/状态/位置"), 0, SDT_INT },
+};
+
+static EVENT_INFO2 s_tabsEvents[] =
+{
+    { _WT("页改变"), _WT("当前页变化后触发，参数为新的页索引"), EV_IS_VER2, 1, s_intArgs, _SDT_NULL },
+};
+
+static EVENT_INFO2 s_expandEvents[] =
+{
+    { _WT("展开改变"), _WT("展开/收起后触发，参数 1=展开 0=收起"), EV_IS_VER2, 1, s_intArgs, _SDT_NULL },
+};
+
+static EVENT_INFO2 s_splitEvents[] =
+{
+    { _WT("位置改变"), _WT("拖动结束后触发，参数为新位置（屏幕像素）"), EV_IS_VER2, 1, s_intArgs, _SDT_NULL },
+};
+
 // ---------------------------------------------------------------------------
-// 命令表
+// 命令（全部为成员命令，category = -1）
 
 static CMD_INFO s_cmds[] =
 {
-    { _WT("取窗口句柄"), _WT("GetWindowHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取容器句柄"), _WT("GetPanelHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取按钮句柄"), _WT("GetButtonHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取标题"), _WT("GetTitle"),  _WT("返回窗口标题"),     -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取文本"), _WT("GetText"),   _WT("返回按钮文本"),     -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取窗口句柄"), _WT("GetWindowHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取容器句柄"), _WT("GetPanelHandle"),  _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取按钮句柄"), _WT("GetButtonHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取菜单句柄"), _WT("GetMenuHandle"),   _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取网格句柄"), _WT("GetGridHandle"),   _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取堆叠句柄"), _WT("GetStackHandle"),  _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取停靠句柄"), _WT("GetDockHandle"),   _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取换行句柄"), _WT("GetWrapHandle"),   _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取画布句柄"), _WT("GetCanvasHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("管理菜单项"), _WT("EditMenuItems"),   _WT("打开菜单项编辑器（新增顶层/子项/删除）"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取标题"),     _WT("GetTitle"),        _WT("返回窗口标题"),     -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取文本"),     _WT("GetText"),         _WT("返回按钮文本"),     -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取边框句柄"), _WT("GetBorderHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取滚动句柄"), _WT("GetScrollHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取分组句柄"), _WT("GetGroupHandle"),  _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取标签页句柄"), _WT("GetTabsHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取展开句柄"), _WT("GetExpandHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取分割句柄"), _WT("GetSplitHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取弹出层句柄"), _WT("GetPopupHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT,  0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("管理标签页"), _WT("EditTabItems"), _WT("打开标签页标题编辑器，返回标签项文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取标签句柄"), _WT("GetLabelHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
 {
-    Cmd_GetHandle,
-    Cmd_GetHandle,
-    Cmd_GetHandle,
+    Cmd_GetWindowHandle,
+    Cmd_GetPanelHandle,
+    Cmd_GetButtonHandle,
+    Cmd_GetMenuHandle,
+    Cmd_GetGridHandle,
+    Cmd_GetStackHandle,
+    Cmd_GetDockHandle,
+    Cmd_GetWrapHandle,
+    Cmd_GetCanvasHandle,
+    Cmd_EditMenuItems,
     Cmd_GetTitle,
     Cmd_GetText,
+    Cmd_GetBorderHandle,
+    Cmd_GetScrollHandle,
+    Cmd_GetGroupHandle,
+    Cmd_GetTabsHandle,
+    Cmd_GetExpandHandle,
+    Cmd_GetSplitHandle,
+    Cmd_GetPopupHandle,
+    Cmd_EditTabItems,
+    Cmd_GetLabelHandle,
 };
 
 static const char* const s_cmdNames[] =
 {
-    "Cmd_GetHandle",
-    "Cmd_GetHandle",
-    "Cmd_GetHandle",
+    "Cmd_GetWindowHandle",
+    "Cmd_GetPanelHandle",
+    "Cmd_GetButtonHandle",
+    "Cmd_GetMenuHandle",
+    "Cmd_GetGridHandle",
+    "Cmd_GetStackHandle",
+    "Cmd_GetDockHandle",
+    "Cmd_GetWrapHandle",
+    "Cmd_GetCanvasHandle",
+    "Cmd_EditMenuItems",
     "Cmd_GetTitle",
     "Cmd_GetText",
+    "Cmd_GetBorderHandle",
+    "Cmd_GetScrollHandle",
+    "Cmd_GetGroupHandle",
+    "Cmd_GetTabsHandle",
+    "Cmd_GetExpandHandle",
+    "Cmd_GetSplitHandle",
+    "Cmd_GetPopupHandle",
+    "Cmd_EditTabItems",
+    "Cmd_GetLabelHandle",
     NULL,
 };
 
-static INT s_winCmdIdx[]   = { 0, 3 };
-static INT s_panelCmdIdx[] = { 1 };
-static INT s_buttonCmdIdx[] = { 2, 4 };
+static INT s_winCmdIdx[]    = { 0, 10 };
+static INT s_panelCmdIdx[]  = { 1 };
+static INT s_buttonCmdIdx[] = { 2, 11 };
+static INT s_menuCmdIdx[]   = { 3, 9 };
+static INT s_gridCmdIdx[]   = { 4 };
+static INT s_stackCmdIdx[]  = { 5 };
+static INT s_dockCmdIdx[]   = { 6 };
+static INT s_wrapCmdIdx[]   = { 7 };
+static INT s_canvasCmdIdx[] = { 8 };
+static INT s_borderCmdIdx[] = { 12 };
+static INT s_scrollCmdIdx[] = { 13 };
+static INT s_groupCmdIdx[]  = { 14 };
+static INT s_tabsCmdIdx[]   = { 15, 19 };
+static INT s_expandCmdIdx[] = { 16 };
+static INT s_splitCmdIdx[]  = { 17 };
+static INT s_popupCmdIdx[]  = { 18 };
+static INT s_labelCmdIdx[]  = { 20 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -147,10 +474,10 @@ static INT s_buttonCmdIdx[] = { 2, 4 };
 static LIB_DATA_TYPE_INFO s_dataTypes[] =
 {
     {
-        _WT("WPF窗口"), _WT("WpfWindow"), _WT("WPF 窗体外观容器"), 
+        _WT("WPF窗口"), _WT("WpfWindow"), _WT("原生 WPF 窗口：菜单/容器/按钮的真正宿主"),
         2, s_winCmdIdx, LDT_WIN_UNIT, 1001,
         1, s_winEvents,
-        14, s_winProps,
+        38, s_winProps,
         Interface_Window,
         0, NULL,
     },
@@ -158,7 +485,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF容器"), _WT("WpfPanel"), _WT("WPF 圆角面板容器"),
         1, s_panelCmdIdx, LDT_WIN_UNIT, 1002,
         1, s_panelEvents,
-        12, s_panelProps,
+        23, s_panelProps,
         Interface_Panel,
         0, NULL,
     },
@@ -166,8 +493,120 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF按钮"), _WT("WpfButton"), _WT("WPF 按钮"),
         2, s_buttonCmdIdx, LDT_WIN_UNIT, 1003,
         1, s_buttonEvents,
-        14, s_buttonProps,
+        38, s_buttonProps,
         Interface_Button,
+        0, NULL,
+    },
+    {
+        _WT("WPF菜单"), _WT("WpfMenu"), _WT("WPF 菜单栏"),
+        2, s_menuCmdIdx, LDT_WIN_UNIT, 1004,
+        1, s_menuEvents,
+        31, s_menuProps,
+        Interface_Menu,
+        0, NULL,
+    },
+    {
+        _WT("WPF网格布局"), _WT("WpfGrid"), _WT("按行/列摆放子组件的网格布局"),
+        1, s_gridCmdIdx, LDT_WIN_UNIT, 1005,
+        1, s_panelEvents,
+        24, s_gridProps,
+        Interface_Grid,
+        0, NULL,
+    },
+    {
+        _WT("WPF堆叠布局"), _WT("WpfStack"), _WT("垂直/水平依次排列子组件的堆叠布局"),
+        1, s_stackCmdIdx, LDT_WIN_UNIT, 1006,
+        1, s_panelEvents,
+        23, s_stackProps,
+        Interface_Stack,
+        0, NULL,
+    },
+    {
+        _WT("WPF停靠布局"), _WT("WpfDock"), _WT("子组件按 左/上/右/下/填充 停靠的布局"),
+        1, s_dockCmdIdx, LDT_WIN_UNIT, 1007,
+        1, s_panelEvents,
+        20, s_dockProps,
+        Interface_Dock,
+        0, NULL,
+    },
+    {
+        _WT("WPF换行布局"), _WT("WpfWrap"), _WT("排满一行后自动换行的布局"),
+        1, s_wrapCmdIdx, LDT_WIN_UNIT, 1008,
+        1, s_panelEvents,
+        23, s_wrapProps,
+        Interface_Wrap,
+        0, NULL,
+    },
+    {
+        _WT("WPF画布"), _WT("WpfCanvas"), _WT("保持子组件绝对坐标的画布容器"),
+        1, s_canvasCmdIdx, LDT_WIN_UNIT, 1009,
+        1, s_panelEvents,
+        20, s_canvasProps,
+        Interface_Canvas,
+        0, NULL,
+    },
+    {
+        _WT("WPF边框"), _WT("WpfBorder"), _WT("带背景/边框/圆角的装饰边框（不改变子组件位置）"),
+        1, s_borderCmdIdx, LDT_WIN_UNIT, 1010,
+        1, s_panelEvents,
+        20, s_borderProps,
+        Interface_Border,
+        0, NULL,
+    },
+    {
+        _WT("WPF滚动视图"), _WT("WpfScroll"), _WT("纵向滚动容器：裁剪子组件，滚轮/滚动条滚动"),
+        1, s_scrollCmdIdx, LDT_WIN_UNIT, 1011,
+        1, s_panelEvents,
+        20, s_scrollProps,
+        Interface_Scroll,
+        0, NULL,
+    },
+    {
+        _WT("WPF分组框"), _WT("WpfGroup"), _WT("带标题的圆角分组框"),
+        1, s_groupCmdIdx, LDT_WIN_UNIT, 1012,
+        1, s_panelEvents,
+        23, s_groupProps,
+        Interface_Group,
+        0, NULL,
+    },
+    {
+        _WT("WPF标签页"), _WT("WpfTabs"), _WT("顶部标签栏，点击标签触发「页改变」"),
+        2, s_tabsCmdIdx, LDT_WIN_UNIT, 1013,
+        1, s_tabsEvents,
+        35, s_tabsProps,
+        Interface_Tabs,
+        0, NULL,
+    },
+    {
+        _WT("WPF展开面板"), _WT("WpfExpand"), _WT("可展开/收起的标题面板，收起时隐藏内部组件"),
+        1, s_expandCmdIdx, LDT_WIN_UNIT, 1014,
+        1, s_expandEvents,
+        24, s_expandProps,
+        Interface_Expand,
+        0, NULL,
+    },
+    {
+        _WT("WPF分割条"), _WT("WpfSplit"), _WT("可拖动分割条，拖动结束触发「位置改变」"),
+        1, s_splitCmdIdx, LDT_WIN_UNIT, 1015,
+        1, s_splitEvents,
+        20, s_splitProps,
+        Interface_Split,
+        0, NULL,
+    },
+    {
+        _WT("WPF弹出层"), _WT("WpfPopup"), _WT("置顶显示/隐藏的浮层容器"),
+        1, s_popupCmdIdx, LDT_WIN_UNIT, 1016,
+        1, s_panelEvents,
+        20, s_popupProps,
+        Interface_Popup,
+        0, NULL,
+    },
+    {
+        _WT("WPF标签"), _WT("WpfLabel"), _WT("显示文字的标签"),
+        1, s_labelCmdIdx, LDT_WIN_UNIT, 1017,
+        1, s_labelEvents,
+        31, s_labelProps,
+        Interface_Label,
         0, NULL,
     },
 };
@@ -182,11 +621,11 @@ static LIB_INFO s_libInfo =
     LIB_FORMAT_VER,
     _T("7E2F4C1A9B3D4A6E8C215D0F1B2A3C4D"),
     1, 0,
-    22,
+    ELWP_BUILD,
     3, 0, 3, 0,
     _T("易语言WPF组件库"),
-    1,
-    _WT("以 WPF 渲染的易语言窗口组件（M0：窗口/容器/按钮）"),
+    __GBK_LANG_VER,
+    _WT("以 WPF 渲染的易语言窗口组件（窗口/菜单/容器/按钮 + 网格/堆叠/停靠/换行/画布）"),
     NULL,
     _WT("ELanguageWPF 项目组"),
     _WT(""),
@@ -215,18 +654,19 @@ static LIB_INFO s_libInfo =
 
 extern "C" __declspec(dllexport) PLIB_INFO WINAPI GetNewInf()
 {
-    Trace("GetNewInf build=%d types=%d", s_libInfo.m_nBuildNumber, s_libInfo.m_nDataTypeCount);
+    Trace("GetNewInf build=%d types=%d", ELWP_BUILD,
+          (int)(sizeof(s_dataTypes) / sizeof(s_dataTypes[0])));
     return &s_libInfo;
 }
 
 static INT WINAPI ELWP_Notify(INT nMsg, DWORD dwParam1, DWORD dwParam2)
 {
     (void)dwParam2;
-    Trace("notify %d", nMsg);
     switch (nMsg)
     {
     case NL_SYS_NOTIFY_FUNCTION:
         g_notifySys = (PFN_NOTIFY_SYS)dwParam1;
+        Trace("notify sys function set");
         return NR_OK;
     case NL_FREE_LIB_DATA:
         return NR_OK;
@@ -240,15 +680,4 @@ static INT WINAPI ELWP_Notify(INT nMsg, DWORD dwParam1, DWORD dwParam2)
         return NR_OK;
     }
     return NR_OK;
-}
-
-BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)
-{
-    (void)reserved;
-    if (reason == DLL_PROCESS_ATTACH)
-    {
-        g_hInst = hInst;
-        DisableThreadLibraryCalls(hInst);
-    }
-    return TRUE;
 }

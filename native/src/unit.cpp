@@ -1,26 +1,64 @@
-// ELanguageWPF - 组件窗口、属性与事件
-#include "fne.h"
-#include <string.h>
-#include <stdarg.h>
+// ELanguageWPF 3 - 组件窗口、属性、事件与接口
+//
+// 设计原则（与旧实现彻底切割）：
+//   1. 原生窗口先保证“能用”：设计期自绘占位框，运行期在 WPF 不可用时也能自绘；
+//   2. 所有跨线程调用都是异步 PostMessage，绝不在 UI 线程等待 WPF；
+//   3. HUNIT 只使用 NAS_CREATE_CWND_OBJECT_FROM_HWND 创建的系统 CWnd*；
+//   4. 不修改进程 DPI 感知级别，不占用 GWLP_USERDATA。
+#include "elwp.h"
+
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
+#include <windowsx.h>
+#pragma comment(lib, "advapi32.lib")
+
+static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+static BOOL    IsBindContainer(INT kind);
+static CUnit*  FindBindParent(CUnit* child, CUnit* box, const RECT& boxOld);
+static CUnit*  FindBindParentAt(CUnit* child);
+static BOOL    EditTabItems(CUnit* u);
+static void    RememberPage(DWORD formId, DWORD unitId, INT page);
+static INT     RecallPage(DWORD formId, DWORD unitId);
+static INT     LoadPageFromRegistry(DWORD formId, DWORD unitId);
+
+static CUnit*  FindOwnerTab(CUnit* child);
+static void    ApplyTabPageChildren(CUnit* tab);
+static void    MoveBoundChildren(CUnit* box, const RECT& oldRc, const RECT& newRc);
 
 HINSTANCE      g_hInst = NULL;
 PFN_NOTIFY_SYS g_notifySys = NULL;
+static INT     s_hostChange = 0;   // 内部显隐宿主时抑制子窗口的可视同步
 
-static const char* kUnitClass = "ELanguageWPF.UnitWnd";
-static BOOL        s_classReady = FALSE;
-static int         s_trace = -1;
+// ---------------------------------------------------------------------------
+// 诊断
 
-// 诊断跟踪：设置环境变量 ELWP_TRACE=1 后写入 %TEMP%\ELanguageWPF-trace.log
+static int s_trace = -1;
+
+// 某些环境（壳/手工映射）下 DllMain 可能没有正常执行，g_hInst 为空。
+// 用本模块内的函数地址反查 HMODULE，保证类注册、日志、Core.dll 路径都正确。
+HMODULE SelfModule()
+{
+    if (g_hInst != NULL)
+        return g_hInst;
+    HMODULE mod = NULL;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                       GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       (LPCSTR)&Trace, &mod);
+    return mod;
+}
+
 void Trace(const char* fmt, ...)
 {
     if (s_trace < 0)
     {
-        const char* v = getenv("ELWP_TRACE");
-        s_trace = (v && v[0] == '0') ? 0 : 1;   // 默认开启，便于定位设计期问题
+        char v[16] = { 0 };
+        DWORD n = GetEnvironmentVariableA("ELWP_TRACE", v, sizeof(v));
+        s_trace = (n > 0 && v[0] == '1') ? 1 : 0;
     }
-    if (!s_trace)
+    if (!s_trace || SelfModule() == NULL)
         return;
 
     char buf[768];
@@ -29,8 +67,8 @@ void Trace(const char* fmt, ...)
     vsnprintf_s(buf, sizeof(buf), _TRUNCATE, fmt, ap);
     va_end(ap);
 
-    char path[MAX_PATH];
-    GetModuleFileNameA(g_hInst, path, MAX_PATH);
+    char path[MAX_PATH] = { 0 };
+    GetModuleFileNameA(SelfModule(), path, MAX_PATH);
     char* slash = strrchr(path, '\\');
     if (slash) slash[1] = 0;
     lstrcatA(path, "ELanguageWPF-trace.log");
@@ -49,7 +87,7 @@ void Trace(const char* fmt, ...)
 }
 
 // ---------------------------------------------------------------------------
-// 基础工具
+// 与易运行时交互的基础服务
 
 INT WINAPI NotifySys(INT nMsg, DWORD dwParam1, DWORD dwParam2)
 {
@@ -58,195 +96,153 @@ INT WINAPI NotifySys(INT nMsg, DWORD dwParam1, DWORD dwParam2)
     return g_notifySys(nMsg, dwParam1, dwParam2);
 }
 
-void* MAlloc(size_t n)
+void* SysAlloc(size_t n)
 {
-    return (void*)NotifySys(NRS_MALLOC, (DWORD)n, 0);
+    void* p = (void*)(INT_PTR)NotifySys(NRS_MALLOC, (DWORD)n, 0);
+    if (p == NULL && g_notifySys == NULL)
+        p = malloc(n);
+    return p;
 }
 
-void MFree(void* p)
+void SysFree(void* p)
 {
-    if (p)
-        NotifySys(NRS_MFREE, (DWORD)p, 0);
+    if (p == NULL)
+        return;
+    if (g_notifySys)
+        NotifySys(NRS_MFREE, (DWORD)(INT_PTR)p, 0);
+    else
+        free(p);
 }
 
-void CopyText(char* dst, size_t cap, const char* src)
+void CopyGbk(char* dst, size_t cap, const char* src)
 {
     if (dst == NULL || cap == 0)
         return;
-    dst[0] = '\0';
+    dst[0] = 0;
     if (src == NULL)
         return;
-    lstrcpynA(dst, src, (int)cap);
-    dst[cap - 1] = '\0';
+
+    size_t n = strlen(src);
+    BOOL truncated = FALSE;
+    if (n >= cap)
+    {
+        n = cap - 1;
+        truncated = TRUE;
+    }
+
+    // 只在确实截断时检查是否切开了 GBK 双字节字符
+    if (truncated)
+    {
+        size_t i = 0;
+        while (i < n)
+        {
+            BYTE b = (BYTE)src[i];
+            if (b >= 0x81 && b <= 0xFE)
+            {
+                if (i + 1 >= n)
+                {
+                    n = i;
+                    break;
+                }
+                i += 2;
+            }
+            else
+            {
+                i++;
+            }
+        }
+    }
+
+    memcpy(dst, src, n);
+    dst[n] = 0;
 }
 
-static CUnit* FindUnitByIDs(DWORD formId, DWORD unitId);
-
-CUnit* UnitFromArg(PMDATA_INF pArgInf)
+char* CloneGbkText(const char* text)
 {
-    if (pArgInf == NULL)
+    if (text == NULL || text[0] == 0)
         return NULL;
-    return FindUnitByIDs(pArgInf[0].m_unit.m_dwFormID,
-                         pArgInf[0].m_unit.m_dwUnitID);
+    size_t n = strlen(text);
+    char* p = (char*)SysAlloc(n + 1);
+    if (p)
+        memcpy(p, text, n + 1);
+    return p;
 }
 
 // ---------------------------------------------------------------------------
-// 组件注册表
+// 注册表
 
-#define ELWP_MAX_UNITS 512
+#define ELWP_MAX_UNITS 1024
 static CUnit*           s_units[ELWP_MAX_UNITS];
-static INT              s_unitCount = 0;
+static INT              s_count = 0;
 static CRITICAL_SECTION s_lock;
-static BOOL             s_lockReady = FALSE;
+static INIT_ONCE        s_once = INIT_ONCE_STATIC_INIT;
 
-static void EnsureLock()
+static BOOL CALLBACK InitLock(PINIT_ONCE, PVOID, PVOID*)
 {
-    if (!s_lockReady)
-    {
-        InitializeCriticalSection(&s_lock);
-        s_lockReady = TRUE;
-    }
+    InitializeCriticalSection(&s_lock);
+    return TRUE;
+}
+
+static void Lock()
+{
+    InitOnceExecuteOnce(&s_once, InitLock, NULL, NULL);
+    EnterCriticalSection(&s_lock);
+}
+
+static void Unlock()
+{
+    LeaveCriticalSection(&s_lock);
 }
 
 void RegisterUnit(CUnit* u)
 {
-    EnsureLock();
-    EnterCriticalSection(&s_lock);
-    if (s_unitCount < ELWP_MAX_UNITS)
-        s_units[s_unitCount++] = u;
-    LeaveCriticalSection(&s_lock);
+    if (u == NULL)
+        return;
+    Lock();
+    if (s_count < ELWP_MAX_UNITS)
+        s_units[s_count++] = u;
+    Unlock();
 }
 
 void UnregisterUnit(CUnit* u)
 {
-    if (!s_lockReady)
+    if (u == NULL)
         return;
-    EnterCriticalSection(&s_lock);
-    for (INT i = 0; i < s_unitCount; i++)
+    Lock();
+    for (INT i = 0; i < s_count; i++)
     {
         if (s_units[i] == u)
         {
-            s_units[i] = s_units[--s_unitCount];
+            s_units[i] = s_units[--s_count];
             break;
         }
     }
-    LeaveCriticalSection(&s_lock);
+    Unlock();
 }
 
-CUnit* FindUnitByBridge(INT bridgeHandle)
+CUnit* UnitByHandle(HUNIT h)
 {
-    if (bridgeHandle == 0 || !s_lockReady)
+    if (h == 0)
         return NULL;
     CUnit* found = NULL;
-    EnterCriticalSection(&s_lock);
-    for (INT i = 0; i < s_unitCount; i++)
+    Lock();
+    for (INT i = 0; i < s_count; i++)
     {
-        if (s_units[i]->bridge == bridgeHandle)
+        if (s_units[i]->eunit == h)
         {
             found = s_units[i];
             break;
         }
     }
-    LeaveCriticalSection(&s_lock);
+    Unlock();
     return found;
 }
 
-// 回调线程使用：只取窗口句柄，避免持锁后再解引用
-HWND FindHwndByBridge(INT bridgeHandle)
+CUnit* UnitByIds(DWORD formId, DWORD unitId)
 {
-    if (bridgeHandle == 0 || !s_lockReady)
-        return NULL;
-    HWND hWnd = NULL;
-    EnterCriticalSection(&s_lock);
-    for (INT i = 0; i < s_unitCount; i++)
-    {
-        if (s_units[i]->bridge == bridgeHandle)
-        {
-            hWnd = s_units[i]->hWnd;
-            break;
-        }
-    }
-    LeaveCriticalSection(&s_lock);
-    return hWnd;
-}
-
-// 按 HUNIT（易系统 CWnd*）反查组件：所有接口回调收到的是这个句柄，不是 CUnit*
-CUnit* FindUnitByHUnit(HUNIT hUnit)
-{
-    if (hUnit == 0 || !s_lockReady)
-        return NULL;
     CUnit* found = NULL;
-    EnterCriticalSection(&s_lock);
-    for (INT i = 0; i < s_unitCount; i++)
-    {
-        if (s_units[i]->eUnit == hUnit)
-        {
-            found = s_units[i];
-            break;
-        }
-    }
-    LeaveCriticalSection(&s_lock);
-    return found;
-}
-
-// 按 formID/unitID 查（成员命令、事件都用它）
-// 给窗口设置圆角区域：子窗口没有逐像素透明，只能靠窗口区域把四角挖掉
-void ApplyWindowRegion(HWND h, int w, int hgt, int radius)
-{
-    if (h == NULL) return;
-    if (radius <= 0 || w <= 0 || hgt <= 0)
-    {
-        SetWindowRgn(h, NULL, TRUE);
-        return;
-    }
-    HRGN rgn = CreateRoundRectRgn(0, 0, w + 1, hgt + 1, radius * 2, radius * 2);
-    if (rgn == NULL) return;
-    if (!SetWindowRgn(h, rgn, TRUE))
-        DeleteObject(rgn);
-}
-
-// 采样组件四周的屏幕颜色：按钮叠在容器上时也能取到容器底色，而不是父窗体底色
-static COLORREF SampleSurroundColor(HWND hWnd)
-{
-    RECT wr;
-    GetWindowRect(hWnd, &wr);
-    HDC sdc = GetDC(NULL);
-    if (sdc == NULL) return RGB(240, 240, 240);
-    POINT pts[8] =
-    {
-        { wr.left - 3, wr.top + 3 }, { wr.right + 3, wr.top + 3 },
-        { wr.left - 3, wr.bottom - 3 }, { wr.right + 3, wr.bottom - 3 },
-        { wr.left + 3, wr.top - 3 }, { wr.right - 3, wr.top - 3 },
-        { wr.left + 3, wr.bottom + 3 }, { wr.right - 3, wr.bottom + 3 }
-    };
-    COLORREF vals[8];
-    int n = 0;
-    for (int i = 0; i < 8; i++)
-    {
-        COLORREF c = GetPixel(sdc, pts[i].x, pts[i].y);
-        if (c != CLR_INVALID)
-            vals[n++] = c;
-    }
-    ReleaseDC(NULL, sdc);
-    if (n == 0) return RGB(240, 240, 240);
-    int best = 0, bestCount = 0;
-    for (int i = 0; i < n; i++)
-    {
-        int cnt = 0;
-        for (int j = 0; j < n; j++)
-            if (vals[j] == vals[i]) cnt++;
-        if (cnt > bestCount) { bestCount = cnt; best = i; }
-    }
-    return vals[best];
-}
-
-CUnit* FindUnitByIDs(DWORD formId, DWORD unitId)
-{
-    if (!s_lockReady)
-        return NULL;
-    CUnit* found = NULL;
-    EnterCriticalSection(&s_lock);
-    for (INT i = 0; i < s_unitCount; i++)
+    Lock();
+    for (INT i = 0; i < s_count; i++)
     {
         if (s_units[i]->formId == formId && s_units[i]->unitId == unitId)
         {
@@ -254,74 +250,342 @@ CUnit* FindUnitByIDs(DWORD formId, DWORD unitId)
             break;
         }
     }
-    LeaveCriticalSection(&s_lock);
+    Unlock();
     return found;
 }
 
-// 窗口过程里由 HWND 反查组件指针。
-// 注意：不能用 GWLP_USERDATA 存放，易语言的设计器/运行时会占用该槽位。
-CUnit* FindUnitByHwnd(HWND hWnd)
+CUnit* UnitByHwnd(HWND hwnd)
 {
-    if (hWnd == NULL || !s_lockReady)
+    if (hwnd == NULL)
         return NULL;
     CUnit* found = NULL;
-    EnterCriticalSection(&s_lock);
-    for (INT i = 0; i < s_unitCount; i++)
+    Lock();
+    for (INT i = 0; i < s_count; i++)
     {
-        if (s_units[i]->hWnd == hWnd)
+        if (s_units[i]->hwnd == hwnd)
         {
             found = s_units[i];
             break;
         }
     }
-    LeaveCriticalSection(&s_lock);
+    Unlock();
     return found;
 }
 
+HWND HwndByBridge(INT bridgeId)
+{
+    if (bridgeId == 0)
+        return NULL;
+    HWND h = NULL;
+    Lock();
+    for (INT i = 0; i < s_count; i++)
+    {
+        if (s_units[i]->bridgeId == bridgeId)
+        {
+            h = s_units[i]->hwnd;
+            break;
+        }
+    }
+    Unlock();
+    return h;
+}
+
+static CUnit* UnitFromArg(PMDATA_INF pArgInf)
+{
+    if (pArgInf == NULL)
+        return NULL;
+    return UnitByIds(pArgInf[0].m_unit.m_dwFormID, pArgInf[0].m_unit.m_dwUnitID);
+}
+
+static BOOL IsLayoutKind(INT kind)
+{
+    return kind >= K_GRID && kind <= K_CANVAS;
+}
+
 // ---------------------------------------------------------------------------
-// 默认值与属性映射
+// 默认值 / 属性映射
+
+static void ClampText(char* p, size_t cap)
+{
+    if (p == NULL || cap == 0)
+        return;
+    p[cap - 1] = 0;
+}
+
+static void ClampProps(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->prop.radius < 0)        u->prop.radius = 0;
+    if (u->prop.radius > 64)       u->prop.radius = 64;
+    if (u->prop.padding < 0)       u->prop.padding = 0;
+    if (u->prop.padding > 64)      u->prop.padding = 64;
+    if (u->prop.fontSize < 6)      u->prop.fontSize = 6;
+    if (u->prop.fontSize > 72)     u->prop.fontSize = 72;
+    if (u->prop.menuFontSize < 6)  u->prop.menuFontSize = 6;
+    if (u->prop.menuFontSize > 72) u->prop.menuFontSize = 72;
+    if (u->prop.menuRadius < 0)    u->prop.menuRadius = 0;
+    if (u->prop.menuRadius > 64)   u->prop.menuRadius = 64;
+    if (u->prop.effect < 0)        u->prop.effect = 0;
+    if (u->prop.effect > 3)        u->prop.effect = 3;
+    if (u->prop.effectAlpha < 0)   u->prop.effectAlpha = 0;
+    if (u->prop.effectAlpha > 255) u->prop.effectAlpha = 255;
+    if (u->prop.effectBlur < 0)    u->prop.effectBlur = 0;
+    if (u->prop.effectBlur > 100)  u->prop.effectBlur = 100;
+    if (u->prop.effectDepth < 0)   u->prop.effectDepth = 0;
+    if (u->prop.effectDepth > 64)  u->prop.effectDepth = 64;
+    if (u->prop.effectDir < 0)     u->prop.effectDir = 0;
+    if (u->prop.effectDir > 360)   u->prop.effectDir = 360;
+    if (u->prop.effectOpacity < 0) u->prop.effectOpacity = 0;
+    if (u->prop.effectOpacity > 100) u->prop.effectOpacity = 100;
+    u->prop.enabled = u->prop.enabled ? 1 : 0;
+    u->prop.borderless = u->prop.borderless ? 1 : 0;
+    u->prop.animate = u->prop.animate ? 1 : 0;
+    u->prop.hideHost = u->prop.hideHost ? 1 : 0;
+    u->prop.imageMode = (u->prop.imageMode < 0) ? 0 : (u->prop.imageMode > 2 ? 2 : u->prop.imageMode);
+    u->prop.movable = u->prop.movable ? 1 : 0;
+    u->prop.btnMin = u->prop.btnMin ? 1 : 0;
+    u->prop.btnMax = u->prop.btnMax ? 1 : 0;
+    u->prop.btnClose = u->prop.btnClose ? 1 : 0;
+    u->prop.dpiScale = u->prop.dpiScale ? 1 : 0;
+    u->prop.menuOrient = u->prop.menuOrient & 0x3F;
+    u->prop.menuImageMode = (u->prop.menuImageMode < 0) ? 0 : (u->prop.menuImageMode > 2 ? 2 : u->prop.menuImageMode);
+    if (u->prop.menuOpacity < 0) u->prop.menuOpacity = 0;
+    if (u->prop.menuOpacity > 100) u->prop.menuOpacity = 100;
+    u->prop.menuBlur = u->prop.menuBlur ? 1 : 0;
+    u->prop.fontBold = u->prop.fontBold ? 1 : 0;
+    u->prop.fontItalic = u->prop.fontItalic ? 1 : 0;
+    u->prop.fontUnderline = u->prop.fontUnderline ? 1 : 0;
+    if (u->prop.textAlign < 0) u->prop.textAlign = 0;
+    if (u->prop.textAlign > 2) u->prop.textAlign = 2;
+    if (u->prop.textValign < 0) u->prop.textValign = 0;
+    if (u->prop.textValign > 2) u->prop.textValign = 2;
+    ClampText(u->prop.fontName, sizeof(u->prop.fontName));
+
+    // v6：布局组件与布局附加属性
+    if (u->prop.gridGapX < 0)   u->prop.gridGapX = 0;
+    if (u->prop.gridGapX > 200) u->prop.gridGapX = 200;
+    if (u->prop.gridGapY < 0)   u->prop.gridGapY = 0;
+    if (u->prop.gridGapY > 200) u->prop.gridGapY = 200;
+    u->prop.stackOrient = u->prop.stackOrient ? 1 : 0;
+    if (u->prop.stackSpacing < 0)   u->prop.stackSpacing = 0;
+    if (u->prop.stackSpacing > 200) u->prop.stackSpacing = 200;
+    u->prop.stackStretch = u->prop.stackStretch ? 1 : 0;
+    u->prop.wrapOrient = u->prop.wrapOrient ? 1 : 0;
+    if (u->prop.wrapGapX < 0)   u->prop.wrapGapX = 0;
+    if (u->prop.wrapGapX > 200) u->prop.wrapGapX = 200;
+    if (u->prop.wrapGapY < 0)   u->prop.wrapGapY = 0;
+    if (u->prop.wrapGapY > 200) u->prop.wrapGapY = 200;
+    if (u->prop.dockEdge < 0) u->prop.dockEdge = 0;
+    if (u->prop.dockEdge > 4) u->prop.dockEdge = 4;
+    if (u->prop.gridRow < -1)  u->prop.gridRow = -1;
+    if (u->prop.gridRow > 255) u->prop.gridRow = 255;
+    if (u->prop.gridCol < -1)  u->prop.gridCol = -1;
+    if (u->prop.gridCol > 255) u->prop.gridCol = 255;
+    if (u->prop.gridRowSpan < 1)  u->prop.gridRowSpan = 1;
+    if (u->prop.gridRowSpan > 64) u->prop.gridRowSpan = 64;
+    if (u->prop.gridColSpan < 1)  u->prop.gridColSpan = 1;
+    if (u->prop.gridColSpan > 64) u->prop.gridColSpan = 64;
+    ClampText(u->prop.gridCols, sizeof(u->prop.gridCols));
+    ClampText(u->prop.gridRows, sizeof(u->prop.gridRows));
+
+    if (u->prop.tabIndex < 0)  u->prop.tabIndex = 0;
+    if (u->prop.tabIndex > 63) u->prop.tabIndex = 63;
+    u->prop.expanded = u->prop.expanded ? 1 : 0;
+    ClampText(u->prop.tabItems, sizeof(u->prop.tabItems));
+    if (u->prop.pageIndex < 0)  u->prop.pageIndex = 0;
+    if (u->prop.pageIndex > 63) u->prop.pageIndex = 63;
+    if (u->prop.tabHeaderPos < 0) u->prop.tabHeaderPos = 0;
+    if (u->prop.tabHeaderPos > 3) u->prop.tabHeaderPos = 3;
+    u->prop.tabTextVert = u->prop.tabTextVert ? 1 : 0;
+    u->prop.tabHideHeader = u->prop.tabHideHeader ? 1 : 0;
+    u->prop.tabDefaultColors = u->prop.tabDefaultColors ? 1 : 0;
+    if (u->prop.tabHeaderW < 0) u->prop.tabHeaderW = 0;
+    if (u->prop.tabHeaderW > 2000) u->prop.tabHeaderW = 2000;
+    if (u->prop.tabHeaderH < 0) u->prop.tabHeaderH = 0;
+    if (u->prop.tabHeaderH > 2000) u->prop.tabHeaderH = 2000;
+    ClampText(u->prop.tabImageFile, sizeof(u->prop.tabImageFile));
+
+    ClampText(u->prop.tag, sizeof(u->prop.tag));
+    ClampText(u->prop.title, sizeof(u->prop.title));
+    ClampText(u->prop.text, sizeof(u->prop.text));
+    ClampText(u->prop.menuItems, sizeof(u->prop.menuItems));
+    ClampText(u->prop.imageFile, sizeof(u->prop.imageFile));
+    ClampText(u->prop.menuImage, sizeof(u->prop.menuImage));
+}
 
 static void SetDefaults(CUnit* u, INT kind)
 {
     ZeroMemory(&u->prop, sizeof(u->prop));
-    u->prop.magic    = ELWP_MAGIC;
-    u->prop.version  = ELWP_VERSION;
-    u->prop.kind     = kind;
-    u->prop.enabled  = 1;
+    u->prop.magic = ELWP_MAGIC;
+    u->prop.version = ELWP_BLOB_VERSION;
+    u->prop.kind = kind;
+    u->prop.enabled = 1;
     u->prop.fontSize = 14;
+    u->prop.effect = EF_NONE;
+    u->prop.effectColor = RGB(0, 0, 0);
+    u->prop.effectAlpha = 102;
+    u->prop.effectBlur = 24;
+    u->prop.effectDepth = 6;
+    u->prop.effectDir = 315;
+    u->prop.effectOpacity = 100;
+    u->prop.animate = 1;
+    u->prop.menuFontSize = 14;
+    u->prop.menuBg = RGB(255, 255, 255);
+    u->prop.menuFg = RGB(64, 64, 64);
+    u->prop.menuRadius = 8;
+    u->prop.imageMode = 0;
+    u->prop.movable = 1;
+    u->prop.btnMin = 1;
+    u->prop.btnMax = 1;
+    u->prop.btnClose = 1;
+    u->prop.dpiScale = 1;
+    u->prop.menuOrient = 0;
+    u->prop.menuImageMode = 0;
+    u->prop.menuOpacity = 100;
+    u->prop.menuBlur = 0;
+    u->prop.fontBold = 0;
+    u->prop.fontItalic = 0;
+    u->prop.fontUnderline = 0;
+    u->prop.textAlign = 1;
+    u->prop.textValign = 1;
+    CopyGbk(u->prop.fontName, sizeof(u->prop.fontName), "Microsoft YaHei");
+    // v6：布局默认值
+    CopyGbk(u->prop.gridCols, sizeof(u->prop.gridCols), "1*,1*");
+    u->prop.gridRows[0] = 0;
+    u->prop.gridGapX = 8;
+    u->prop.gridGapY = 8;
+    u->prop.stackOrient = 0;
+    u->prop.stackSpacing = 8;
+    u->prop.stackStretch = 1;
+    u->prop.wrapOrient = 1;
+    u->prop.wrapGapX = 8;
+    u->prop.wrapGapY = 8;
+    u->prop.dockEdge = 0;
+    u->prop.gridRow = -1;
+    u->prop.gridCol = -1;
+    u->prop.gridRowSpan = 1;
+    u->prop.gridColSpan = 1;
+    u->prop.pageIndex = 0;
+    CopyGbk(u->prop.menuItems, sizeof(u->prop.menuItems),
+            "文件\n  新建\n  打开\n编辑\n  复制\n  粘贴\n帮助\n  关于");
 
     switch (kind)
     {
     case K_WINDOW:
-        u->prop.bg     = RGB(255, 255, 255);
-        u->prop.fg     = RGB(31, 31, 31);
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
         u->prop.border = RGB(224, 224, 224);
         u->prop.radius = 8;
-        CopyText(u->prop.title, sizeof(u->prop.title), "WPF 窗口");
+        u->prop.hideHost = 1;
+        u->prop.effect = EF_SHADOW;
+        CopyGbk(u->prop.title, sizeof(u->prop.title), "WPF 窗口");
         break;
     case K_PANEL:
-        u->prop.bg      = RGB(247, 247, 247);
-        u->prop.fg      = RGB(31, 31, 31);
-        u->prop.border  = RGB(224, 224, 224);
-        u->prop.radius  = 8;
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
         u->prop.padding = 12;
         break;
     case K_BUTTON:
-        u->prop.bg       = RGB(15, 108, 189);
-        u->prop.fg       = RGB(255, 255, 255);
-        u->prop.border   = RGB(15, 108, 189);
-        u->prop.radius   = 6;
+        u->prop.bg = RGB(15, 108, 189);
+        u->prop.fg = RGB(255, 255, 255);
+        u->prop.border = RGB(15, 108, 189);
+        u->prop.radius = 6;
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "按钮");
+        break;
+    case K_MENU:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(64, 64, 64);
+        u->prop.radius = 8;
+        break;
+    case K_GRID:
+    case K_STACK:
+    case K_DOCK:
+    case K_WRAP:
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        u->prop.padding = 12;
+        break;
+    case K_CANVAS:
+    case K_BORDER:
+    case K_SCROLL:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        u->prop.padding = 0;
+        break;
+    case K_GROUP:
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        u->prop.padding = 12;
+        CopyGbk(u->prop.title, sizeof(u->prop.title), "分组框");
+        break;
+    case K_TABS:
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        u->prop.padding = 0;
+        u->prop.tabIndex = 0;
+        u->prop.tabHeaderPos = 0;
+        u->prop.tabTextVert = 0;
+        u->prop.tabHideHeader = 0;
+        u->prop.tabHeaderBg = RGB(255, 255, 255);
+        u->prop.tabHeaderSel = RGB(255, 255, 255);
+        u->prop.tabHeaderFg = RGB(64, 64, 64);
+        u->prop.tabPageBg = RGB(255, 255, 255);
+        u->prop.tabDefaultColors = 1;
+    u->prop.tabHeaderW = 0;
+    u->prop.tabHeaderH = 0;
+    u->prop.tabHeaderNav = 1;
+        CopyGbk(u->prop.tabItems, sizeof(u->prop.tabItems), "标签1\n标签2\n标签3");
+        break;
+    case K_EXPAND:
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        u->prop.padding = 8;
+        u->prop.expanded = 1;
+        CopyGbk(u->prop.title, sizeof(u->prop.title), "展开面板");
+        break;
+    case K_SPLIT:
+        u->prop.bg = RGB(224, 224, 224);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 3;
+        u->prop.padding = 0;
+        break;
+    case K_LABEL:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.labelTransparent = 1;
+        u->prop.labelBorderless = 1;
+        u->prop.labelBorderWidth = 1;
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 0;
+        u->prop.padding = 0;
         u->prop.fontSize = 14;
-        CopyText(u->prop.text, sizeof(u->prop.text), "按钮");
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "标签");
+        break;
+    case K_POPUP:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 8;
+        u->prop.padding = 8;
         break;
     }
+    ClampProps(u);
 }
 
 static INT PropIdForIndex(INT kind, INT idx)
 {
-    // 注意：idx 是“自定义属性”的 0 基索引。固定属性（左边/顶边/宽度/高度/标记/可视/
-    // 禁止/鼠标指针）由易语言系统自己处理，不会传给支持库的回调。
-    // 与 SDK 的 HtmlView 示例一致：属性表里固定 8 项 + 自定义项，回调收到的 idx 从 0 开始。
+    // 回调收到的是“自定义属性”的 0 基索引，固定 8 项由系统处理。
     switch (kind)
     {
     case K_WINDOW:
@@ -333,6 +597,30 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 3: return P_RADIUS;
         case 4: return P_BORDERLESS;
         case 5: return P_BORDER;
+        case 6: return P_HIDE_HOST;
+        case 7: return P_EFFECT;
+        case 8: return P_EFFECT_COLOR;
+        case 9: return P_EFFECT_BLUR;
+        case 10: return P_EFFECT_DEPTH;
+        case 11: return P_EFFECT_DIR;
+        case 12: return P_EFFECT_OPACITY;
+        case 13: return P_ANIMATE;
+        case 14: return P_IMAGE;
+        case 15: return P_IMAGE_MODE;
+        case 16: return P_MOVABLE;
+        case 17: return P_BTN_MIN;
+        case 18: return P_BTN_MAX;
+        case 19: return P_BTN_CLOSE;
+        case 20: return P_DPI_SCALE;
+        case 21: return P_MENU_OPACITY;
+        case 22: return P_MENU_BLUR;
+        case 23: return P_FROST_SCOPE;
+        case 24: return P_PADDING;
+        case 25: return P_FONTSIZE;
+        case 26: return P_FONT_NAME;
+        case 27: return P_FONT_BOLD;
+        case 28: return P_FONT_ITALIC;
+        case 29: return P_FONT_UNDERLINE;
         }
         break;
     case K_PANEL:
@@ -342,6 +630,17 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 1: return P_BORDER;
         case 2: return P_RADIUS;
         case 3: return P_PADDING;
+        case 4: return P_IMAGE;
+        case 5: return P_IMAGE_MODE;
+        case 6: return P_MENU_OPACITY;
+        case 7: return P_MENU_BLUR;
+        case 8: return P_DPI_SCALE;
+        case 9: return P_GRID_ROW;
+        case 10: return P_GRID_COL;
+        case 11: return P_GRID_ROWSPAN;
+        case 12: return P_GRID_COLSPAN;
+        case 13: return P_DOCK_EDGE;
+        case 14: return P_PAGE;
         }
         break;
     case K_BUTTON:
@@ -353,48 +652,357 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 3: return P_RADIUS;
         case 4: return P_ENABLED;
         case 5: return P_FONTSIZE;
+        case 6: return P_EFFECT;
+        case 7: return P_EFFECT_COLOR;
+        case 8: return P_EFFECT_BLUR;
+        case 9: return P_EFFECT_DEPTH;
+        case 10: return P_EFFECT_DIR;
+        case 11: return P_EFFECT_OPACITY;
+        case 12: return P_ANIMATE;
+        case 13: return P_IMAGE;
+        case 14: return P_IMAGE_MODE;
+        case 15: return P_MENU_OPACITY;
+        case 16: return P_MENU_BLUR;
+        case 17: return P_DPI_SCALE;
+        case 18: return P_FONT_NAME;
+        case 19: return P_FONT_BOLD;
+        case 20: return P_FONT_ITALIC;
+        case 21: return P_FONT_UNDERLINE;
+        case 22: return P_TEXT_ALIGN;
+        case 23: return P_TEXT_VALIGN;
+        case 24: return P_GRID_ROW;
+        case 25: return P_GRID_COL;
+        case 26: return P_GRID_ROWSPAN;
+        case 27: return P_GRID_COLSPAN;
+        case 28: return P_DOCK_EDGE;
+        case 29: return P_PAGE;
+        }
+        break;
+    case K_MENU:
+        switch (idx)
+        {
+        case 0: return P_MENU_ITEMS;
+        case 1: return P_MENU_FONT;
+        case 2: return P_MENU_BG;
+        case 3: return P_MENU_FG;
+        case 4: return P_MENU_RADIUS;
+        case 5: return P_MENU_ORIENT;
+        case 6: return P_MENU_IMAGE;
+        case 7: return P_MENU_IMAGE_MODE;
+        case 8: return P_MENU_OPACITY;
+        case 9: return P_MENU_BLUR;
+        case 10: return P_MENU_IN_TITLE;
+        case 11: return P_DPI_SCALE;
+        case 12: return P_MENU_ALIGN;
+        case 13: return P_FONT_NAME;
+        case 14: return P_FONT_BOLD;
+        case 15: return P_FONT_ITALIC;
+        case 16: return P_FONT_UNDERLINE;
+        case 17: return P_GRID_ROW;
+        case 18: return P_GRID_COL;
+        case 19: return P_GRID_ROWSPAN;
+        case 20: return P_GRID_COLSPAN;
+        case 21: return P_DOCK_EDGE;
+        case 22: return P_PAGE;
+        }
+        break;
+    case K_GRID:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_GRID_COLS;
+        case 7: return P_GRID_ROWS;
+        case 8: return P_GRID_GAP_X;
+        case 9: return P_GRID_GAP_Y;
+        case 10: return P_GRID_ROW;
+        case 11: return P_GRID_COL;
+        case 12: return P_GRID_ROWSPAN;
+        case 13: return P_GRID_COLSPAN;
+        case 14: return P_DOCK_EDGE;
+        case 15: return P_PAGE;
+        }
+        break;
+    case K_STACK:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_STACK_ORIENT;
+        case 7: return P_STACK_SPACING;
+        case 8: return P_STACK_STRETCH;
+        case 9: return P_GRID_ROW;
+        case 10: return P_GRID_COL;
+        case 11: return P_GRID_ROWSPAN;
+        case 12: return P_GRID_COLSPAN;
+        case 13: return P_DOCK_EDGE;
+        case 14: return P_PAGE;
+        }
+        break;
+    case K_DOCK:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_GRID_ROW;
+        case 7: return P_GRID_COL;
+        case 8: return P_GRID_ROWSPAN;
+        case 9: return P_GRID_COLSPAN;
+        case 10: return P_DOCK_EDGE;
+        case 11: return P_PAGE;
+        }
+        break;
+    case K_WRAP:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_WRAP_ORIENT;
+        case 7: return P_WRAP_GAP_X;
+        case 8: return P_WRAP_GAP_Y;
+        case 9: return P_GRID_ROW;
+        case 10: return P_GRID_COL;
+        case 11: return P_GRID_ROWSPAN;
+        case 12: return P_GRID_COLSPAN;
+        case 13: return P_DOCK_EDGE;
+        case 14: return P_PAGE;
+        }
+        break;
+    case K_CANVAS:
+    case K_BORDER:
+    case K_SCROLL:
+    case K_SPLIT:
+    case K_LABEL:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_FONT_NAME;
+        case 2: return P_FONTSIZE;
+        case 3: return P_FONT_BOLD;
+        case 4: return P_FONT_ITALIC;
+        case 5: return P_FONT_UNDERLINE;
+        case 6: return P_TEXT_ALIGN;
+        case 7: return P_TEXT_VALIGN;
+        case 8: return P_BG;
+        case 9: return P_BORDER;
+        case 10: return P_RADIUS;
+        case 11: return P_PADDING;
+        case 12: return P_MENU_OPACITY;
+        case 13: return P_DPI_SCALE;
+        case 14: return P_TRANSPARENT_BG;
+        case 15: return P_LABEL_BORDERLESS;
+        case 16: return P_BORDER_WIDTH;
+        case 17: return P_GRID_ROW;
+        case 18: return P_GRID_COL;
+        case 19: return P_GRID_ROWSPAN;
+        case 20: return P_GRID_COLSPAN;
+        case 21: return P_DOCK_EDGE;
+        case 22: return P_PAGE;
+        }
+        break;
+    case K_POPUP:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_GRID_ROW;
+        case 7: return P_GRID_COL;
+        case 8: return P_GRID_ROWSPAN;
+        case 9: return P_GRID_COLSPAN;
+        case 10: return P_DOCK_EDGE;
+        case 11: return P_PAGE;
+        }
+        break;
+    case K_GROUP:
+        switch (idx)
+        {
+        case 0: return P_TITLE;
+        case 1: return P_FONTSIZE;
+        case 2: return P_FG;
+        case 3: return P_BG;
+        case 4: return P_BORDER;
+        case 5: return P_RADIUS;
+        case 6: return P_PADDING;
+        case 7: return P_MENU_OPACITY;
+        case 8: return P_DPI_SCALE;
+        case 9: return P_GRID_ROW;
+        case 10: return P_GRID_COL;
+        case 11: return P_GRID_ROWSPAN;
+        case 12: return P_GRID_COLSPAN;
+        case 13: return P_DOCK_EDGE;
+        case 14: return P_PAGE;
+        }
+        break;
+    case K_TABS:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_PADDING;
+        case 4: return P_MENU_OPACITY;
+        case 5: return P_DPI_SCALE;
+        case 6: return P_TAB_INDEX;
+        case 7: return P_TAB_ITEMS;
+        case 8: return P_TAB_HEADER_POS;
+        case 9: return P_TAB_TEXT_VERT;
+        case 10: return P_TAB_HIDE_HEAD;
+        case 11: return P_TAB_HEADER_BG;
+        case 12: return P_TAB_HEADER_SEL;
+        case 13: return P_TAB_HEADER_FG;
+        case 14: return P_TAB_HEADER_IMG;
+        case 15: return P_TAB_PAGE_BG;
+        case 16: return P_TAB_DEF_COLORS;
+        case 17: return P_TAB_HEADER_W;
+        case 18: return P_TAB_HEADER_H;
+        case 19: return P_TAB_MANAGE;
+        case 20: return P_TAB_NAV;
+        case 21: return P_GRID_ROW;
+        case 22: return P_GRID_COL;
+        case 23: return P_GRID_ROWSPAN;
+        case 24: return P_GRID_COLSPAN;
+        case 25: return P_DOCK_EDGE;
+        case 26: return P_PAGE;
+        }
+        break;
+    case K_EXPAND:
+        switch (idx)
+        {
+        case 0: return P_TITLE;
+        case 1: return P_FONTSIZE;
+        case 2: return P_FG;
+        case 3: return P_BG;
+        case 4: return P_BORDER;
+        case 5: return P_RADIUS;
+        case 6: return P_PADDING;
+        case 7: return P_MENU_OPACITY;
+        case 8: return P_DPI_SCALE;
+        case 9: return P_EXPANDED;
+        case 10: return P_GRID_ROW;
+        case 11: return P_GRID_COL;
+        case 12: return P_GRID_ROWSPAN;
+        case 13: return P_GRID_COLSPAN;
+        case 14: return P_DOCK_EDGE;
+        case 15: return P_PAGE;
         }
         break;
     }
     return 0;
 }
 
-static void ApplyToHost(CUnit* u, INT propId, INT intValue, const char* gbkText)
-{
-    if (u->design || u->bridge == 0)
-    {
-        InvalidateRect(u->hWnd, NULL, TRUE);
-        return;
-    }
-    BridgeSet(u, propId, intValue, gbkText);
-}
-
-// ---------------------------------------------------------------------------
-// 属性读写
-
-static BOOL GetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
+static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {
     if (u == NULL || v == NULL)
         return FALSE;
 
-    INT pid = PropIdForIndex(u->kind, idx);
-    switch (pid)
+    switch (PropIdForIndex(u->kind, idx))
     {
-    case P_TITLE:      v->m_szText = u->prop.title; return TRUE;
-    case P_TEXT:       v->m_szText = u->prop.text;  return TRUE;
-    case P_BG:         v->m_clr = u->prop.bg; return TRUE;
-    case P_FG:         v->m_clr = u->prop.fg; return TRUE;
-    case P_BORDER:     v->m_clr = u->prop.border; return TRUE;
-    case P_RADIUS:     v->m_int = u->prop.radius; return TRUE;
-    case P_PADDING:    v->m_int = u->prop.padding; return TRUE;
-    case P_FONTSIZE:   v->m_int = u->prop.fontSize; return TRUE;
-    case P_ENABLED:    v->m_bool = u->prop.enabled ? TRUE : FALSE; return TRUE;
-    case P_BORDERLESS: v->m_bool = u->prop.borderless ? TRUE : FALSE; return TRUE;
+    case P_TITLE:          v->m_szText = u->prop.title; return TRUE;
+    case P_TEXT:           v->m_szText = u->prop.text; return TRUE;
+    case P_MENU_ITEMS:     v->m_szText = u->prop.menuItems; return TRUE;
+    case P_BG:             v->m_clr = u->prop.bg; return TRUE;
+    case P_FG:             v->m_clr = u->prop.fg; return TRUE;
+    case P_BORDER:         v->m_clr = u->prop.border; return TRUE;
+    case P_EFFECT_COLOR:   v->m_clr = u->prop.effectColor; return TRUE;
+    case P_MENU_BG:        v->m_clr = u->prop.menuBg; return TRUE;
+    case P_MENU_FG:        v->m_clr = u->prop.menuFg; return TRUE;
+    case P_RADIUS:         v->m_int = u->prop.radius; return TRUE;
+    case P_PADDING:        v->m_int = u->prop.padding; return TRUE;
+    case P_FONTSIZE:       v->m_int = u->prop.fontSize; return TRUE;
+    case P_ENABLED:        v->m_bool = u->prop.enabled ? TRUE : FALSE; return TRUE;
+    case P_BORDERLESS:     v->m_bool = u->prop.borderless ? TRUE : FALSE; return TRUE;
+    case P_HIDE_HOST:      v->m_bool = u->prop.hideHost ? TRUE : FALSE; return TRUE;
+    case P_ANIMATE:        v->m_bool = u->prop.animate ? TRUE : FALSE; return TRUE;
+    case P_EFFECT:         v->m_int = u->prop.effect; return TRUE;
+    case P_EFFECT_BLUR:    v->m_int = u->prop.effectBlur; return TRUE;
+    case P_EFFECT_DEPTH:   v->m_int = u->prop.effectDepth; return TRUE;
+    case P_EFFECT_DIR:     v->m_int = u->prop.effectDir; return TRUE;
+    case P_EFFECT_OPACITY: v->m_int = u->prop.effectOpacity; return TRUE;
+    case P_MENU_FONT:      v->m_int = u->prop.menuFontSize; return TRUE;
+    case P_MENU_RADIUS:    v->m_int = u->prop.menuRadius; return TRUE;
+    case P_IMAGE:          v->m_szText = u->prop.imageFile; return TRUE;
+    case P_IMAGE_MODE:     v->m_int = u->prop.imageMode; return TRUE;
+    case P_MOVABLE:        v->m_bool = u->prop.movable ? TRUE : FALSE; return TRUE;
+    case P_BTN_MIN:        v->m_bool = u->prop.btnMin ? TRUE : FALSE; return TRUE;
+    case P_BTN_MAX:        v->m_bool = u->prop.btnMax ? TRUE : FALSE; return TRUE;
+    case P_BTN_CLOSE:      v->m_bool = u->prop.btnClose ? TRUE : FALSE; return TRUE;
+    case P_DPI_SCALE:      v->m_bool = u->prop.dpiScale ? TRUE : FALSE; return TRUE;
+    case P_MENU_ORIENT:    v->m_int = u->prop.menuOrient; return TRUE;
+    case P_MENU_IMAGE:     v->m_szText = u->prop.menuImage; return TRUE;
+    case P_MENU_IMAGE_MODE:v->m_int = u->prop.menuImageMode; return TRUE;
+    case P_MENU_OPACITY:   v->m_int = u->prop.menuOpacity; return TRUE;
+    case P_MENU_BLUR:      v->m_bool = u->prop.menuBlur ? TRUE : FALSE; return TRUE;
+    case P_MENU_IN_TITLE:  v->m_bool = (u->prop.menuOrient & 2) ? TRUE : FALSE; return TRUE;
+    case P_FROST_SCOPE:    v->m_int = (u->prop.menuOrient & 8) ? 1 : 0; return TRUE;
+    case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
+    case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
+    case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
+    case P_FONT_ITALIC:    v->m_bool = u->prop.fontItalic ? TRUE : FALSE; return TRUE;
+    case P_FONT_UNDERLINE: v->m_bool = u->prop.fontUnderline ? TRUE : FALSE; return TRUE;
+    case P_TEXT_ALIGN:     v->m_int = u->prop.textAlign; return TRUE;
+    case P_TEXT_VALIGN:    v->m_int = u->prop.textValign; return TRUE;
+    case P_GRID_COLS:      v->m_szText = u->prop.gridCols; return TRUE;
+    case P_GRID_ROWS:      v->m_szText = u->prop.gridRows; return TRUE;
+    case P_GRID_GAP_X:     v->m_int = u->prop.gridGapX; return TRUE;
+    case P_GRID_GAP_Y:     v->m_int = u->prop.gridGapY; return TRUE;
+    case P_STACK_ORIENT:   v->m_int = u->prop.stackOrient; return TRUE;
+    case P_STACK_SPACING:  v->m_int = u->prop.stackSpacing; return TRUE;
+    case P_STACK_STRETCH:  v->m_bool = u->prop.stackStretch ? TRUE : FALSE; return TRUE;
+    case P_WRAP_ORIENT:    v->m_int = u->prop.wrapOrient; return TRUE;
+    case P_WRAP_GAP_X:     v->m_int = u->prop.wrapGapX; return TRUE;
+    case P_WRAP_GAP_Y:     v->m_int = u->prop.wrapGapY; return TRUE;
+    case P_DOCK_EDGE:      v->m_int = u->prop.dockEdge; return TRUE;
+    case P_TAB_INDEX:      v->m_int = u->prop.tabIndex; return TRUE;
+    case P_TAB_ITEMS:      v->m_szText = u->prop.tabItems; return TRUE;
+    case P_PAGE:           v->m_int = u->prop.pageIndex; return TRUE;
+    case P_TAB_HEADER_POS: v->m_int = u->prop.tabHeaderPos; return TRUE;
+    case P_TAB_TEXT_VERT:  v->m_int = u->prop.tabTextVert; return TRUE;
+    case P_TAB_HIDE_HEAD:  v->m_bool = u->prop.tabHideHeader ? TRUE : FALSE; return TRUE;
+    case P_TAB_HEADER_BG:  v->m_clr = u->prop.tabHeaderBg; return TRUE;
+    case P_TAB_HEADER_SEL: v->m_clr = u->prop.tabHeaderSel; return TRUE;
+    case P_TAB_HEADER_FG:  v->m_clr = u->prop.tabHeaderFg; return TRUE;
+    case P_TAB_HEADER_IMG: v->m_szText = u->prop.tabImageFile; return TRUE;
+    case P_TAB_PAGE_BG:    v->m_clr = u->prop.tabPageBg; return TRUE;
+    case P_TAB_DEF_COLORS: v->m_bool = u->prop.tabDefaultColors ? TRUE : FALSE; return TRUE;
+    case P_TAB_HEADER_W:   v->m_int = u->prop.tabHeaderW; return TRUE;
+    case P_TAB_HEADER_H:   v->m_int = u->prop.tabHeaderH; return TRUE;
+    case P_TAB_MANAGE:     v->m_bool = FALSE; return TRUE;
+    case P_TAB_NAV:        v->m_bool = u->prop.tabHeaderNav ? TRUE : FALSE; return TRUE;
+    case P_TRANSPARENT_BG: v->m_bool = u->prop.labelTransparent ? TRUE : FALSE; return TRUE;
+    case P_LABEL_BORDERLESS: v->m_bool = u->prop.labelBorderless ? TRUE : FALSE; return TRUE;
+    case P_BORDER_WIDTH:   v->m_int = u->prop.labelBorderWidth; return TRUE;
+    case P_EXPANDED:       v->m_bool = u->prop.expanded ? TRUE : FALSE; return TRUE;
+    case P_GRID_ROW:       v->m_int = u->prop.gridRow; return TRUE;
+    case P_GRID_COL:       v->m_int = u->prop.gridCol; return TRUE;
+    case P_GRID_ROWSPAN:   v->m_int = u->prop.gridRowSpan; return TRUE;
+    case P_GRID_COLSPAN:   v->m_int = u->prop.gridColSpan; return TRUE;
     }
     return FALSE;
 }
 
-static BOOL SetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
+static void ApplyHostVisibility(CUnit* u);
+
+static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {
     if (u == NULL || v == NULL)
         return FALSE;
@@ -402,315 +1010,1242 @@ static BOOL SetPropertyValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     INT pid = PropIdForIndex(u->kind, idx);
     INT ival = 0;
     const char* text = NULL;
+    BOOL needRepaint = TRUE;
 
     switch (pid)
     {
     case P_TITLE:
         text = v->m_szText;
-        CopyText(u->prop.title, sizeof(u->prop.title), text);
-        SetWindowTextA(u->hWnd, u->prop.title);
+        CopyGbk(u->prop.title, sizeof(u->prop.title), text);
+        SetWindowTextA(u->hwnd, u->prop.title);
         break;
     case P_TEXT:
         text = v->m_szText;
-        CopyText(u->prop.text, sizeof(u->prop.text), text);
-        SetWindowTextA(u->hWnd, u->prop.text);
+        CopyGbk(u->prop.text, sizeof(u->prop.text), text);
+        SetWindowTextA(u->hwnd, u->prop.text);
         break;
-    case P_BG:         u->prop.bg = v->m_clr;      ival = (INT)v->m_clr; break;
-    case P_FG:         u->prop.fg = v->m_clr;      ival = (INT)v->m_clr; break;
-    case P_BORDER:     u->prop.border = v->m_clr;  ival = (INT)v->m_clr; break;
-    case P_RADIUS:     u->prop.radius = v->m_int;  ival = v->m_int; break;
-    case P_PADDING:    u->prop.padding = v->m_int; ival = v->m_int; break;
-    case P_FONTSIZE:   u->prop.fontSize = v->m_int; ival = v->m_int; break;
-    case P_ENABLED:    u->prop.enabled = v->m_bool ? 1 : 0; ival = u->prop.enabled; break;
-    case P_BORDERLESS: u->prop.borderless = v->m_bool ? 1 : 0; ival = u->prop.borderless; break;
+    case P_MENU_ITEMS:
+        text = v->m_szText;
+        CopyGbk(u->prop.menuItems, sizeof(u->prop.menuItems), text);
+        break;
+    case P_BG:             u->prop.bg = v->m_clr;            ival = (INT)v->m_clr; break;
+    case P_FG:             u->prop.fg = v->m_clr;            ival = (INT)v->m_clr; break;
+    case P_BORDER:         u->prop.border = v->m_clr;        ival = (INT)v->m_clr; break;
+    case P_MENU_BG:        u->prop.menuBg = v->m_clr;        ival = (INT)v->m_clr; break;
+    case P_MENU_FG:        u->prop.menuFg = v->m_clr;        ival = (INT)v->m_clr; break;
+    case P_EFFECT_COLOR:
+        u->prop.effectColor = v->m_clr;
+        u->prop.effectAlpha = 255;
+        ival = (INT)v->m_clr;
+        break;
+    case P_RADIUS:         u->prop.radius = v->m_int;        ival = v->m_int; break;
+    case P_PADDING:        u->prop.padding = v->m_int;       ival = v->m_int; break;
+    case P_FONTSIZE:       u->prop.fontSize = v->m_int;      ival = v->m_int; break;
+    case P_MENU_FONT:      u->prop.menuFontSize = v->m_int;  ival = v->m_int; break;
+    case P_MENU_RADIUS:    u->prop.menuRadius = v->m_int;    ival = v->m_int; break;
+    case P_EFFECT:         u->prop.effect = v->m_int;        ival = v->m_int; break;
+    case P_EFFECT_BLUR:    u->prop.effectBlur = v->m_int;    ival = v->m_int; break;
+    case P_EFFECT_DEPTH:   u->prop.effectDepth = v->m_int;   ival = v->m_int; break;
+    case P_EFFECT_DIR:     u->prop.effectDir = v->m_int;     ival = v->m_int; break;
+    case P_EFFECT_OPACITY: u->prop.effectOpacity = v->m_int; ival = v->m_int; break;
+    case P_ENABLED:        u->prop.enabled = v->m_bool ? 1 : 0; ival = u->prop.enabled; break;
+    case P_BORDERLESS:     u->prop.borderless = v->m_bool ? 1 : 0; ival = u->prop.borderless; break;
+    case P_ANIMATE:        u->prop.animate = v->m_bool ? 1 : 0; ival = u->prop.animate; break;
+    case P_HIDE_HOST:
+        u->prop.hideHost = v->m_bool ? 1 : 0;
+        ival = u->prop.hideHost;
+        ApplyHostVisibility(u);
+        break;
+    case P_IMAGE:
+        text = v->m_szText;
+        CopyGbk(u->prop.imageFile, sizeof(u->prop.imageFile), text);
+        // 有底图时关闭窗口效果，避免阴影/发光/模糊叠在图片上
+        if (u->prop.imageFile[0] != 0)
+        {
+            u->prop.effect = EF_NONE;
+            if (u->bridgeId)
+                BridgeSet(u, P_EFFECT, EF_NONE, NULL);
+        }
+        break;
+    case P_IMAGE_MODE:     u->prop.imageMode = v->m_int;     ival = v->m_int; break;
+    case P_MOVABLE:        u->prop.movable = v->m_bool ? 1 : 0; ival = u->prop.movable; break;
+    case P_BTN_MIN:        u->prop.btnMin = v->m_bool ? 1 : 0; ival = u->prop.btnMin; break;
+    case P_BTN_MAX:        u->prop.btnMax = v->m_bool ? 1 : 0; ival = u->prop.btnMax; break;
+    case P_BTN_CLOSE:      u->prop.btnClose = v->m_bool ? 1 : 0; ival = u->prop.btnClose; break;
+    case P_DPI_SCALE:      u->prop.dpiScale = v->m_bool ? 1 : 0; ival = u->prop.dpiScale; break;
+    case P_MENU_ORIENT:    u->prop.menuOrient = (u->prop.menuOrient & ~1) | (v->m_int ? 1 : 0); ival = u->prop.menuOrient; break;
+    case P_MENU_IMAGE:
+        text = v->m_szText;
+        CopyGbk(u->prop.menuImage, sizeof(u->prop.menuImage), text);
+        break;
+    case P_MENU_IMAGE_MODE: u->prop.menuImageMode = v->m_int; ival = u->prop.menuImageMode; break;
+    case P_MENU_OPACITY:    u->prop.menuOpacity = v->m_int; ival = u->prop.menuOpacity; break;
+    case P_MENU_BLUR:       u->prop.menuBlur = v->m_bool ? 1 : 0; ival = u->prop.menuBlur; break;
+    case P_MENU_IN_TITLE:   u->prop.menuOrient = (u->prop.menuOrient & ~2) | (v->m_bool ? 2 : 0); ival = (u->prop.menuOrient & 2) ? 1 : 0; break;
+    case P_FROST_SCOPE:     u->prop.menuOrient = (u->prop.menuOrient & ~8) | (v->m_int ? 8 : 0); ival = (u->prop.menuOrient & 8) ? 1 : 0; break;
+    case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
+    case P_FONT_NAME:
+        text = v->m_szText;
+        CopyGbk(u->prop.fontName, sizeof(u->prop.fontName), text);
+        break;
+    case P_FONT_BOLD:      u->prop.fontBold = v->m_bool ? 1 : 0; ival = u->prop.fontBold; break;
+    case P_FONT_ITALIC:    u->prop.fontItalic = v->m_bool ? 1 : 0; ival = u->prop.fontItalic; break;
+    case P_FONT_UNDERLINE: u->prop.fontUnderline = v->m_bool ? 1 : 0; ival = u->prop.fontUnderline; break;
+    case P_TEXT_ALIGN:     u->prop.textAlign = v->m_int; ival = u->prop.textAlign; break;
+    case P_TEXT_VALIGN:    u->prop.textValign = v->m_int; ival = u->prop.textValign; break;
+    case P_GRID_COLS:
+        text = v->m_szText;
+        CopyGbk(u->prop.gridCols, sizeof(u->prop.gridCols), text);
+        break;
+    case P_GRID_ROWS:
+        text = v->m_szText;
+        CopyGbk(u->prop.gridRows, sizeof(u->prop.gridRows), text);
+        break;
+    case P_GRID_GAP_X:     u->prop.gridGapX = v->m_int; ival = u->prop.gridGapX; break;
+    case P_GRID_GAP_Y:     u->prop.gridGapY = v->m_int; ival = u->prop.gridGapY; break;
+    case P_STACK_ORIENT:   u->prop.stackOrient = v->m_int ? 1 : 0; ival = u->prop.stackOrient; break;
+    case P_STACK_SPACING:  u->prop.stackSpacing = v->m_int; ival = u->prop.stackSpacing; break;
+    case P_STACK_STRETCH:  u->prop.stackStretch = v->m_bool ? 1 : 0; ival = u->prop.stackStretch; break;
+    case P_WRAP_ORIENT:    u->prop.wrapOrient = v->m_int ? 1 : 0; ival = u->prop.wrapOrient; break;
+    case P_WRAP_GAP_X:     u->prop.wrapGapX = v->m_int; ival = u->prop.wrapGapX; break;
+    case P_WRAP_GAP_Y:     u->prop.wrapGapY = v->m_int; ival = u->prop.wrapGapY; break;
+    case P_DOCK_EDGE:      u->prop.dockEdge = v->m_int; ival = u->prop.dockEdge; break;
+    case P_TAB_INDEX:
+        u->prop.tabIndex = v->m_int;
+        if (u->prop.tabIndex < 0) u->prop.tabIndex = 0;
+        ival = u->prop.tabIndex;
+        if (u->kind == K_TABS)
+            ApplyTabPageChildren(u);
+        break;
+    case P_TAB_ITEMS:      text = v->m_szText; CopyGbk(u->prop.tabItems, sizeof(u->prop.tabItems), text); break;
+    case P_PAGE:
+    {
+        INT known = RecallPage(u->formId, u->unitId);
+        if (known < 0)
+            known = LoadPageFromRegistry(u->formId, u->unitId);
+        INT want = v->m_int;
+        if (want < 0) want = 0;
+        if (want == 0 && known > 0 && GetTickCount() - u->bornTick < 2000)
+        {
+            ival = u->prop.pageIndex;
+            break;
+        }
+        u->prop.pageIndex = want;
+        ival = u->prop.pageIndex;
+        RememberPage(u->formId, u->unitId, u->prop.pageIndex);
+        if (u->bindParent != NULL && u->bindParent->kind == K_TABS)
+            ApplyTabPageChildren(u->bindParent);
+        else
+        {
+            CUnit* tab = FindOwnerTab(u);
+            if (tab != NULL)
+                ApplyTabPageChildren(tab);
+        }
+        break;
+    }
+    case P_TAB_HEADER_POS: u->prop.tabHeaderPos = v->m_int; ival = u->prop.tabHeaderPos; break;
+    case P_TAB_TEXT_VERT:  u->prop.tabTextVert = v->m_int ? 1 : 0; ival = u->prop.tabTextVert; break;
+    case P_TAB_HIDE_HEAD:  u->prop.tabHideHeader = v->m_bool ? 1 : 0; ival = u->prop.tabHideHeader; break;
+    case P_TAB_HEADER_BG:  u->prop.tabHeaderBg = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_TAB_HEADER_SEL: u->prop.tabHeaderSel = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_TAB_HEADER_FG:  u->prop.tabHeaderFg = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_TAB_HEADER_IMG: text = v->m_szText; CopyGbk(u->prop.tabImageFile, sizeof(u->prop.tabImageFile), text); break;
+    case P_TAB_PAGE_BG:    u->prop.tabPageBg = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_TAB_DEF_COLORS: u->prop.tabDefaultColors = v->m_bool ? 1 : 0; ival = u->prop.tabDefaultColors; break;
+    case P_TAB_HEADER_W:   u->prop.tabHeaderW = v->m_int; ival = u->prop.tabHeaderW; break;
+    case P_TAB_HEADER_H:   u->prop.tabHeaderH = v->m_int; ival = u->prop.tabHeaderH; break;
+    case P_TAB_NAV:        u->prop.tabHeaderNav = v->m_bool ? 1 : 0; ival = u->prop.tabHeaderNav; break;
+    case P_TRANSPARENT_BG: u->prop.labelTransparent = v->m_bool ? 1 : 0; ival = u->prop.labelTransparent; break;
+    case P_LABEL_BORDERLESS: u->prop.labelBorderless = v->m_bool ? 1 : 0; ival = u->prop.labelBorderless; break;
+    case P_BORDER_WIDTH:   u->prop.labelBorderWidth = v->m_int; ival = u->prop.labelBorderWidth; break;
+    case P_TAB_MANAGE:
+        if (v->m_bool)
+            EditTabItems(u);
+        ival = 0;
+        break;
+    case P_EXPANDED:       u->prop.expanded = v->m_bool ? 1 : 0; ival = u->prop.expanded; break;
+    case P_GRID_ROW:       u->prop.gridRow = v->m_int; ival = u->prop.gridRow; break;
+    case P_GRID_COL:       u->prop.gridCol = v->m_int; ival = u->prop.gridCol; break;
+    case P_GRID_ROWSPAN:   u->prop.gridRowSpan = v->m_int; ival = u->prop.gridRowSpan; break;
+    case P_GRID_COLSPAN:   u->prop.gridColSpan = v->m_int; ival = u->prop.gridColSpan; break;
     default:
         return FALSE;
     }
 
-    ApplyToHost(u, pid, ival, text);
+    ClampProps(u);
+
+    if (u->bridgeId != 0)
+        BridgeSet(u, pid, ival, text);
+    if (needRepaint && u->hwnd)
+        InvalidateRect(u->hwnd, NULL, TRUE);
     return TRUE;
+}
+
+// ---------------------------------------------------------------------------
+// 宿主窗体显隐
+
+static void ApplyHostVisibility(CUnit* u)
+{
+    if (u == NULL || u->design || u->kind != K_WINDOW || u->hwnd == NULL)
+        return;
+    HWND root = GetAncestor(u->hwnd, GA_ROOT);
+    if (root == NULL || root == u->hwnd)
+        return;
+
+    // 用户明确要求宿主窗体「可视 = 假」：直接隐藏，而不是只被 WPF 盖住。
+    if (u->prop.hideHost && u->bridgeReady)
+    {
+        if (!u->hostHidden)
+        {
+            s_hostChange++;
+            ShowWindow(root, SW_HIDE);
+            s_hostChange--;
+            u->hostHidden = TRUE;
+            BridgeGeometry(u);
+            Trace("host hidden root=%p", (void*)root);
+        }
+    }
+    else if (u->hostHidden)
+    {
+        s_hostChange++;
+        ShowWindow(root, SW_SHOW);
+        s_hostChange--;
+        u->hostHidden = FALSE;
+        BridgeGeometry(u);
+        Trace("host restored root=%p", (void*)root);
+    }
+}
+
+static void RestoreHost(CUnit* u)
+{
+    if (u == NULL || !u->hostHidden)
+        return;
+    HWND root = GetAncestor(u->hwnd, GA_ROOT);
+    if (root && root != u->hwnd)
+        ShowWindow(root, SW_SHOW);
+    u->hostHidden = FALSE;
 }
 
 // ---------------------------------------------------------------------------
 // 事件
 
-void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args)
+void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const char* gbkText)
 {
     if (u == NULL || g_notifySys == NULL)
         return;
+    if (argCount < 0)
+        argCount = 0;
+    if (argCount > MAX_EVENT2_ARG_COUNT)
+        argCount = MAX_EVENT2_ARG_COUNT;
 
-    Trace("event unit=%p idx=%d args=%d", (void*)u, eventIndex, argCount);
+    Trace("event form=%lu unit=%lu idx=%d args=%d", u->formId, u->unitId, eventIndex, argCount);
 
     EVENT_NOTIFY2 ev(u->formId, u->unitId, eventIndex);
-    ev.m_nArgCount = argCount;
-    for (INT i = 0; i < argCount && i < MAX_EVENT2_ARG_COUNT; i++)
+    INT n = 0;
+    for (; n < argCount; n++)
     {
-        ev.m_arg[i].m_inf.m_int = args[i];
-        ev.m_arg[i].m_inf.m_dtDataType = SDT_INT;
-        ev.m_arg[i].m_dwState = 0;
+        ev.m_arg[n].m_inf.m_int = args ? args[n] : 0;
+        ev.m_arg[n].m_inf.m_dtDataType = SDT_INT;
+        ev.m_arg[n].m_dwState = 0;
     }
+    if (gbkText != NULL && n < MAX_EVENT2_ARG_COUNT)
+    {
+        ev.m_arg[n].m_inf.m_pText = (LPTSTR)gbkText;
+        ev.m_arg[n].m_inf.m_dtDataType = SDT_TEXT;
+        ev.m_arg[n].m_dwState = 0;
+        n++;
+    }
+    ev.m_nArgCount = n;
     ev.m_blHasRetVal = FALSE;
     ev.m_infRetData.m_dtDataType = _SDT_NULL;
-    NotifySys(NRS_EVENT_NOTIFY2, (DWORD)&ev, 0);
+    NotifySys(NRS_EVENT_NOTIFY2, (DWORD)(INT_PTR)&ev, 0);
 }
 
 // ---------------------------------------------------------------------------
 // 窗口过程
 
-static LRESULT CALLBACK UnitProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+static BOOL EnsureWindowClass()
 {
-    CUnit* u = FindUnitByHwnd(hWnd);
+    static BOOL ready = FALSE;
+    if (ready)
+        return TRUE;
+
+    WNDCLASSEXA wc;
+    ZeroMemory(&wc, sizeof(wc));
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = UnitProc;
+    wc.hInstance = SelfModule();
+    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hbrBackground = NULL;
+    wc.lpszClassName = ELWP_CLASS_NAME;
+    if (RegisterClassExA(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return FALSE;
+    ready = TRUE;
+    return TRUE;
+}
+
+static BOOL PointIn(HWND hwnd, INT x, INT y)
+{
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    return x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom;
+}
+
+static COLORREF SampleParentBg(HWND hwnd)
+{
+    HWND parent = GetParent(hwnd);
+    if (parent == NULL)
+        return GetSysColor(COLOR_BTNFACE);
+
+    POINT pt = { 2, 2 };
+    ClientToScreen(hwnd, &pt);
+    ScreenToClient(parent, &pt);
+
+    HDC dc = GetDC(parent);
+    if (dc)
+    {
+        COLORREF c = GetPixel(dc, pt.x, pt.y);
+        ReleaseDC(parent, dc);
+        if (c != CLR_INVALID)
+            return c;
+    }
+    return GetSysColor(COLOR_BTNFACE);
+}
+
+static void HandleBridgeEvent(CUnit* u, EventPacket* p)
+{
+    if (u == NULL || p == NULL)
+        return;
+
+    switch (p->eventId)
+    {
+    case EV_READY:
+        u->bridgeReady = TRUE;
+        u->bridgeFailed = FALSE;
+        ApplyHostVisibility(u);
+        InvalidateRect(u->hwnd, NULL, TRUE);
+        break;
+
+    case EV_FAILED:
+        u->bridgeReady = FALSE;
+        u->bridgeFailed = TRUE;
+        RestoreHost(u);
+        InvalidateRect(u->hwnd, NULL, TRUE);
+        break;
+
+    case EV_CLOSE:
+        if (u->kind == K_WINDOW && !u->design)
+        {
+            RestoreHost(u);
+            HWND root = GetAncestor(u->hwnd, GA_ROOT);
+            if (root && root != u->hwnd)
+                PostMessageA(root, WM_CLOSE, 0, 0);
+            else
+                DestroyWindow(u->hwnd);
+        }
+        break;
+
+    case EV_CLICK:
+        FireEvent(u, E_CLICK, 0, NULL, NULL);
+        break;
+
+    case EV_MENU:
+        FireEvent(u, E_MENU_CLICK, 1, &p->arg, p->text);
+        break;
+    }
+}
+
+static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    CUnit* u = UnitByHwnd(hwnd);
 
     switch (msg)
     {
     case WM_PAINT:
     {
         PAINTSTRUCT ps;
-        HDC dc = BeginPaint(hWnd, &ps);
+        HDC dc = BeginPaint(hwnd, &ps);
         RECT rc;
-        GetClientRect(hWnd, &rc);
+        GetClientRect(hwnd, &rc);
 
-        if (u)
+        if (u && u->bridgeReady && !u->design)
         {
-            // 先铺父窗口底色，再画圆角矩形（子窗口没有逐像素透明，只能这样模拟）
-            HBRUSH corner = CreateSolidBrush(u->parentBg);
-            FillRect(dc, &rc, corner);
-            DeleteObject(corner);
-
-            INT radius = u->prop.radius > 0 ? u->prop.radius : 0;
-            HPEN pen = CreatePen(PS_SOLID, 1, u->prop.border);
-            HGDIOBJ oldPen = SelectObject(dc, pen);
-            HBRUSH back = CreateSolidBrush(u->prop.bg);
-            HGDIOBJ oldBrush = SelectObject(dc, back);
-            RoundRect(dc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
-            SelectObject(dc, oldBrush);
-            SelectObject(dc, oldPen);
-            DeleteObject(back);
-            DeleteObject(pen);
-
-            SetBkMode(dc, TRANSPARENT);
-            SetTextColor(dc, u->prop.fg);
-
-            const char* label = "";
-            if (u->kind == K_BUTTON)      label = u->prop.text;
-            else if (u->kind == K_WINDOW) label = u->prop.title;
-
-            if (!u->design && u->bridge == 0)
-            {
-                label = "WPF 初始化失败";
-                SetTextColor(dc, RGB(192, 0, 0));
-            }
-
-            DrawTextA(dc, label, -1, &rc,
-                      DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-
-            if (!u->bgSampled)
-            {
-                COLORREF c = SampleSurroundColor(hWnd);
-                u->parentBg = c;
-                if (u->bridge)
-                    BridgeSetParentBg(u, c);
-                if (u->design)
-                    InvalidateRect(hWnd, NULL, TRUE);
-                u->bgSampled = TRUE;
-            }
+            // WPF 已经覆盖这个区域；只铺父窗口底色，避免圆角外出现白边。
+            HBRUSH b = CreateSolidBrush(u->parentBg);
+            FillRect(dc, &rc, b);
+            DeleteObject(b);
         }
-        EndPaint(hWnd, &ps);
+        else if (u)
+        {
+            PaintUnit(u, dc, rc);
+        }
+        EndPaint(hwnd, &ps);
         return 0;
     }
+
     case WM_ERASEBKGND:
         return 1;
+
     case WM_WINDOWPOSCHANGED:
-        if (u && u->bridge)
-            BridgeSyncGeometry(u);
-        break;
-    case WM_SHOWWINDOW:
-        if (u && u->bridge)
+        if (u)
         {
-            if (u->suppressShow) break;
-            ShowWindow((HWND)(INT_PTR)u->bridge, wParam ? SW_SHOWNOACTIVATE : SW_HIDE);
+            RECT oldRc = u->lastRect;
+            RECT newRc;
+            if (GetWindowRect(hwnd, &newRc))
+            {
+                if (u->bridgeId)
+                    BridgeGeometry(u);      // 内部会更新 lastRect
+                else
+                    u->lastRect = newRc;
+
+                if (u->design)
+                {
+                    if (IsBindContainer(u->kind))
+                    {
+                        if (!u->movingChildren)
+                            MoveBoundChildren(u, oldRc, newRc);
+                        if (u->kind == K_TABS)
+                            ApplyTabPageChildren(u);
+                    }
+                    // 单独移动任意组件（含容器）时，更新它相对父容器的偏移；
+                    // 被父容器带着移动时（父级 movingChildren）不更新。
+                    if (u->bindParent != NULL && !u->bindParent->movingChildren)
+                    {
+                        RECT pr;
+                        if (GetWindowRect(u->bindParent->hwnd, &pr))
+                        {
+                            RECT cr;
+                            if (GetWindowRect(u->hwnd, &cr))
+                            {
+                                u->bindOffset.x = cr.left - pr.left;
+                                u->bindOffset.y = cr.top - pr.top;
+                            }
+                        }
+                    }
+                }
+            }
         }
         break;
+
     case WM_SIZE:
         if (u)
         {
-            if (u->bridge)
-                BridgeResize(u);
-            if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0)
+            if (u->bridgeId)
+                BridgeGeometry(u);
+            if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
-                INT args[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
-                FireEvent(u, E_SIZE, 2, args);
+                INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
+                FireEvent(u, E_SIZE, 2, a, NULL);
             }
         }
         return 0;
-    case WU_GET_WND_PTR:
-        // 运行时/IDE 通过该消息由 HWND 反查“组件对象”，必须返回易系统创建的 CWnd*（即 HUNIT）
-        Trace("wndptr hwnd=%p unit=%p eunit=%p", (void*)hWnd, (void*)u,
-              u ? (void*)(UINT_PTR)u->eUnit : NULL);
-        return u ? (LRESULT)u->eUnit : 0;
-    case WM_APP + 1:
-        if (u)
+
+    case WM_SHOWWINDOW:
+        if (u && s_hostChange == 0)
         {
-            INT args[1] = { (INT)lParam };
-            FireEvent(u, (INT)wParam, 0, args);
+            u->visible = wParam ? TRUE : FALSE;
+            if (u->bridgeId && !u->suppressShow)
+                BridgeVisibility(u, u->visible);
+        }
+        break;
+
+    case WM_TIMER:
+        // 宿主窗体被拖动时，子窗口不会收到 WM_WINDOWPOSCHANGED；窗口组件负责轮询。
+        if (u && u->bridgeId && u->kind == K_WINDOW)
+        {
+            RECT rc;
+            if (GetWindowRect(hwnd, &rc) && !EqualRect(&rc, &u->lastRect))
+            {
+                u->lastRect = rc;
+                BridgeGeometry(u);
+            }
         }
         return 0;
+
+    case WM_LBUTTONDOWN:
+        if (u)
+        {
+            SetFocus(hwnd);
+            INT x = GET_X_LPARAM(lParam);
+            INT y = GET_Y_LPARAM(lParam);
+
+            if (u->kind == K_WINDOW && !u->design && !u->prop.borderless && y < 36)
+            {
+                if (x >= 0 && HitCloseButton(u, x, y))
+                {
+                    u->pressed = TRUE;
+                    SetCapture(hwnd);
+                    InvalidateRect(hwnd, NULL, TRUE);
+                }
+                else
+                {
+                    HWND root = GetAncestor(hwnd, GA_ROOT);
+                    if (root && root != hwnd)
+                    {
+                        ReleaseCapture();
+                        SendMessageA(root, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                    }
+                }
+                return 0;
+            }
+
+            if (u->kind == K_BUTTON && u->prop.enabled)
+            {
+                u->pressed = TRUE;
+                SetCapture(hwnd);
+                InvalidateRect(hwnd, NULL, TRUE);
+            }
+            else if (u->kind == K_MENU)
+            {
+                u->hover = TRUE;
+                InvalidateRect(hwnd, NULL, TRUE);
+            }
+        }
+        return 0;
+
+    case WM_MOUSEMOVE:
+        if (u)
+        {
+            if (!u->trackingMouse)
+            {
+                TRACKMOUSEEVENT tme;
+                ZeroMemory(&tme, sizeof(tme));
+                tme.cbSize = sizeof(tme);
+                tme.dwFlags = TME_LEAVE;
+                tme.hwndTrack = hwnd;
+                if (TrackMouseEvent(&tme))
+                    u->trackingMouse = TRUE;
+            }
+            if (u->kind == K_BUTTON || u->kind == K_MENU)
+            {
+                INT idx = (u->kind == K_MENU) ? HitMenuItem(u, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)) : -1;
+                if (!u->hover || idx != u->hoverIndex)
+                {
+                    u->hover = TRUE;
+                    u->hoverIndex = idx;
+                    InvalidateRect(hwnd, NULL, TRUE);
+                }
+            }
+        }
+        return 0;
+
+    case WM_MOUSELEAVE:
+        if (u)
+        {
+            u->trackingMouse = FALSE;
+            if (u->hover || u->hoverIndex >= 0)
+            {
+                u->hover = FALSE;
+                u->hoverIndex = -1;
+                InvalidateRect(hwnd, NULL, TRUE);
+            }
+        }
+        return 0;
+
+    case WM_LBUTTONUP:
+        if (u)
+        {
+            INT x = GET_X_LPARAM(lParam);
+            INT y = GET_Y_LPARAM(lParam);
+
+            if (u->kind == K_WINDOW && u->pressed)
+            {
+                u->pressed = FALSE;
+                ReleaseCapture();
+                if (HitCloseButton(u, x, y))
+                {
+                    RestoreHost(u);
+                    HWND root = GetAncestor(hwnd, GA_ROOT);
+                    if (root && root != hwnd)
+                        PostMessageA(root, WM_CLOSE, 0, 0);
+                    else
+                        DestroyWindow(hwnd);
+                }
+                InvalidateRect(hwnd, NULL, TRUE);
+                return 0;
+            }
+
+            if (u->kind == K_BUTTON)
+            {
+                BOOL was = u->pressed;
+                u->pressed = FALSE;
+                if (GetCapture() == hwnd)
+                    ReleaseCapture();
+                InvalidateRect(hwnd, NULL, TRUE);
+                if (was && u->prop.enabled && PointIn(hwnd, x, y))
+                    FireEvent(u, E_CLICK, 0, NULL, NULL);
+                return 0;
+            }
+
+            if ((u->kind == K_PANEL || IsLayoutKind(u->kind) || u->kind == K_BORDER ||
+                 u->kind == K_SCROLL || u->kind == K_GROUP || u->kind == K_POPUP) &&
+                PointIn(hwnd, x, y))
+            {
+                FireEvent(u, E_CLICK, 0, NULL, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_TABS && u->bridgeId == 0 && PointIn(hwnd, x, y))
+            {
+                INT idx = HitTabHeader(u, x, y);
+                if (idx >= 0)
+                {
+                    u->prop.tabIndex = idx;
+                    ApplyTabPageChildren(u);
+                    InvalidateRect(hwnd, NULL, TRUE);
+                    if (!u->design)
+                    {
+                        INT a[1] = { idx };
+                        FireEvent(u, 0, 1, a, NULL);
+                    }
+                    return 0;
+                }
+            }
+
+            if ((u->kind == K_TABS || u->kind == K_EXPAND || u->kind == K_SPLIT) &&
+                PointIn(hwnd, x, y))
+            {
+                INT a[1];
+                if (u->kind == K_TABS)        a[0] = u->prop.tabIndex;
+                else if (u->kind == K_EXPAND) a[0] = u->prop.expanded;
+                else                          a[0] = (INT)u->lastRect.left;
+                FireEvent(u, 0, 1, a, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_MENU)
+            {
+                INT idx = HitMenuItem(u, x, y);
+                char item[256] = { 0 };
+                if (idx >= 0 && GetMenuItem(u, idx, item, sizeof(item)))
+                {
+                    INT a[1] = { idx };
+                    FireEvent(u, E_MENU_CLICK, 1, a, item);
+                }
+                return 0;
+            }
+        }
+        return 0;
+
+    case WM_KEYDOWN:
+        if (u && u->kind == K_BUTTON && u->prop.enabled &&
+            (wParam == VK_RETURN || wParam == VK_SPACE))
+        {
+            FireEvent(u, E_CLICK, 0, NULL, NULL);
+            return 0;
+        }
+        break;
+
+    case WM_SETCURSOR:
+        if (u && (u->kind == K_BUTTON || u->kind == K_MENU) && LOWORD(lParam) == HTCLIENT)
+        {
+            SetCursor(LoadCursor(NULL, IDC_HAND));
+            return TRUE;
+        }
+        break;
+
+    case WM_GETTEXT:
+    {
+        if (u == NULL || lParam == 0 || wParam == 0)
+            return 0;
+        char label[512] = { 0 };
+        UnitLabel(u, label, sizeof(label));
+        lstrcpynA((char*)lParam, label, (int)wParam);
+        return (LRESULT)strlen((char*)lParam);
+    }
+
+    case WM_GETTEXTLENGTH:
+        if (u)
+        {
+            char label[512] = { 0 };
+            UnitLabel(u, label, sizeof(label));
+            return (LRESULT)strlen(label);
+        }
+        return 0;
+
+    case WU_GET_WND_PTR:
+        return u ? (LRESULT)u->eunit : 0;
+
+    case ELWP_MSG_EVENT:
+    {
+        EventPacket* p = (EventPacket*)lParam;
+        if (p)
+        {
+            HandleBridgeEvent(u, p);
+            if (p->text)
+                free(p->text);
+            free(p);
+        }
+        return 0;
+    }
+
+    case WM_APP + 1:    // 兼容旧协议：无文本事件
+        if (u)
+            FireEvent(u, (INT)wParam, 0, NULL, NULL);
+        return 0;
+
+    case WM_CLOSE:
+        if (u && !u->design)
+        {
+            RestoreHost(u);
+            HWND root = GetAncestor(hwnd, GA_ROOT);
+            if (root && root != hwnd)
+            {
+                PostMessageA(root, WM_CLOSE, 0, 0);
+                return 0;
+            }
+        }
+        break;
+
     case WM_NCDESTROY:
         if (u)
         {
+            RestoreHost(u);
+            if (u->timer)
+                KillTimer(hwnd, u->timer);
+            // 级联销毁：容器删除时，其绑定子组件一起销毁（支持嵌套）
+            for (;;)
+            {
+                CUnit* child = NULL;
+                Lock();
+                for (INT i = 0; i < s_count; i++)
+                {
+                    if (s_units[i] != u && s_units[i]->bindParent == u)
+                    {
+                        child = s_units[i];
+                        break;
+                    }
+                }
+                Unlock();
+                if (child == NULL)
+                    break;
+                DestroyWindow(child->hwnd);
+            }
             UnregisterUnit(u);
-            if (u->bridge)
+            if (u->bridgeId)
                 BridgeDestroy(u);
-            if (u->eUnit)
-                NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eUnit, 0);
+            if (u->eunit && g_notifySys)
+                NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
         }
-        break;
+        return 0;
     }
-    switch (msg)
-    {
-    case WM_LBUTTONDOWN: case WM_LBUTTONUP: case WM_LBUTTONDBLCLK:
-    case WM_RBUTTONDOWN: case WM_RBUTTONUP:
-    case WM_NCHITTEST: case WM_MOUSEACTIVATE: case WM_GETDLGCODE:
-    case WM_SETFOCUS: case WM_KILLFOCUS: case WM_CREATE: case WM_DESTROY:
-    case WM_SETTEXT: case WM_GETTEXT:
-        Trace("msg 0x%04X hwnd=%p", msg, (void*)hWnd);
-        break;
-    default:
-        if (msg >= WM_APP && msg <= WM_APP + 200)
-            Trace("appmsg 0x%04X hwnd=%p", msg, (void*)hWnd);
-        break;
-    }
-    return DefWindowProcA(hWnd, msg, wParam, lParam);
-}
 
-static BOOL EnsureClass()
-{
-    if (s_classReady)
-        return TRUE;
-    WNDCLASSEXA wc;
-    ZeroMemory(&wc, sizeof(wc));
-    wc.cbSize        = sizeof(wc);
-    wc.style         = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
-    wc.lpfnWndProc   = UnitProc;
-    wc.hInstance     = g_hInst;
-    wc.hCursor       = LoadCursor(NULL, IDC_ARROW);
-    wc.lpszClassName = kUnitClass;
-    if (RegisterClassExA(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
-        return FALSE;
-    s_classReady = TRUE;
-    return TRUE;
+    return DefWindowProcA(hwnd, msg, wParam, lParam);
 }
 
 // ---------------------------------------------------------------------------
-// 创建（ITF_CREATE_UNIT 的三种实现）
+// 创建
+
+static CUnit* FindOwnerWindow(CUnit* child)
+{
+    if (child == NULL || child->kind == K_WINDOW || child->hwnd == NULL)
+        return NULL;
+
+    RECT cr;
+    if (!GetWindowRect(child->hwnd, &cr))
+        return NULL;
+    POINT center = { (cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2 };
+
+    CUnit* best = NULL;
+    LONG bestArea = 0;
+
+    Lock();
+    for (INT i = 0; i < s_count; i++)
+    {
+        CUnit* w = s_units[i];
+        if (w == child || w->kind != K_WINDOW || w->design || w->bridgeId == 0)
+            continue;
+        RECT wr;
+        if (!GetWindowRect(w->hwnd, &wr))
+            continue;
+        if (center.x < wr.left || center.x >= wr.right ||
+            center.y < wr.top || center.y >= wr.bottom)
+            continue;
+        LONG area = (wr.right - wr.left) * (wr.bottom - wr.top);
+        if (best == NULL || area < bestArea)
+        {
+            best = w;
+            bestArea = area;
+        }
+    }
+    Unlock();
+    return best;
+}
+
+// 后创建的窗口收编先创建的独立子组件
+static void AdoptOrphans(CUnit* win)
+{
+    if (win == NULL || win->bridgeId == 0 || win->hwnd == NULL)
+        return;
+
+    RECT wr;
+    if (!GetWindowRect(win->hwnd, &wr))
+        return;
+
+    CUnit* list[ELWP_MAX_UNITS];
+    INT count = 0;
+    Lock();
+    for (INT i = 0; i < s_count && count < ELWP_MAX_UNITS; i++)
+    {
+        CUnit* x = s_units[i];
+        if (x == win || x->kind == K_WINDOW || x->design || x->bridgeId == 0 || x->ownerBridge != 0)
+            continue;
+        list[count++] = x;
+    }
+    Unlock();
+
+    for (INT i = 0; i < count; i++)
+    {
+        CUnit* x = list[i];
+        RECT xr;
+        if (!GetWindowRect(x->hwnd, &xr))
+            continue;
+        POINT c = { (xr.left + xr.right) / 2, (xr.top + xr.bottom) / 2 };
+        if (c.x < wr.left || c.x >= wr.right || c.y < wr.top || c.y >= wr.bottom)
+            continue;
+        x->ownerBridge = win->bridgeId;
+        BridgeAttach(x, win->bridgeId);
+        Trace("adopt unit=%p -> window=%p", (void*)x, (void*)win);
+    }
+}
+
+struct PageMemo { DWORD formId; DWORD unitId; INT page; };
+static PageMemo s_pageMemo[512];
+static INT s_pageMemoCount = 0;
+
+static void PageIniPath(char* buf, int size)
+{
+    buf[0] = 0;
+    // 优先放到支持库所在目录（随库走，最可靠）
+    HMODULE mod = SelfModule();
+    if (mod != NULL)
+    {
+        GetModuleFileNameA(mod, buf, size);
+        char* slash = strrchr(buf, '\\\\');
+        if (slash != NULL)
+        {
+            slash[1] = 0;
+            lstrcatA(buf, "ELanguageWPF-pages.ini");
+            return;
+        }
+    }
+    const char* appdata = getenv("APPDATA");
+    if (appdata != NULL && appdata[0] != 0)
+        lstrcpynA(buf, appdata, size);
+    else
+        buf[0] = 0;
+    if (buf[0] != 0)
+        lstrcatA(buf, "\\ELanguageWPF-pages.ini");
+}
+
+static void SavePageToRegistry(DWORD formId, DWORD unitId, INT page)
+{
+    char path[MAX_PATH];
+    PageIniPath(path, MAX_PATH);
+    if (path[0] == 0)
+        return;
+    char key[64];
+    char value[16];
+    wsprintfA(key, "%u:%u", (unsigned)formId, (unsigned)unitId);
+    wsprintfA(value, "%d", page);
+    BOOL w = WritePrivateProfileStringA("Pages", key, value, path);
+    Trace("savepage %s=%s -> %s ok=%d", key, value, path, w);
+}
+
+static INT LoadPageFromRegistry(DWORD formId, DWORD unitId)
+{
+    char path[MAX_PATH];
+    PageIniPath(path, MAX_PATH);
+    if (path[0] == 0)
+        return -1;
+    char key[64];
+    wsprintfA(key, "%u:%u", (unsigned)formId, (unsigned)unitId);
+    return (INT)GetPrivateProfileIntA("Pages", key, (INT)-1, path);
+}
+static void RememberPage(DWORD formId, DWORD unitId, INT page)
+{
+    SavePageToRegistry(formId, unitId, page);
+    for (INT i = 0; i < s_pageMemoCount; i++)
+    {
+        if (s_pageMemo[i].formId == formId && s_pageMemo[i].unitId == unitId)
+        {
+            s_pageMemo[i].page = page;
+            return;
+        }
+    }
+    if (s_pageMemoCount < 512)
+    {
+        s_pageMemo[s_pageMemoCount].formId = formId;
+        s_pageMemo[s_pageMemoCount].unitId = unitId;
+        s_pageMemo[s_pageMemoCount].page = page;
+        s_pageMemoCount++;
+    }
+}
+
+static INT RecallPage(DWORD formId, DWORD unitId)
+{
+    for (INT i = 0; i < s_pageMemoCount; i++)
+        if (s_pageMemo[i].formId == formId && s_pageMemo[i].unitId == unitId)
+            return s_pageMemo[i].page;
+    return -1;
+}
+
+static BOOL IsBindContainer(INT kind)
+{
+    return kind == K_GROUP || kind == K_TABS || kind == K_EXPAND || kind == K_POPUP;
+}
+
+static CUnit* FindOwnerTab(CUnit* child)
+{
+    if (child == NULL || child->kind == K_WINDOW || child->hwnd == NULL)
+        return NULL;
+    RECT cr;
+    if (!GetWindowRect(child->hwnd, &cr))
+        return NULL;
+    POINT c = { (cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2 };
+
+    CUnit* best = NULL;
+    LONG bestArea = 0;
+    Lock();
+    for (INT i = 0; i < s_count; i++)
+    {
+        CUnit* t = s_units[i];
+        if (t == child || t->kind != K_TABS || t->hwnd == NULL)
+            continue;
+        RECT tr;
+        if (!GetWindowRect(t->hwnd, &tr))
+            continue;
+        if (c.x < tr.left || c.x >= tr.right || c.y < tr.top || c.y >= tr.bottom)
+            continue;
+        LONG area = (tr.right - tr.left) * (tr.bottom - tr.top);
+        if (best == NULL || area < bestArea)
+        {
+            best = t;
+            bestArea = area;
+        }
+    }
+    Unlock();
+    return best;
+}
+
+// 设计期/原生回退：按「页」显示或隐藏标签页内的子组件。
+// 运行期有 WPF 时由托管侧按页过滤，这里不重复操作，避免和桥同步打架。
+static void ApplyTabPageChildren(CUnit* tab)
+{
+    if (tab == NULL || tab->kind != K_TABS || tab->hwnd == NULL || tab->bridgeId != 0)
+        return;
+    RECT tr;
+    if (!GetWindowRect(tab->hwnd, &tr))
+        return;
+
+    CUnit* list[ELWP_MAX_UNITS];
+    INT n = 0;
+    Lock();
+    for (INT i = 0; i < s_count && n < ELWP_MAX_UNITS; i++)
+    {
+        CUnit* x = s_units[i];
+        if (x == tab || x->kind == K_WINDOW || x->hwnd == NULL)
+            continue;
+        if (x->bindParent != tab)
+        {
+            // 兼容“先放组件、后放标签页”的顺序：中心点落在标签页内的组件自动归标签页
+            RECT xr;
+            if (!GetWindowRect(x->hwnd, &xr))
+                continue;
+            POINT c = { (xr.left + xr.right) / 2, (xr.top + xr.bottom) / 2 };
+            if (xr.left < tr.left || xr.right > tr.right ||
+                xr.top < tr.top || xr.bottom > tr.bottom)
+                continue;   // 必须完整落在标签页内
+            if ((xr.right - xr.left) * (xr.bottom - xr.top) >=
+                (tr.right - tr.left) * (tr.bottom - tr.top))
+                continue;   // 不能把祖先/同级大容器认领进来
+            if (x->bindParent != NULL && x->bindParent->kind != K_GROUP &&
+                x->bindParent->kind != K_PANEL && x->bindParent->kind != K_CANVAS &&
+                x->bindParent->kind != K_BORDER)
+                continue;
+            x->bindParent = tab;
+            x->bindOffset.x = xr.left - tr.left;
+            x->bindOffset.y = xr.top - tr.top;
+        }
+        list[n++] = x;
+    }
+    Unlock();
+
+    for (INT i = 0; i < n; i++)
+    {
+        CUnit* x = list[i];
+        INT childPage = x->prop.pageIndex > 0 ? x->prop.pageIndex : 1;
+        BOOL show = (childPage == tab->prop.tabIndex + 1) ? TRUE : FALSE;
+        if (show != IsWindowVisible(x->hwnd))
+        {
+            ShowWindow(x->hwnd, show ? SW_SHOW : SW_HIDE);
+            InvalidateRect(x->hwnd, NULL, TRUE);
+        }
+    }
+}
+
+static CUnit* FindBindParentAt(CUnit* child)
+{
+    if (child == NULL || child->kind == K_WINDOW || child->hwnd == NULL)
+        return NULL;
+    RECT cr;
+    if (!GetWindowRect(child->hwnd, &cr))
+        return NULL;
+    POINT c = { (cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2 };
+
+    CUnit* best = NULL;
+    LONG bestArea = 0;
+    Lock();
+    for (INT i = 0; i < s_count; i++)
+    {
+        CUnit* u = s_units[i];
+        if (u == child || u->kind == K_WINDOW || !IsBindContainer(u->kind) || u->hwnd == NULL)
+            continue;
+        RECT ur;
+        if (!GetWindowRect(u->hwnd, &ur))
+            continue;
+        if (c.x < ur.left || c.x >= ur.right || c.y < ur.top || c.y >= ur.bottom)
+            continue;
+        LONG area = (ur.right - ur.left) * (ur.bottom - ur.top);
+        if (best == NULL || area < bestArea)
+        {
+            best = u;
+            bestArea = area;
+        }
+    }
+    Unlock();
+    return best;
+}
+
+static CUnit* FindBindParent(CUnit* child, CUnit* box, const RECT& boxOld)
+{
+    if (child == NULL || child->kind == K_WINDOW || child->hwnd == NULL)
+        return NULL;
+    RECT cr;
+    if (!GetWindowRect(child->hwnd, &cr))
+        return NULL;
+    POINT c = { (cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2 };
+
+    CUnit* best = NULL;
+    LONG bestArea = 0;
+    Lock();
+    for (INT i = 0; i < s_count; i++)
+    {
+        CUnit* u = s_units[i];
+        if (u == child || u->kind == K_WINDOW || !IsBindContainer(u->kind) || u->hwnd == NULL)
+            continue;
+        RECT ur;
+        if (u == box)
+            ur = boxOld;            // 容器已经移动过，用旧矩形判断归属
+        else if (!GetWindowRect(u->hwnd, &ur))
+            continue;
+        if (c.x < ur.left || c.x >= ur.right || c.y < ur.top || c.y >= ur.bottom)
+            continue;
+        LONG area = (ur.right - ur.left) * (ur.bottom - ur.top);
+        if (best == NULL || area < bestArea)
+        {
+            best = u;
+            bestArea = area;
+        }
+    }
+    Unlock();
+    return best;
+}
+// 容器移动时把“完整落在旧矩形里”的直接子组件一起平移（分组框/标签页/展开面板/弹出层）。
+// 只处理直接子组件：嵌套容器由它自己的窗口过程继续移动其内部组件，避免重复位移。
+static void MoveBoundChildren(CUnit* box, const RECT& oldRc, const RECT& newRc)
+{
+    if (box == NULL || box->hwnd == NULL)
+        return;
+    // 创建/IDE 初次摆放阶段的临时移动不联动，避免嵌套容器把子组件位置带偏
+    if (GetTickCount() - box->bornTick < 800)
+        return;
+
+    RECT br;
+    if (!GetWindowRect(box->hwnd, &br))
+        return;
+
+    CUnit* list[ELWP_MAX_UNITS];
+    INT n = 0;
+    Lock();
+    for (INT i = 0; i < s_count && n < ELWP_MAX_UNITS; i++)
+    {
+        CUnit* x = s_units[i];
+        if (x->bindParent == box && x->kind != K_WINDOW && x->hwnd != NULL)
+            list[n++] = x;
+    }
+    Unlock();
+
+    box->movingChildren = TRUE;
+    for (INT i = 0; i < n; i++)
+    {
+        CUnit* x = list[i];
+        RECT xr;
+        if (!GetWindowRect(x->hwnd, &xr))
+            continue;
+        POINT pt = { br.left + x->bindOffset.x, br.top + x->bindOffset.y };
+        MapWindowPoints(HWND_DESKTOP, GetParent(x->hwnd), &pt, 1);
+        SetWindowPos(x->hwnd, NULL, pt.x, pt.y, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        GetWindowRect(x->hwnd, &x->lastRect);
+    }
+    box->movingChildren = FALSE;
+}
+static void LoadBlob(CUnit* u, const BYTE* data, INT size)
+{
+    if (u == NULL || data == NULL || size < (INT)(sizeof(DWORD) + 2 * sizeof(INT)))
+        return;
+
+    const UnitBlob* b = (const UnitBlob*)data;
+    if (b->magic != ELWP_MAGIC || b->version < 1 || b->version > ELWP_BLOB_VERSION ||
+        b->kind != u->kind)
+    {
+        Trace("blob ignored magic=0x%08X ver=%d kind=%d", b->magic, b->version, b->kind);
+        return;
+    }
+
+    INT n = size;
+    if (n > (INT)sizeof(UnitBlob))
+        n = (INT)sizeof(UnitBlob);
+    memcpy(&u->prop, b, n);
+    u->prop.magic = ELWP_MAGIC;
+    u->prop.version = ELWP_BLOB_VERSION;
+    u->prop.kind = u->kind;
+    ClampProps(u);
+}
 
 static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                               HWND hParentWnd, UINT uID,
                               INT x, INT y, INT cx, INT cy,
                               DWORD dwWinFormID, DWORD dwUnitID, BOOL blInDesignMode)
 {
-    if (!EnsureClass())
+    if (hParentWnd == NULL || !IsWindow(hParentWnd))
         return NULL;
-    if (hParentWnd == NULL)
-    {
-        Trace("create: null parent, abort");
+    if (!EnsureWindowClass())
         return NULL;
-    }
+
     if (cx < 0) cx = 0;
     if (cy < 0) cy = 0;
 
-    Trace("create kind=%d design=%d style=0x%08X parent=%p rect=%d,%d,%d,%d blob=%d",
-          kind, blInDesignMode, dwStyle, (void*)hParentWnd, x, y, cx, cy, nAllDataSize);
-
-    CUnit* u = new CUnit;
+    CUnit* u = new CUnit();
     if (u == NULL)
         return NULL;
     ZeroMemory(u, sizeof(CUnit));
 
     SetDefaults(u, kind);
-    if (pAllData && nAllDataSize == (INT)sizeof(UnitBlob))
+    u->kind = kind;
+    LoadBlob(u, pAllData, nAllDataSize);
+    if (u->prop.pageIndex == 0)
     {
-        UnitBlob* b = (UnitBlob*)pAllData;
-        if (b->magic == ELWP_MAGIC && b->version == ELWP_VERSION && b->kind == kind)
-            memcpy(&u->prop, b, sizeof(UnitBlob));
-        else
-            Trace("create: blob magic/kind mismatch magic=0x%08X kind=%d", b->magic, b->kind);
+        INT remembered = RecallPage(dwWinFormID, dwUnitID);
+        if (remembered < 0)
+            remembered = LoadPageFromRegistry(dwWinFormID, dwUnitID);
+        if (remembered >= 0)
+            u->prop.pageIndex = remembered;
     }
-    else if (pAllData)
-    {
-        Trace("create: blob ignored size=%d expect=%d", nAllDataSize, (int)sizeof(UnitBlob));
-    }
-
-    u->kind   = kind;
-    u->design = blInDesignMode;
+    u->design = blInDesignMode ? TRUE : FALSE;
     u->formId = dwWinFormID;
     u->unitId = dwUnitID;
+    u->bornTick = GetTickCount();
+    u->visible = TRUE;
+    u->hoverIndex = -1;
 
-    u->hWnd = CreateWindowExA(0, kUnitClass, "",
-                              dwStyle | WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
+    DWORD style = dwStyle;
+    style &= ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU |
+               WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_BORDER | WS_DLGFRAME |
+               WS_DISABLED | WS_GROUP | WS_TABSTOP);
+    style |= WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS;
+
+    u->hwnd = CreateWindowExA(0, ELWP_CLASS_NAME, "", style,
                               x, y, cx, cy, hParentWnd,
-                              (HMENU)(UINT_PTR)uID, g_hInst, NULL);
-    if (u->hWnd == NULL)
+                              (HMENU)(UINT_PTR)uID, SelfModule(), NULL);
+    if (u->hwnd == NULL)
     {
         delete u;
         return NULL;
     }
 
-    // 取父窗口底色，用于圆角填角
-    u->parentBg = RGB(240, 240, 240);
+    SetWindowTextA(u->hwnd, kind == K_BUTTON ? u->prop.text
+                         : kind == K_WINDOW ? u->prop.title : "");
+    // 窗口组件永远垫在同库其它组件下面；菜单/容器/按钮浮在窗口上方。
+    SetWindowPos(u->hwnd, kind == K_WINDOW ? HWND_BOTTOM : HWND_TOP,
+                 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    u->parentBg = SampleParentBg(u->hwnd);
+    u->bgSampled = TRUE;
+    GetWindowRect(u->hwnd, &u->lastRect);
+    u->bindParent = (kind == K_WINDOW) ? NULL : FindBindParentAt(u);
     {
-        HWND parent = GetParent(u->hWnd);
-        if (parent)
+        // 新建组件自动归到最近的标签页祖先的当前页（第一页也赋 1）
+        CUnit* pageTab = (u->bindParent != NULL && u->bindParent->kind == K_TABS)
+                         ? u->bindParent : FindOwnerTab(u);
+        if (pageTab != NULL && u->prop.pageIndex == 0 &&
+            RecallPage(u->formId, u->unitId) < 0 &&
+            LoadPageFromRegistry(u->formId, u->unitId) < 0)
         {
-            HDC pdc = GetDC(parent);
-            if (pdc)
-            {
-                POINT pt = { 0, 0 };
-                ClientToScreen(u->hWnd, &pt);
-                ScreenToClient(parent, &pt);
-                COLORREF c = GetPixel(pdc, pt.x + 2, pt.y + 2);
-                if (c != CLR_INVALID)
-                    u->parentBg = c;
-                ReleaseDC(parent, pdc);
-            }
+            // 新建（无属性块）取当前页；读取工程时 0 页按第 1 页，避免重启被改成当前页
+            if (pAllData == NULL || nAllDataSize < 16)
+                u->prop.pageIndex = pageTab->prop.tabIndex + 1;
+            else
+                u->prop.pageIndex = 1;
+            RememberPage(u->formId, u->unitId, u->prop.pageIndex);
         }
     }
-
-    Trace("create: hwnd=%p", (void*)u->hWnd);
-
-    // 让易系统为这个 HWND 创建一个 CWnd 对象，作为返回给 IDE 的 HUNIT。
-    // 直接返回自己的指针会让 IDE 把它当 CWnd* 用，导致选中/属性操作崩溃。
-    u->eUnit = (HUNIT)NotifySys(NAS_CREATE_CWND_OBJECT_FROM_HWND,
-                                (DWORD)(UINT_PTR)u->hWnd, 0);
-    if (u->eUnit == 0)
+    if (u->bindParent != NULL)
     {
-        if (g_notifySys == NULL)
+        RECT pr;
+        if (GetWindowRect(u->bindParent->hwnd, &pr))
         {
-            // 独立测试环境（没有易运行时）用 HWND 顶替
-            u->eUnit = (HUNIT)(UINT_PTR)u->hWnd;
+            u->bindOffset.x = u->lastRect.left - pr.left;
+            u->bindOffset.y = u->lastRect.top - pr.top;
         }
-        else
+        Trace("bind unit=%p -> parent=%p", (void*)u, (void*)u->bindParent);
+    }
+
+    u->eunit = (HUNIT)NotifySys(NAS_CREATE_CWND_OBJECT_FROM_HWND,
+                                (DWORD)(UINT_PTR)u->hwnd, 0);
+    if (u->eunit == 0)
+    {
+        if (g_notifySys != NULL)
         {
-            Trace("create: NAS_CREATE_CWND_OBJECT_FROM_HWND failed");
-            DestroyWindow(u->hWnd);
+            Trace("NAS_CREATE_CWND_OBJECT_FROM_HWND failed");
+            DestroyWindow(u->hwnd);
             delete u;
             return NULL;
         }
+        u->eunit = (HUNIT)(UINT_PTR)u->hwnd;   // 独立测试环境
     }
 
     RegisterUnit(u);
 
-    if (!blInDesignMode)
+    // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
+    if (kind != K_WINDOW)
     {
-        if (BridgeInit())
-            u->bridge = BridgeCreate(u);
+        CUnit* tab = (kind == K_TABS) ? u : FindOwnerTab(u);
+        if (tab != NULL)
+            ApplyTabPageChildren(tab);
     }
-    InvalidateRect(u->hWnd, NULL, TRUE);
 
-    Trace("create ok hwnd=%p unit=%p eunit=%p bridge=%d",
-          (void*)u->hWnd, (void*)u, (void*)(UINT_PTR)u->eUnit, u->bridge);
-    return (HUNIT)u->eUnit;
+    if (!blInDesignMode && BridgeStart())
+    {
+        CUnit* owner = (kind == K_WINDOW) ? NULL : FindOwnerWindow(u);
+        INT ownerBridge = owner ? owner->bridgeId : 0;
+        BridgeCreate(u, ownerBridge);
+        u->ownerBridge = ownerBridge;
+
+        if (kind == K_WINDOW)
+        {
+            SetTimer(u->hwnd, 1, 100, NULL);
+            u->timer = 1;
+            AdoptOrphans(u);
+        }
+    }
+
+    InvalidateRect(u->hwnd, NULL, TRUE);
+    Trace("create kind=%d design=%d hwnd=%p eunit=%p bridge=%d",
+          kind, blInDesignMode, (void*)u->hwnd, (void*)u->eunit, u->bridgeId);
+    return u->eunit;
 }
 
 static HUNIT WINAPI Create_Window(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
@@ -719,7 +2254,7 @@ static HUNIT WINAPI Create_Window(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
                                   DWORD dwWinFormID, DWORD dwUnitID,
                                   HWND hDesignWnd, BOOL blInDesignMode)
 {
-    (void)dwStyle; (void)hMenu; (void)hDesignWnd;
+    (void)hMenu; (void)hDesignWnd;
     return CreateUnitCommon(K_WINDOW, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
                             x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
@@ -730,7 +2265,7 @@ static HUNIT WINAPI Create_Panel(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
                                  DWORD dwWinFormID, DWORD dwUnitID,
                                  HWND hDesignWnd, BOOL blInDesignMode)
 {
-    (void)dwStyle; (void)hMenu; (void)hDesignWnd;
+    (void)hMenu; (void)hDesignWnd;
     return CreateUnitCommon(K_PANEL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
                             x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
@@ -741,13 +2276,162 @@ static HUNIT WINAPI Create_Button(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
                                   DWORD dwWinFormID, DWORD dwUnitID,
                                   HWND hDesignWnd, BOOL blInDesignMode)
 {
-    (void)dwStyle; (void)hMenu; (void)hDesignWnd;
+    (void)hMenu; (void)hDesignWnd;
     return CreateUnitCommon(K_BUTTON, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
                             x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Menu(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                HWND hParentWnd, UINT uID, HMENU hMenu,
+                                INT x, INT y, INT cx, INT cy,
+                                DWORD dwWinFormID, DWORD dwUnitID,
+                                HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_MENU, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Grid(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                HWND hParentWnd, UINT uID, HMENU hMenu,
+                                INT x, INT y, INT cx, INT cy,
+                                DWORD dwWinFormID, DWORD dwUnitID,
+                                HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_GRID, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Stack(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                 HWND hParentWnd, UINT uID, HMENU hMenu,
+                                 INT x, INT y, INT cx, INT cy,
+                                 DWORD dwWinFormID, DWORD dwUnitID,
+                                 HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_STACK, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Dock(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                HWND hParentWnd, UINT uID, HMENU hMenu,
+                                INT x, INT y, INT cx, INT cy,
+                                DWORD dwWinFormID, DWORD dwUnitID,
+                                HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_DOCK, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Wrap(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                HWND hParentWnd, UINT uID, HMENU hMenu,
+                                INT x, INT y, INT cx, INT cy,
+                                DWORD dwWinFormID, DWORD dwUnitID,
+                                HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_WRAP, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Canvas(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                  HWND hParentWnd, UINT uID, HMENU hMenu,
+                                  INT x, INT y, INT cx, INT cy,
+                                  DWORD dwWinFormID, DWORD dwUnitID,
+                                  HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_CANVAS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Border(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                  HWND hParentWnd, UINT uID, HMENU hMenu,
+                                  INT x, INT y, INT cx, INT cy,
+                                  DWORD dwWinFormID, DWORD dwUnitID,
+                                  HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_BORDER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Scroll(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                  HWND hParentWnd, UINT uID, HMENU hMenu,
+                                  INT x, INT y, INT cx, INT cy,
+                                  DWORD dwWinFormID, DWORD dwUnitID,
+                                  HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_SCROLL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Group(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                 HWND hParentWnd, UINT uID, HMENU hMenu,
+                                 INT x, INT y, INT cx, INT cy,
+                                 DWORD dwWinFormID, DWORD dwUnitID,
+                                 HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_GROUP, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Tabs(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                HWND hParentWnd, UINT uID, HMENU hMenu,
+                                INT x, INT y, INT cx, INT cy,
+                                DWORD dwWinFormID, DWORD dwUnitID,
+                                HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TABS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Expand(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                  HWND hParentWnd, UINT uID, HMENU hMenu,
+                                  INT x, INT y, INT cx, INT cy,
+                                  DWORD dwWinFormID, DWORD dwUnitID,
+                                  HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_EXPAND, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Split(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                 HWND hParentWnd, UINT uID, HMENU hMenu,
+                                 INT x, INT y, INT cx, INT cy,
+                                 DWORD dwWinFormID, DWORD dwUnitID,
+                                 HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_SPLIT, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Label(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_LABEL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
+                                 HWND hParentWnd, UINT uID, HMENU hMenu,
+                                 INT x, INT y, INT cx, INT cy,
+                                 DWORD dwWinFormID, DWORD dwUnitID,
+                                 HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_POPUP, pAllData, nAllDataSize, dwStyle, hParentWnd, uID,
+                            x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 // ---------------------------------------------------------------------------
-// 其余接口
+// 属性接口
 
 static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
                                          PUNIT_PROPERTY_VALUE pValue, LPTSTR* ppszTip)
@@ -756,20 +2440,15 @@ static BOOL WINAPI NotifyPropertyChanged(HUNIT hUnit, INT nIndex,
     {
         if (ppszTip)
             *ppszTip = NULL;
-        CUnit* u = FindUnitByHUnit(hUnit);
-        Trace("setprop unit=%p idx=%d int=%d ptr=%p", (void*)u, nIndex,
-              pValue ? pValue->m_int : 0, pValue ? (void*)pValue->m_szText : NULL);
+        CUnit* u = UnitByHandle(hUnit);
         if (u == NULL)
         {
-            Trace("setprop: unit not found hUnit=%p", (void*)hUnit);
+            Trace("setprop unit not found h=%p idx=%d", (void*)hUnit, nIndex);
             return FALSE;
         }
-        Trace("setprop enter idx=%d kind=%d", nIndex, u->kind);
-        SetPropertyValue(u, nIndex, pValue);
-        Trace("setprop applied idx=%d", nIndex);
-        InvalidateRect(u->hWnd, NULL, TRUE);
-        Trace("setprop done idx=%d", nIndex);
-        return FALSE;
+        BOOL ok = SetPropValue(u, nIndex, pValue);
+        Trace("setprop idx=%d ok=%d", nIndex, ok);
+        return FALSE;   // 本库所有属性都原地生效，不要求重建
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -782,20 +2461,13 @@ static BOOL WINAPI GetPropertyData(HUNIT hUnit, INT nIndex, PUNIT_PROPERTY_VALUE
 {
     __try
     {
-        // 先清零，避免 IDE 忽略返回值时读到未初始化的字符串指针
-        if (pValue)
-            ZeroMemory(pValue, sizeof(UNIT_PROPERTY_VALUE));
-        CUnit* u = FindUnitByHUnit(hUnit);
-        if (u == NULL)
-        {
-            Trace("getprop: unit not found hUnit=%p idx=%d", (void*)hUnit, nIndex);
+        if (pValue == NULL)
             return FALSE;
-        }
-        Trace("getprop unit=%p idx=%d", (void*)hUnit, nIndex);
-        BOOL ok = GetPropertyValue(u, nIndex, pValue);
-        if (nIndex <= 3 && pValue)
-            Trace("getprop idx=%d -> %d ok=%d", nIndex, pValue->m_int, ok);
-        return ok;
+        ZeroMemory(pValue, sizeof(UNIT_PROPERTY_VALUE));
+        CUnit* u = UnitByHandle(hUnit);
+        if (u == NULL)
+            return FALSE;
+        return GetPropValue(u, nIndex, pValue);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -808,16 +2480,19 @@ static HGLOBAL WINAPI GetAllPropertyData(HUNIT hUnit)
 {
     __try
     {
-        CUnit* u = FindUnitByHUnit(hUnit);
+        CUnit* u = UnitByHandle(hUnit);
         if (u == NULL)
             return NULL;
-        Trace("getall unit=%p size=%d", (void*)hUnit, (int)sizeof(UnitBlob));
+
         HGLOBAL h = GlobalAlloc(GMEM_MOVEABLE, sizeof(UnitBlob));
         if (h == NULL)
             return NULL;
         void* p = GlobalLock(h);
         if (p)
         {
+            u->prop.magic = ELWP_MAGIC;
+            u->prop.version = ELWP_BLOB_VERSION;
+            u->prop.kind = u->kind;
             memcpy(p, &u->prop, sizeof(UnitBlob));
             GlobalUnlock(h);
         }
@@ -825,14 +2500,13 @@ static HGLOBAL WINAPI GetAllPropertyData(HUNIT hUnit)
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        Trace("SEH getall");
         return NULL;
     }
 }
 
 static BOOL WINAPI PropertyUpdateUI(HUNIT hUnit, INT nIndex)
 {
-    Trace("updateui unit=%p idx=%d", (void*)hUnit, nIndex);
+    (void)hUnit; (void)nIndex;
     return TRUE;
 }
 
@@ -842,43 +2516,603 @@ static BOOL WINAPI NeedThisKey(HUNIT hUnit, WORD wKey)
     return FALSE;
 }
 
-static INT WINAPI NotifyReceiver(INT nMsg, DWORD dwParam1, DWORD dwParam2)
+static INT WINAPI NotifyReceiver(INT nMsg, DWORD dwParam1, DWORD dwParam2, INT w, INT h)
 {
-    Trace("notifyrecv msg=%d p1=%p p2=%p", nMsg, (void*)dwParam1, (void*)dwParam2);
     if (nMsg == NU_GET_CREATE_SIZE_IN_DESIGNER)
     {
-        if (dwParam1) *(INT*)dwParam1 = 240;
-        if (dwParam2) *(INT*)dwParam2 = 80;
+        if (dwParam1) *(INT*)dwParam1 = w;
+        if (dwParam2) *(INT*)dwParam2 = h;
         return 1;
     }
     return 0;
 }
 
-static PFN_INTERFACE WINAPI MakeInterface(INT nInterfaceNO, PFN_CREATE_UNIT create)
+static INT WINAPI Receiver_Window(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 520, 360); }
+static INT WINAPI Receiver_Panel(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 200); }
+static INT WINAPI Receiver_Button(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 120, 40); }
+static INT WINAPI Receiver_Menu(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 36); }
+static INT WINAPI Receiver_Grid(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 340, 240); }
+static INT WINAPI Receiver_Stack(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 240, 220); }
+static INT WINAPI Receiver_Dock(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 340, 240); }
+static INT WINAPI Receiver_Wrap(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 160); }
+static INT WINAPI Receiver_Canvas(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 200); }
+static INT WINAPI Receiver_Border(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 200); }
+static INT WINAPI Receiver_Scroll(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 240); }
+static INT WINAPI Receiver_Group(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 200); }
+static INT WINAPI Receiver_Tabs(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 360, 240); }
+static INT WINAPI Receiver_Expand(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 220); }
+static INT WINAPI Receiver_Split(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 8, 200); }
+static INT WINAPI Receiver_Label(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 120, 28); }
+
+static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 320, 200); }
+
+static PFN_INTERFACE WINAPI MakeInterface(INT no, PFN_CREATE_UNIT create, PFN_INTERFACE receiver)
 {
-    Trace("itf %d", nInterfaceNO);
-    switch (nInterfaceNO)
+    switch (no)
     {
-    case ITF_CREATE_UNIT:                 return (PFN_INTERFACE)create;
-    case ITF_NOTIFY_PROPERTY_CHANGED:     return (PFN_INTERFACE)NotifyPropertyChanged;
-    case ITF_GET_PROPERTY_DATA:           return (PFN_INTERFACE)GetPropertyData;
-    case ITF_GET_ALL_PROPERTY_DATA:       return (PFN_INTERFACE)GetAllPropertyData;
-    case ITF_PROPERTY_UPDATE_UI:          return (PFN_INTERFACE)PropertyUpdateUI;
-    case ITF_IS_NEED_THIS_KEY:            return (PFN_INTERFACE)NeedThisKey;
-    case ITF_GET_NOTIFY_RECEIVER:         return (PFN_INTERFACE)NotifyReceiver;
+    case ITF_CREATE_UNIT:             return (PFN_INTERFACE)create;
+    case ITF_PROPERTY_UPDATE_UI:      return (PFN_INTERFACE)PropertyUpdateUI;
+    case ITF_NOTIFY_PROPERTY_CHANGED: return (PFN_INTERFACE)NotifyPropertyChanged;
+    case ITF_GET_ALL_PROPERTY_DATA:   return (PFN_INTERFACE)GetAllPropertyData;
+    case ITF_GET_PROPERTY_DATA:       return (PFN_INTERFACE)GetPropertyData;
+    case ITF_IS_NEED_THIS_KEY:        return (PFN_INTERFACE)NeedThisKey;
+    case ITF_GET_NOTIFY_RECEIVER:     return receiver;
     }
     return NULL;
 }
 
 PFN_INTERFACE WINAPI Interface_Window(INT no)
-{
-    return MakeInterface(no, Create_Window);
-}
+{ return MakeInterface(no, Create_Window, (PFN_INTERFACE)Receiver_Window); }
 PFN_INTERFACE WINAPI Interface_Panel(INT no)
-{
-    return MakeInterface(no, Create_Panel);
-}
+{ return MakeInterface(no, Create_Panel, (PFN_INTERFACE)Receiver_Panel); }
 PFN_INTERFACE WINAPI Interface_Button(INT no)
+{ return MakeInterface(no, Create_Button, (PFN_INTERFACE)Receiver_Button); }
+PFN_INTERFACE WINAPI Interface_Menu(INT no)
+{ return MakeInterface(no, Create_Menu, (PFN_INTERFACE)Receiver_Menu); }
+PFN_INTERFACE WINAPI Interface_Grid(INT no)
+{ return MakeInterface(no, Create_Grid, (PFN_INTERFACE)Receiver_Grid); }
+PFN_INTERFACE WINAPI Interface_Stack(INT no)
+{ return MakeInterface(no, Create_Stack, (PFN_INTERFACE)Receiver_Stack); }
+PFN_INTERFACE WINAPI Interface_Dock(INT no)
+{ return MakeInterface(no, Create_Dock, (PFN_INTERFACE)Receiver_Dock); }
+PFN_INTERFACE WINAPI Interface_Wrap(INT no)
+{ return MakeInterface(no, Create_Wrap, (PFN_INTERFACE)Receiver_Wrap); }
+PFN_INTERFACE WINAPI Interface_Canvas(INT no)
+{ return MakeInterface(no, Create_Canvas, (PFN_INTERFACE)Receiver_Canvas); }
+PFN_INTERFACE WINAPI Interface_Border(INT no)
+{ return MakeInterface(no, Create_Border, (PFN_INTERFACE)Receiver_Border); }
+PFN_INTERFACE WINAPI Interface_Scroll(INT no)
+{ return MakeInterface(no, Create_Scroll, (PFN_INTERFACE)Receiver_Scroll); }
+PFN_INTERFACE WINAPI Interface_Group(INT no)
+{ return MakeInterface(no, Create_Group, (PFN_INTERFACE)Receiver_Group); }
+PFN_INTERFACE WINAPI Interface_Tabs(INT no)
+{ return MakeInterface(no, Create_Tabs, (PFN_INTERFACE)Receiver_Tabs); }
+PFN_INTERFACE WINAPI Interface_Expand(INT no)
+{ return MakeInterface(no, Create_Expand, (PFN_INTERFACE)Receiver_Expand); }
+PFN_INTERFACE WINAPI Interface_Split(INT no)
+{ return MakeInterface(no, Create_Split, (PFN_INTERFACE)Receiver_Split); }
+PFN_INTERFACE WINAPI Interface_Popup(INT no)
+{ return MakeInterface(no, Create_Popup, (PFN_INTERFACE)Receiver_Popup); }
+PFN_INTERFACE WINAPI Interface_Label(INT no)
+{ return MakeInterface(no, Create_Label, (PFN_INTERFACE)Receiver_Label); }
+
+// ---------------------------------------------------------------------------
+// 成员命令
+
+// 简易菜单编辑器：列表编辑 + 新增顶层/子项/删除，避免只能手工敲缩进。
+typedef struct
 {
-    return MakeInterface(no, Create_Button);
+    CUnit* unit;
+    HWND   owner;
+    HWND   edit;
+    BOOL   modified;
+} MENU_EDIT_CTX;
+
+static ATOM s_menuEditClass = 0;
+
+static void MenuEditInsertLine(HWND edit, const char* prefix, const char* text)
+{
+    DWORD sel = (DWORD)SendMessageA(edit, EM_GETSEL, 0, 0);
+    INT line = (INT)SendMessageA(edit, EM_LINEFROMCHAR, (WPARAM)(INT)sel, 0);
+    INT start = (INT)SendMessageA(edit, EM_LINEINDEX, (WPARAM)line, 0);
+    INT len = (INT)SendMessageA(edit, EM_LINELENGTH, (WPARAM)start, 0);
+    SendMessageA(edit, EM_SETSEL, (WPARAM)(start + len), (LPARAM)(start + len));
+    char buf[512];
+    wsprintfA(buf, "\r\n%s%s", prefix, text);
+    SendMessageA(edit, EM_REPLACESEL, TRUE, (LPARAM)buf);
+}
+
+static void MenuEditDeleteLine(HWND edit)
+{
+    DWORD sel = (DWORD)SendMessageA(edit, EM_GETSEL, 0, 0);
+    INT line = (INT)SendMessageA(edit, EM_LINEFROMCHAR, (WPARAM)(INT)sel, 0);
+    INT start = (INT)SendMessageA(edit, EM_LINEINDEX, (WPARAM)line, 0);
+    INT len = (INT)SendMessageA(edit, EM_LINELENGTH, (WPARAM)start, 0);
+    INT end = start + len;
+    if (end < start) end = start;
+    if (end + 2 <= (INT)SendMessageA(edit, WM_GETTEXTLENGTH, 0, 0))
+        end += 2;
+    SendMessageA(edit, EM_SETSEL, (WPARAM)start, (LPARAM)end);
+    SendMessageA(edit, EM_REPLACESEL, TRUE, (LPARAM)"");
+}
+
+static LRESULT CALLBACK MenuEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    MENU_EDIT_CTX* ctx = (MENU_EDIT_CTX*)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
+    switch (msg)
+    {
+    case WM_CREATE:
+    {
+        ctx = (MENU_EDIT_CTX*)((LPCREATESTRUCTA)lp)->lpCreateParams;
+        SetWindowLongPtrA(hwnd, GWLP_USERDATA, (LONG_PTR)ctx);
+        HFONT font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+        HWND tip = CreateWindowExA(0, "STATIC", "每行一个菜单项；行首两个空格表示子项。选中行后点“新增子项”。",
+                                   WS_CHILD | WS_VISIBLE, 12, 10, 520, 22, hwnd, NULL, g_hInst, NULL);
+        SendMessageA(tip, WM_SETFONT, (WPARAM)font, TRUE);
+        ctx->edit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
+                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE |
+                                    ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL,
+                                    12, 38, 520, 310, hwnd, (HMENU)100, g_hInst, NULL);
+        SendMessageA(ctx->edit, WM_SETFONT, (WPARAM)font, TRUE);
+        SetWindowTextA(ctx->edit, ctx->unit ? ctx->unit->prop.menuItems : "");
+
+        struct { const char* text; INT id; INT x; INT w; } buttons[] =
+        {
+            { "新增顶层", 101, 12, 86 },
+            { "新增子项", 102, 104, 86 },
+            { "删除当前行", 103, 196, 96 },
+            { "确定", 1, 356, 80 },
+            { "取消", 2, 444, 80 },
+        };
+        for (int i = 0; i < 5; i++)
+        {
+            HWND b = CreateWindowExA(0, "BUTTON", buttons[i].text,
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     buttons[i].x, 360, buttons[i].w, 28,
+                                     hwnd, (HMENU)(INT_PTR)buttons[i].id, g_hInst, NULL);
+            SendMessageA(b, WM_SETFONT, (WPARAM)font, TRUE);
+        }
+        return 0;
+    }
+    case WM_COMMAND:
+        if (ctx == NULL)
+            break;
+        switch (LOWORD(wp))
+        {
+        case 101: MenuEditInsertLine(ctx->edit, "", "新菜单项"); ctx->modified = TRUE; return 0;
+        case 102: MenuEditInsertLine(ctx->edit, "  ", "新子项"); ctx->modified = TRUE; return 0;
+        case 103: MenuEditDeleteLine(ctx->edit); ctx->modified = TRUE; return 0;
+        case 1:
+        {
+            int len = GetWindowTextLengthA(ctx->edit);
+            char* text = (char*)malloc(len + 1);
+            if (text)
+            {
+                GetWindowTextA(ctx->edit, text, len + 1);
+                if (ctx->unit)
+                {
+                    UNIT_PROPERTY_VALUE v;
+                    ZeroMemory(&v, sizeof(v));
+                    v.m_szText = text;
+                    SetPropValue(ctx->unit, 0, &v);   // 菜单项
+                }
+                free(text);
+            }
+            ctx->modified = TRUE;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        case 2:
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static BOOL EditMenuItems(CUnit* u)
+{
+    if (u == NULL || u->kind != K_MENU || u->hwnd == NULL)
+        return FALSE;
+
+    if (s_menuEditClass == 0)
+    {
+        WNDCLASSA wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.lpfnWndProc = MenuEditProc;
+        wc.hInstance = g_hInst;
+        wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.lpszClassName = "ELWPMenuEditor";
+        s_menuEditClass = RegisterClassA(&wc);
+    }
+    if (s_menuEditClass == 0)
+        return FALSE;
+
+    MENU_EDIT_CTX ctx;
+    ZeroMemory(&ctx, sizeof(ctx));
+    ctx.unit = u;
+    ctx.owner = GetAncestor(u->hwnd, GA_ROOT);
+    if (ctx.owner == NULL)
+        ctx.owner = u->hwnd;
+    EnableWindow(ctx.owner, FALSE);
+
+    HWND hwnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "ELWPMenuEditor", "管理菜单项",
+                                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                                CW_USEDEFAULT, CW_USEDEFAULT, 560, 440,
+                                ctx.owner, NULL, g_hInst, &ctx);
+    if (hwnd == NULL)
+    {
+        EnableWindow(ctx.owner, TRUE);
+        return FALSE;
+    }
+
+    RECT ro, rw;
+    GetWindowRect(ctx.owner, &ro);
+    GetWindowRect(hwnd, &rw);
+    SetWindowPos(hwnd, NULL,
+                 ro.left + (ro.right - ro.left - (rw.right - rw.left)) / 2,
+                 ro.top + (ro.bottom - ro.top - (rw.bottom - rw.top)) / 2,
+                 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+    ShowWindow(hwnd, SW_SHOW);
+    SetFocus(GetDlgItem(hwnd, 100));
+
+    while (IsWindow(hwnd))
+    {
+        MSG msg;
+        if (GetMessageA(&msg, NULL, 0, 0) <= 0)
+            break;
+        if (!IsDialogMessageA(hwnd, &msg))
+        {
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+    }
+
+    EnableWindow(ctx.owner, TRUE);
+    SetActiveWindow(ctx.owner);
+    return ctx.modified;
+}
+
+// ---------------- 标签页编辑器 ----------------
+struct TAB_EDIT_CTX { CUnit* unit; HWND edit; HWND owner; BOOL modified; };
+
+static LRESULT CALLBACK TabEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    TAB_EDIT_CTX* ctx = (TAB_EDIT_CTX*)GetWindowLongPtrA(hwnd, GWLP_USERDATA);
+    switch (msg)
+    {
+    case WM_CREATE:
+    {
+        ctx = (TAB_EDIT_CTX*)((LPCREATESTRUCTA)lp)->lpCreateParams;
+        SetWindowLongPtrA(hwnd, GWLP_USERDATA, (LONG_PTR)ctx);
+        HFONT font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+        HWND tip = CreateWindowExA(0, "STATIC", "每行一个标签页标题；可先写好多行再确定。",
+                                   WS_CHILD | WS_VISIBLE, 12, 10, 460, 20, hwnd, NULL, g_hInst, NULL);
+        SendMessageA(tip, WM_SETFONT, (WPARAM)font, TRUE);
+        ctx->edit = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",
+                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE |
+                                    ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL,
+                                    12, 36, 460, 260, hwnd, (HMENU)100, g_hInst, NULL);
+        SendMessageA(ctx->edit, WM_SETFONT, (WPARAM)font, TRUE);
+        SetWindowTextA(ctx->edit, ctx->unit ? ctx->unit->prop.tabItems : "");
+
+        struct { const char* text; INT id; INT x; INT w; } buttons[] =
+        {
+            { "新增一行", 101, 12, 90 },
+            { "删除当前行", 102, 108, 100 },
+            { "确定", 1, 316, 74 },
+            { "取消", 2, 398, 74 },
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            HWND b = CreateWindowExA(0, "BUTTON", buttons[i].text,
+                                     WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+                                     buttons[i].x, 306, buttons[i].w, 28,
+                                     hwnd, (HMENU)(INT_PTR)buttons[i].id, g_hInst, NULL);
+            SendMessageA(b, WM_SETFONT, (WPARAM)font, TRUE);
+        }
+        return 0;
+    }
+    case WM_COMMAND:
+        if (ctx == NULL) break;
+        switch (LOWORD(wp))
+        {
+        case 101: MenuEditInsertLine(ctx->edit, "", "新标签"); ctx->modified = TRUE; return 0;
+        case 102: MenuEditDeleteLine(ctx->edit); ctx->modified = TRUE; return 0;
+        case 1:
+        {
+            int len = GetWindowTextLengthA(ctx->edit);
+            char* text = (char*)malloc(len + 1);
+            if (text)
+            {
+                GetWindowTextA(ctx->edit, text, len + 1);
+                if (ctx->unit)
+                {
+                    UNIT_PROPERTY_VALUE v;
+                    ZeroMemory(&v, sizeof(v));
+                    v.m_szText = text;
+                    SetPropValue(ctx->unit, 7, &v);   // 标签项
+                    ApplyTabPageChildren(ctx->unit);
+                    InvalidateRect(ctx->unit->hwnd, NULL, TRUE);
+                }
+                free(text);
+            }
+            ctx->modified = TRUE;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        case 2:
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        break;
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+    }
+    return DefWindowProcA(hwnd, msg, wp, lp);
+}
+
+static BOOL EditTabItems(CUnit* u)
+{
+    if (u == NULL || u->kind != K_TABS || u->hwnd == NULL)
+        return FALSE;
+    static ATOM tabEditClass = 0;
+    if (tabEditClass == 0)
+    {
+        WNDCLASSA wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.lpfnWndProc = TabEditProc;
+        wc.hInstance = g_hInst;
+        wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
+        wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
+        wc.lpszClassName = "ELWPTabEditor";
+        tabEditClass = RegisterClassA(&wc);
+    }
+    if (tabEditClass == 0)
+        return FALSE;
+
+    TAB_EDIT_CTX ctx;
+    ZeroMemory(&ctx, sizeof(ctx));
+    ctx.unit = u;
+    ctx.owner = GetAncestor(u->hwnd, GA_ROOT);
+    if (ctx.owner == NULL) ctx.owner = u->hwnd;
+    EnableWindow(ctx.owner, FALSE);
+
+    HWND hwnd = CreateWindowExA(WS_EX_DLGMODALFRAME, "ELWPTabEditor", "管理标签页",
+                                WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                                CW_USEDEFAULT, CW_USEDEFAULT, 500, 390,
+                                ctx.owner, NULL, g_hInst, &ctx);
+    if (hwnd == NULL) { EnableWindow(ctx.owner, TRUE); return FALSE; }
+
+    RECT ro, rw;
+    GetWindowRect(ctx.owner, &ro);
+    GetWindowRect(hwnd, &rw);
+    SetWindowPos(hwnd, NULL,
+                 ro.left + (ro.right - ro.left - (rw.right - rw.left)) / 2,
+                 ro.top + (ro.bottom - ro.top - (rw.bottom - rw.top)) / 2,
+                 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+
+    ShowWindow(hwnd, SW_SHOW);
+    SetFocus(GetDlgItem(hwnd, 100));
+    while (IsWindow(hwnd))
+    {
+        MSG msg;
+        if (GetMessageA(&msg, NULL, 0, 0) <= 0) break;
+        if (!IsDialogMessageA(hwnd, &msg))
+        {
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+    }
+    EnableWindow(ctx.owner, TRUE);
+    SetActiveWindow(ctx.owner);
+    return ctx.modified;
+}
+
+extern "C" void __cdecl Cmd_EditTabItems(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u && u->kind == K_TABS)
+        EditTabItems(u);
+    pRet->m_pText = CloneGbkText(u ? u->prop.tabItems : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+extern "C" void __cdecl Cmd_EditMenuItems(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u && u->kind == K_MENU)
+        EditMenuItems(u);
+    pRet->m_pText = CloneGbkText(u ? u->prop.menuItems : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_GetWindowHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetPanelHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetButtonHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetMenuHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetGridHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetStackHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetDockHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetWrapHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetCanvasHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetBorderHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetScrollHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetGroupHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetTabsHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetExpandHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetSplitHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetLabelHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetPopupHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetTitle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_pText = CloneGbkText(u ? u->prop.title : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_GetText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_pText = CloneGbkText(u ? u->prop.text : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+// ---------------------------------------------------------------------------
+// DLL 入口
+
+BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)
+{
+    (void)reserved;
+    if (reason == DLL_PROCESS_ATTACH)
+    {
+        g_hInst = hInst;
+        DisableThreadLibraryCalls(hInst);
+    }
+    return TRUE;
 }

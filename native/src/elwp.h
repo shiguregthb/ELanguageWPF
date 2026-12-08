@@ -1,0 +1,417 @@
+// ELanguageWPF 3 - 原生支持库公共定义
+//
+// 本文件是重写后的唯一协议头：原生组件、CLR 桥、测试工具都只依赖这里。
+#pragma once
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <oleauto.h>
+
+#ifndef _T
+#define _T(x) x
+#endif
+
+#include "lib2.h"
+
+#ifndef __GBK_LANG_VER
+#define __GBK_LANG_VER 1
+#endif
+
+// 属性数据块。旧工程按长度兼容读取（v1-v5），新字段取默认值。
+#define ELWP_MAGIC        0x50574C45u   // 'ELWP'
+#define ELWP_BLOB_VERSION 10
+
+// 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
+#define ELWP_BUILD        103
+
+#define ELWP_MAX_UNITS    1024
+#define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
+
+enum ELWP_KIND
+{
+    K_WINDOW = 0,
+    K_PANEL  = 1,
+    K_BUTTON = 2,
+    K_MENU   = 3,
+    // M1.5 布局组件
+    K_GRID   = 4,
+    K_STACK  = 5,
+    K_DOCK   = 6,
+    K_WRAP   = 7,
+    K_CANVAS = 8,
+    K_BORDER = 9,
+    K_SCROLL = 10,
+    K_GROUP  = 11,
+    K_TABS   = 12,
+    K_EXPAND = 13,
+    K_SPLIT  = 14,
+    K_POPUP  = 15,
+    K_LABEL  = 16
+};
+
+// 跨层属性号（与托管侧一致，已发布不再改动）
+enum ELWP_PROP
+{
+    P_TITLE          = 1,
+    P_BG             = 2,
+    P_FG             = 3,
+    P_RADIUS         = 4,
+    P_TEXT           = 5,
+    P_ENABLED        = 6,
+    P_BORDERLESS     = 7,
+    P_BORDER         = 8,
+    P_PADDING        = 9,
+    P_FONTSIZE       = 10,
+    P_HIDE_HOST      = 11,
+    P_EFFECT         = 12,
+    P_EFFECT_COLOR   = 13,
+    P_EFFECT_BLUR    = 14,
+    P_EFFECT_DEPTH   = 15,
+    P_EFFECT_DIR     = 16,
+    P_EFFECT_OPACITY = 17,
+    P_ANIMATE        = 18,
+    P_MENU_ITEMS     = 19,
+    P_MENU_FONT      = 20,
+    P_MENU_BG        = 21,
+    P_MENU_FG        = 22,
+    P_MENU_RADIUS    = 23,
+    // v3：底图 / 窗口控制
+    P_IMAGE          = 24,   // PNG 底图路径（窗口/容器/按钮）
+    P_IMAGE_MODE     = 25,   // 0 填充 / 1 适应 / 2 居中
+    P_MOVABLE        = 26,   // 窗口可拖动
+    P_BTN_MIN        = 27,   // 显示最小化按钮
+    P_BTN_MAX        = 28,   // 显示最大化按钮
+    P_BTN_CLOSE      = 29,   // 显示关闭按钮
+    P_DPI_SCALE      = 30,   // 跟随 DPI 缩放
+    // v4：菜单栏布局 / 底图 / 半透明磨砂
+    P_MENU_ORIENT    = 31,   // 0 水平 / 1 垂直
+    P_MENU_IMAGE     = 32,   // 菜单栏 PNG 底图
+    P_MENU_IMAGE_MODE= 33,   // 0 填充 / 1 适应 / 2 铺满
+    P_MENU_OPACITY   = 34,   // 背景不透明度 0-100
+    P_MENU_BLUR      = 35,   // 磨砂（背景模糊）
+    P_MENU_IN_TITLE  = 36,   // 菜单置入 WPF 窗口标题栏
+    P_FROST_SCOPE    = 37,   // 0 整个窗口 / 1 仅边框
+    P_MENU_ALIGN     = 38,   // 0 靠左 / 1 居中 / 2 靠右
+    // v5：字体 / 文本对齐
+    P_FONT_NAME      = 39,
+    P_FONT_BOLD      = 40,
+    P_FONT_ITALIC    = 41,
+    P_FONT_UNDERLINE = 42,
+    P_TEXT_ALIGN     = 43,
+    P_TEXT_VALIGN    = 44,
+    // v6：布局组件（容器属性 + 子组件的布局附加属性）
+    P_GRID_COLS      = 45,   // 列定义文本，如 "1*,2*,100"
+    P_GRID_ROWS      = 46,   // 行定义文本；空 = 按子组件自动
+    P_GRID_GAP_X     = 47,   // 列间距
+    P_GRID_GAP_Y     = 48,   // 行间距
+    P_STACK_ORIENT   = 49,   // 0 垂直 / 1 水平
+    P_STACK_SPACING  = 50,   // 子组件间距
+    P_STACK_STRETCH  = 51,   // 拉伸到容器宽度/高度
+    P_WRAP_ORIENT    = 52,   // 0 垂直 / 1 水平
+    P_WRAP_GAP_X     = 53,   // 水平间距
+    P_WRAP_GAP_Y     = 54,   // 垂直间距（换行行距）
+    P_DOCK_EDGE      = 55,   // 子组件：0 填充 / 1 左 / 2 上 / 3 右 / 4 下
+    P_GRID_ROW       = 56,   // 子组件：行（-1 自动）
+    P_GRID_COL       = 57,   // 子组件：列（-1 自动）
+    P_GRID_ROWSPAN   = 58,   // 子组件：跨行
+    P_GRID_COLSPAN   = 59,   // 子组件：跨列
+    P_TAB_INDEX      = 60,   // 标签页：当前页
+    P_EXPANDED       = 61,   // 展开面板：是否展开
+    P_TAB_ITEMS      = 62,   // 标签页：标签文本（每行一个）
+    P_PAGE           = 63,   // 子组件：所属标签页（0 基）
+    P_TAB_HEADER_POS = 64,   // 表头方向 0 上/1 下/2 左/3 右
+    P_TAB_TEXT_VERT  = 65,   // 表头文字 0 横/1 竖
+    P_TAB_HIDE_HEAD  = 66,   // 隐藏表头
+    P_TAB_HEADER_BG  = 67,   // 表头背景色
+    P_TAB_HEADER_SEL = 68,   // 表头选中色
+    P_TAB_HEADER_FG  = 69,   // 表头文字色
+    P_TAB_HEADER_IMG = 70,   // 表头底图
+    P_TAB_PAGE_BG    = 71,   // 标签页底色
+    P_TAB_DEF_COLORS = 72,   // 使用默认配色
+    P_TAB_HEADER_W   = 73,   // 表头宽度（0=自动）
+    P_TAB_HEADER_H   = 74,   // 表头高度（0=自动）
+    P_TAB_MANAGE     = 75,   // 管理标签页（设为真弹出窗口）
+    P_TAB_NAV        = 76,   // 显示表头翻页按钮
+    P_TRANSPARENT_BG = 81,   // 标签：透明背景
+    P_LABEL_BORDERLESS = 82, // 标签：无边框
+    P_BORDER_WIDTH     = 83  // 标签：边框粗细
+};
+
+enum ELWP_EFFECT
+{
+    EF_NONE   = 0,
+    EF_SHADOW = 1,
+    EF_GLOW   = 2,
+    EF_BLUR   = 3
+};
+
+// 事件索引（每个类型都从 0 开始）
+enum ELWP_EVENT
+{
+    E_SIZE       = 0,
+    E_CLICK      = 0,
+    E_MENU_CLICK = 0
+};
+
+// 属性数据块：固定尺寸、按字节保存，允许旧 v1 块按长度覆盖。
+#pragma pack(push, 1)
+struct UnitBlob
+{
+    DWORD    magic;
+    INT      version;
+    INT      kind;
+
+    COLORREF bg;
+    COLORREF fg;
+    COLORREF border;
+    INT      radius;
+    INT      enabled;
+    INT      borderless;
+    INT      padding;
+    INT      fontSize;
+
+    char     tag[64];
+    char     title[128];
+    char     text[256];
+
+    // ---- v2：菜单、特效、动画、宿主 ----
+    char     menuItems[512];
+    INT      effect;
+    COLORREF effectColor;
+    INT      effectAlpha;
+    INT      effectBlur;
+    INT      effectDepth;
+    INT      effectDir;
+    INT      effectOpacity;
+    INT      animate;
+    INT      hideHost;
+    INT      menuFontSize;
+    COLORREF menuBg;
+    COLORREF menuFg;
+    INT      menuRadius;
+
+    // ---- v3：底图 / 窗口控制 ----
+    char     imageFile[260];
+    INT      imageMode;
+    INT      movable;
+    INT      btnMin;
+    INT      btnMax;
+    INT      btnClose;
+    INT      dpiScale;
+
+    // ---- v4：菜单栏布局 / 底图 / 半透明磨砂 ----
+    INT      menuOrient;
+    char     menuImage[260];
+    INT      menuImageMode;
+    INT      menuOpacity;
+    INT      menuBlur;
+
+    // ---- v5：字体 / 文本对齐 ----
+    char     fontName[64];
+    INT      fontBold;
+    INT      fontItalic;
+    INT      fontUnderline;
+    INT      textAlign;    // 0 左 / 1 中 / 2 右（按钮）
+    INT      textValign;   // 0 上 / 1 中 / 2 下（按钮）
+
+    // ---- v6：布局组件 ----
+    char     gridCols[128];   // 列定义
+    char     gridRows[128];   // 行定义（空 = 自动）
+    INT      gridGapX;
+    INT      gridGapY;
+    INT      stackOrient;     // 0 垂直 / 1 水平
+    INT      stackSpacing;
+    INT      stackStretch;
+    INT      wrapOrient;      // 0 垂直 / 1 水平
+    INT      wrapGapX;
+    INT      wrapGapY;
+    // 以下为所有子组件的“布局附加属性”
+    INT      dockEdge;        // 0 填充 / 1 左 / 2 上 / 3 右 / 4 下
+    INT      gridRow;         // -1 自动
+    INT      gridCol;         // -1 自动
+    INT      gridRowSpan;
+    INT      gridColSpan;
+
+    // ---- v7：标签页 / 展开面板 ----
+    INT      tabIndex;
+    INT      expanded;
+    char     tabItems[256];
+    INT      pageIndex;
+    INT      tabHeaderPos;
+    INT      tabTextVert;
+    INT      tabHideHeader;
+    COLORREF tabHeaderBg;
+    COLORREF tabHeaderSel;
+    COLORREF tabHeaderFg;
+    char     tabImageFile[260];
+    COLORREF tabPageBg;
+    INT      tabDefaultColors;
+    INT      tabHeaderW;
+    INT      tabHeaderH;
+    INT      tabHeaderNav;
+    INT      labelTransparent;
+    INT      labelBorderless;
+    INT      labelBorderWidth;
+};
+#pragma pack(pop)
+
+// 原生组件对象。所有字段只允许在 UI 线程读写；跨线程只通过注册表拿 HWND。
+struct CUnit
+{
+    HWND      hwnd;
+    HUNIT     eunit;        // 易系统 CWnd*，即 ITF_CREATE_UNIT 返回的 HUNIT
+    DWORD     formId;
+    DWORD     unitId;
+    INT       kind;
+    BOOL      design;
+    UnitBlob  prop;
+
+    INT       bridgeId;     // 0 表示未接入托管
+    INT       ownerBridge;  // 所属 WPF窗口 的 bridgeId
+    BOOL      bridgeReady;  // 托管侧已确认创建成功
+    BOOL      bridgeFailed; // 托管侧明确失败
+    BOOL      hostHidden;   // 是否已隐藏宿主窗体标题栏
+    LONG      hostStyle;    // 隐藏前的宿主窗口样式
+    BOOL      hostStyleSaved;
+    BOOL      suppressShow;
+    BOOL      visible;
+    BOOL      hover;
+    INT       hoverIndex;
+    BOOL      pressed;
+    BOOL      trackingMouse;
+    UINT_PTR  timer;
+    RECT      lastRect;
+    COLORREF  parentBg;
+    BOOL      bgSampled;
+    CUnit*    bindParent;   // 创建时归属的容器（分组框/标签页/展开面板/弹出层）
+    POINT     bindOffset;   // 相对父容器的偏移（屏幕坐标差）
+    BOOL      movingChildren;
+    DWORD     bornTick;
+};
+
+// ---------------------------------------------------------------------------
+// 基础服务
+
+extern HINSTANCE       g_hInst;
+extern PFN_NOTIFY_SYS  g_notifySys;
+
+INT   WINAPI NotifySys(INT nMsg, DWORD dwParam1 = 0, DWORD dwParam2 = 0);
+void* SysAlloc(size_t n);
+void  SysFree(void* p);
+char* CloneGbkText(const char* text);
+void  CopyGbk(char* dst, size_t cap, const char* src);
+void  Trace(const char* fmt, ...);
+HMODULE SelfModule();
+
+// ---------------------------------------------------------------------------
+// 组件注册表
+
+void   RegisterUnit(CUnit* u);
+void   UnregisterUnit(CUnit* u);
+CUnit* UnitByHandle(HUNIT h);
+CUnit* UnitByIds(DWORD formId, DWORD unitId);
+CUnit* UnitByHwnd(HWND hwnd);
+HWND   HwndByBridge(INT bridgeId);
+
+// ---------------------------------------------------------------------------
+// 事件
+
+void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const char* gbkText);
+
+// ---------------------------------------------------------------------------
+// 托管桥
+
+#define ELWP_MSG_COMMAND   (WM_APP + 100)   // 原生 -> 托管：BridgeCommand*
+#define ELWP_MSG_EVENT     (WM_APP + 10)    // 托管 -> 原生（内部转投）：EventPacket*
+
+enum ELWP_BRIDGE_CMD
+{
+    BC_CREATE  = 1,
+    BC_SET     = 2,
+    BC_GEOM    = 3,
+    BC_VIS     = 4,
+    BC_DESTROY = 5,
+    BC_ATTACH  = 6,
+    BC_ACTIVATE = 7
+};
+
+// 托管 -> 原生回调（在 WPF 线程上执行；只允许做 PostMessage 级别的操作）
+typedef void (__stdcall *PFN_ELWP_EVENT)(INT bridgeId, INT eventId, INT arg, LPCSTR utf8Text);
+
+enum ELWP_EVENT_ID
+{
+    EV_CLICK  = 0,
+    EV_MENU   = 1,
+    EV_READY  = 3,
+    EV_FAILED = 4,
+    EV_CLOSE  = 5
+};
+
+#pragma pack(push, 1)
+struct BridgeCommand
+{
+    UINT     size;
+    UINT     type;
+    INT      bridgeId;
+    INT      ownerBridge;
+    INT      kind;
+    INT_PTR  hwnd;          // 原生组件窗口（用于取宿主/DPI）
+    RECT     rect;          // create/geom：组件屏幕矩形
+    UnitBlob prop;          // create：完整属性
+    INT      propId;
+    INT      intValue;
+    char     text[512];
+};
+#pragma pack(pop)
+
+// 托管回调投递到 UI 线程的事件包（malloc/free，跨线程只传裸指针）
+struct EventPacket
+{
+    INT  eventId;
+    INT  arg;
+    char* text;
+};
+
+// ---------------------------------------------------------------------------
+// 绘制（paint.cpp）
+
+void PaintUnit(CUnit* u, HDC dc, const RECT& rc);
+void UnitLabel(CUnit* u, char* out, size_t cap);
+INT  HitMenuItem(CUnit* u, INT x, INT y);
+BOOL GetMenuItem(CUnit* u, INT index, char* out, size_t cap);
+BOOL HitCloseButton(CUnit* u, INT x, INT y);
+INT  HitTabHeader(CUnit* u, INT x, INT y);
+
+BOOL BridgeActive();
+BOOL BridgeStart();
+void BridgeCreate(CUnit* u, INT ownerBridge);
+void BridgeAttach(CUnit* u, INT ownerBridge);
+void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText);
+void BridgeGeometry(CUnit* u);
+void BridgeVisibility(CUnit* u, BOOL show);
+void BridgeDestroy(CUnit* u);
+void BridgeActivate(CUnit* u);
+
+// ---------------------------------------------------------------------------
+// 组件类型的接口入口（libinfo.cpp 使用）
+
+PFN_INTERFACE WINAPI Interface_Window(INT no);
+PFN_INTERFACE WINAPI Interface_Panel(INT no);
+PFN_INTERFACE WINAPI Interface_Button(INT no);
+PFN_INTERFACE WINAPI Interface_Menu(INT no);
+PFN_INTERFACE WINAPI Interface_Grid(INT no);
+PFN_INTERFACE WINAPI Interface_Stack(INT no);
+PFN_INTERFACE WINAPI Interface_Dock(INT no);
+PFN_INTERFACE WINAPI Interface_Wrap(INT no);
+PFN_INTERFACE WINAPI Interface_Canvas(INT no);
+PFN_INTERFACE WINAPI Interface_Border(INT no);
+PFN_INTERFACE WINAPI Interface_Scroll(INT no);
+PFN_INTERFACE WINAPI Interface_Group(INT no);
+PFN_INTERFACE WINAPI Interface_Tabs(INT no);
+PFN_INTERFACE WINAPI Interface_Expand(INT no);
+PFN_INTERFACE WINAPI Interface_Split(INT no);
+PFN_INTERFACE WINAPI Interface_Popup(INT no);
+PFN_INTERFACE WINAPI Interface_Label(INT no);
+

@@ -1,0 +1,3185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace ELanguageWPF
+{
+    internal static class Ui
+    {
+        private sealed class MenuEntry
+        {
+            public string Text;
+            public int Indent;
+            public readonly List<MenuEntry> Children = new List<MenuEntry>();
+        }
+
+        private sealed class Comp
+        {
+            public int Id;
+            public int OwnerId;
+            public int Kind;
+            public IntPtr Hwnd;
+            public UnitBlob Prop;
+            public RECT Rect;
+            public bool Visible = true;
+            public double Scale = 1.0;
+            public double Margin;
+            public double OriginX;
+            public double OriginY;
+            public bool HasHostClient;
+            public int Seq;
+
+            // 布局排版结果（原生像素 / 屏幕坐标）
+            public int LayoutParent;
+            public int ScrollParent;
+            public int ExpandParent;
+            public int PopupParent;
+            public int TabParent;
+            public int ParentId;
+            public double ScrollOffset;
+            public double ScrollMax;
+            public double ScrollViewX, ScrollViewY, ScrollViewW, ScrollViewH;
+            public Border ScrollTrack;
+            public Border ScrollThumb;
+            public bool ScrollDragging;
+            public double ScrollDragStartY;
+            public double ScrollDragStartOffset;
+            public bool HasArranged;
+            public double AX, AY, AW, AH;
+            public readonly List<Border> CaptionBorders = new List<Border>();
+            public readonly List<TextBlock> CaptionGlyphs = new List<TextBlock>();
+            public TextBlock MaxGlyph;
+
+            public Window Win;
+            public Border Skin;
+            public Border Backdrop;
+            public Border Tint;
+            public System.Windows.Shapes.Path FrostRing;
+            public System.Windows.Shapes.Path FrostTint;
+            public Grid FrostFrame;
+            public Border[] FrostEdges;
+            public Grid FrostTintFrame;
+            public Border[] FrostTintEdges;
+            public byte[] BlurPixels;
+            public int BlurW;
+            public int BlurH;
+            public DispatcherTimer BlendTimer;
+            public DispatcherTimer BackdropTimer;
+            public int LastFadeTick;
+            public Border Glow;
+            public Grid Root;
+            public Canvas Canvas;
+            public Grid TitleBar;
+            public Border TitleBarBg;
+            public Grid TitleMenuHost;
+            public bool InTitle;
+            public TextBlock TitleText;
+            public StackPanel CaptionPanel;
+            public FrameworkElement Element;
+            public bool CloseRequested;
+        }
+
+        private static readonly Dictionary<int, Comp> s_comps = new Dictionary<int, Comp>();
+        private static readonly List<Comp> s_orphans = new List<Comp>();
+        private static Action<int, int, int, string> s_raise;
+        private static int s_lastBackdropTick;
+        private static int s_seq;
+
+        private static readonly FontFamily UiFont = new FontFamily("Microsoft YaHei");
+
+        public static void Initialize(Action<int, int, int, string> raise)
+        {
+            s_raise = raise;
+        }
+
+        public static void Handle(BridgeCommand cmd)
+        {
+            try
+            {
+                switch (cmd.Type)
+                {
+                    case Const.BC_CREATE:  Create(cmd); break;
+                    case Const.BC_SET:     Set(cmd); break;
+                    case Const.BC_GEOM:    Geom(cmd); break;
+                    case Const.BC_VIS:     Vis(cmd); break;
+                    case Const.BC_DESTROY: Destroy(cmd.BridgeId); break;
+                    case Const.BC_ATTACH:  Attach(cmd.BridgeId, cmd.OwnerBridge); break;
+                    case Const.BC_ACTIVATE: Activate(cmd.BridgeId); break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("Handle type=" + cmd.Type + " id=" + cmd.BridgeId + ": " + ex);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 创建
+
+        private static void Create(BridgeCommand cmd)
+        {
+            Comp c = new Comp();
+            c.Id = cmd.BridgeId;
+            c.Seq = ++s_seq;
+            c.OwnerId = cmd.OwnerBridge;
+            c.Kind = cmd.Kind;
+            c.Hwnd = cmd.Hwnd;
+            c.Prop = cmd.Prop;
+            c.Rect = cmd.Rect;
+            c.Visible = cmd.IntValue != 0;
+            c.Scale = c.Prop.DpiScale != 0 ? GetScale(c.Hwnd) : 1.0;
+            c.OriginX = c.Rect.Left;
+            c.OriginY = c.Rect.Top;
+            Bridge.Log("dpi id=" + c.Id + " host=" + Bridge.HostAwareness +
+                       " window=" + NativeMethods.GetDpiForWindow(c.Hwnd) + " scale=" + c.Scale);
+
+            s_comps[c.Id] = c;
+            Bridge.Log("create id=" + c.Id + " kind=" + c.Kind + " owner=" + c.OwnerId);
+
+            if (c.Kind == Const.K_WINDOW)
+                CreateWindow(c);
+            else
+                CreateChild(c);
+
+            if (c.OwnerId != 0 && c.Kind != Const.K_WINDOW)
+                Attach(c.Id, c.OwnerId);
+            else if (c.Kind != Const.K_WINDOW)
+                s_orphans.Add(c);
+
+            if (c.Kind == Const.K_WINDOW)
+                RelayoutWindow(c.Id);
+            else
+                RelayoutOwner(c);
+
+            Raise(c.Id, Const.EV_READY, 0, null);
+        }
+
+        private static void CreateWindow(Comp c)
+        {
+            Window w = new Window();
+            w.WindowStyle = WindowStyle.None;
+            w.AllowsTransparency = true;
+            w.Background = Brushes.Transparent;
+            w.ShowInTaskbar = c.Prop.HideHost != 0;
+            w.ResizeMode = c.Prop.BtnMax != 0 ? ResizeMode.CanResize : ResizeMode.NoResize;
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.UseLayoutRounding = true;
+            w.SnapsToDevicePixels = true;
+            w.Opacity = 0;
+            if (Environment.GetEnvironmentVariable("ELWP_TOPMOST") == "1")
+                w.Topmost = true;
+            c.Win = w;
+
+            Grid root = new Grid();
+            w.Content = root;
+            c.Root = root;
+
+            Border glow = new Border();
+            glow.Visibility = Visibility.Collapsed;
+            glow.IsHitTestVisible = false;
+            c.Glow = glow;
+            root.Children.Add(glow);
+
+            Border backdrop = new Border();
+            backdrop.IsHitTestVisible = false;
+            c.Backdrop = backdrop;
+            root.Children.Add(backdrop);
+
+            Border tint = new Border();
+            tint.IsHitTestVisible = false;
+            tint.Visibility = Visibility.Collapsed;
+            c.Tint = tint;
+            root.Children.Add(tint);
+
+            System.Windows.Shapes.Path frostRing = new System.Windows.Shapes.Path();
+            frostRing.IsHitTestVisible = false;
+            frostRing.Visibility = Visibility.Collapsed;
+            c.FrostRing = frostRing;
+            root.Children.Add(frostRing);
+
+            System.Windows.Shapes.Path frostTint = new System.Windows.Shapes.Path();
+            frostTint.IsHitTestVisible = false;
+            frostTint.Visibility = Visibility.Collapsed;
+            c.FrostTint = frostTint;
+            root.Children.Add(frostTint);
+
+            Grid frostFrame = new Grid();
+            frostFrame.IsHitTestVisible = false;
+            frostFrame.Visibility = Visibility.Collapsed;
+            c.FrostFrame = frostFrame;
+            c.FrostEdges = new Border[4];
+            for (int i = 0; i < 3; i++)
+            {
+                frostFrame.ColumnDefinitions.Add(new ColumnDefinition());
+                frostFrame.RowDefinitions.Add(new RowDefinition());
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                Border edge = new Border();
+                edge.Background = Brushes.Transparent;
+                c.FrostEdges[i] = edge;
+                frostFrame.Children.Add(edge);
+            }
+            Grid.SetRow(c.FrostEdges[0], 0); Grid.SetColumnSpan(c.FrostEdges[0], 3); // top
+            Grid.SetRow(c.FrostEdges[1], 1); Grid.SetColumn(c.FrostEdges[1], 0);     // left
+            Grid.SetRow(c.FrostEdges[2], 1); Grid.SetColumn(c.FrostEdges[2], 2);     // right
+            Grid.SetRow(c.FrostEdges[3], 2); Grid.SetColumnSpan(c.FrostEdges[3], 3); // bottom
+            root.Children.Add(frostFrame);
+
+            Grid frostTintFrame = new Grid();
+            frostTintFrame.IsHitTestVisible = false;
+            frostTintFrame.Visibility = Visibility.Collapsed;
+            c.FrostTintFrame = frostTintFrame;
+            c.FrostTintEdges = new Border[4];
+            for (int i = 0; i < 3; i++)
+            {
+                frostTintFrame.ColumnDefinitions.Add(new ColumnDefinition());
+                frostTintFrame.RowDefinitions.Add(new RowDefinition());
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                Border edge = new Border();
+                edge.Background = Brushes.Transparent;
+                c.FrostTintEdges[i] = edge;
+                frostTintFrame.Children.Add(edge);
+            }
+            Grid.SetRow(c.FrostTintEdges[0], 0); Grid.SetColumnSpan(c.FrostTintEdges[0], 3);
+            Grid.SetRow(c.FrostTintEdges[1], 1); Grid.SetColumn(c.FrostTintEdges[1], 0);
+            Grid.SetRow(c.FrostTintEdges[2], 1); Grid.SetColumn(c.FrostTintEdges[2], 2);
+            Grid.SetRow(c.FrostTintEdges[3], 2); Grid.SetColumnSpan(c.FrostTintEdges[3], 3);
+            root.Children.Add(frostTintFrame);
+
+            Border skin = new Border();
+            skin.Background = Brushes.Transparent;
+            skin.BorderThickness = new Thickness(0);
+            c.Skin = skin;
+            root.Children.Add(skin);
+
+            Grid content = new Grid();
+            skin.Child = content;
+
+            Canvas canvas = new Canvas();
+            canvas.ClipToBounds = true;
+            c.Canvas = canvas;
+            content.Children.Add(canvas);
+
+            BuildTitleBar(c);
+            content.Children.Add(c.TitleBar);
+
+            w.PreviewMouseWheel += delegate(object s, MouseWheelEventArgs e) { HandleWindowWheel(c, e); };
+            w.Activated += delegate { ApplyChromeState(c); };
+            w.Deactivated += delegate { ApplyChromeState(c); };
+            w.StateChanged += delegate { ApplyChromeState(c); };
+
+            w.Closing += delegate(object s, System.ComponentModel.CancelEventArgs e)
+            {
+                Bridge.Log("closing id=" + c.Id + " requested=" + c.CloseRequested);
+                if (c.CloseRequested)
+                    return;
+                e.Cancel = true;
+                Raise(c.Id, Const.EV_CLOSE, 0, null);
+            };
+
+            ApplyWindowStyle(c);
+            ApplyEffect(c);
+            ApplyWindowGeometry(c);
+
+            // 隐藏宿主时不要设置 Owner：否则宿主一隐藏，owned WPF 窗口也会被系统隐藏。
+            if (c.Prop.HideHost == 0)
+            {
+                try
+                {
+                    IntPtr hostRoot = NativeMethods.GetAncestor(c.Hwnd, NativeMethods.GA_ROOT);
+                    if (hostRoot != IntPtr.Zero)
+                        new WindowInteropHelper(w).Owner = hostRoot;
+                }
+                catch (Exception ex)
+                {
+                    Bridge.Log("set owner: " + ex.Message);
+                }
+            }
+
+            w.Show();
+            try { w.Activate(); }
+            catch { }
+            ApplyAero(c);
+            w.Dispatcher.BeginInvoke(new Action(delegate { RefreshBackdrop(c); }),
+                                     DispatcherPriority.Loaded);
+            w.LocationChanged += delegate
+            {
+                // 拖动期间不抓屏，等停下后再刷新一次磨砂背景。
+                RestartBackdropTimer(c);
+            };
+            w.SizeChanged += delegate
+            {
+                ApplyFrostGeometry(c);
+                ApplyTitleClip(c);
+                RestartBackdropTimer(c);
+            };
+            w.DpiChanged += delegate
+            {
+                RecomputeScale(c);
+                ApplyWindowGeometry(c);
+                ApplyFrostGeometry(c);
+            };
+
+            c.BackdropTimer = new DispatcherTimer();
+            c.BackdropTimer.Interval = TimeSpan.FromMilliseconds(240);
+            c.BackdropTimer.Tick += delegate
+            {
+                c.BackdropTimer.Stop();
+                RefreshBackdrop(c);
+            };
+            Bridge.Log("shown id=" + c.Id + " rect=" + c.Rect.Left + "," + c.Rect.Top + "," +
+                       (c.Rect.Right - c.Rect.Left) + "x" + (c.Rect.Bottom - c.Rect.Top));
+
+            if (c.Prop.Animate != 0)
+            {
+                DoubleAnimation fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160));
+                fade.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut };
+                w.BeginAnimation(Window.OpacityProperty, fade);
+            }
+            else
+            {
+                w.Opacity = 1;
+            }
+
+            // 后创建的窗口收编之前创建、中心点落在窗口内的子组件
+            AdoptOrphans(c);
+        }
+
+        private static void BuildTitleBar(Comp c)
+        {
+            Grid bar = new Grid();
+            bar.Height = U(c, 36);
+            bar.Margin = new Thickness(U(c, 1), U(c, 1), U(c, 1), 0);
+            bar.VerticalAlignment = VerticalAlignment.Top;
+            bar.Background = Brushes.Transparent;
+            bar.Visibility = c.Prop.Borderless != 0 ? Visibility.Collapsed : Visibility.Visible;
+            c.TitleBar = bar;
+            c.CaptionBorders.Clear();
+            c.CaptionGlyphs.Clear();
+            c.MaxGlyph = null;
+
+            Border chrome = new Border();
+            chrome.IsHitTestVisible = false;
+            chrome.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)),
+                                                   U(c, Math.Max(0, c.Prop.Radius)), 0, 0);
+            chrome.Background = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255));
+            c.TitleBarBg = chrome;
+            Grid.SetColumnSpan(chrome, 3);
+            bar.Children.Add(chrome);
+
+            ColumnDefinition col0 = new ColumnDefinition();
+            ColumnDefinition col1 = new ColumnDefinition();
+            ColumnDefinition col2 = new ColumnDefinition();
+            col0.Width = GridLength.Auto;
+            col1.Width = new GridLength(1, GridUnitType.Star);
+            col2.Width = GridLength.Auto;
+            bar.ColumnDefinitions.Add(col0);
+            bar.ColumnDefinitions.Add(col1);
+            bar.ColumnDefinitions.Add(col2);
+
+            TextBlock title = new TextBlock();
+            title.FontFamily = UiFont;
+            title.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, title, U(c, Math.Max(6, c.Prop.FontSize)));
+            title.FontWeight = FontWeights.SemiBold;
+            title.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            title.VerticalAlignment = VerticalAlignment.Center;
+            title.Margin = new Thickness(U(c, Math.Max(14, c.Prop.Radius)), 0, U(c, 8), 0);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            title.Text = Text.FromBytes(c.Prop.Title);
+            Grid.SetColumn(title, 0);
+            bar.Children.Add(title);
+            c.TitleText = title;
+
+            Grid menuHost = new Grid();
+            menuHost.VerticalAlignment = VerticalAlignment.Center;
+            menuHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Grid.SetColumn(menuHost, 1);
+            bar.Children.Add(menuHost);
+            c.TitleMenuHost = menuHost;
+
+            StackPanel caption = new StackPanel();
+            caption.Orientation = Orientation.Horizontal;
+            caption.VerticalAlignment = VerticalAlignment.Stretch;
+            caption.HorizontalAlignment = HorizontalAlignment.Right;
+            // 控制按钮保持贴右，不再把整组按钮往里挪；
+            // 大圆角时由标题栏 Clip 裁掉按钮最右侧约 1/3 的宽度。
+            caption.Margin = new Thickness(0);
+            Grid.SetColumn(caption, 2);
+            bar.Children.Add(caption);
+            c.CaptionPanel = caption;
+
+            if (c.Prop.BtnMin != 0)
+            {
+                caption.Children.Add(CreateCaptionButton(c, "\uE921", false, delegate
+                {
+                    c.Win.WindowState = WindowState.Minimized;
+                }));
+            }
+            if (c.Prop.BtnMax != 0)
+            {
+                Border b = CreateCaptionButton(c, "\uE922", false, delegate
+                {
+                    c.Win.WindowState = (c.Win.WindowState == WindowState.Maximized)
+                        ? WindowState.Normal : WindowState.Maximized;
+                });
+                c.MaxGlyph = (TextBlock)b.Child;
+                caption.Children.Add(b);
+            }
+            if (c.Prop.BtnClose != 0)
+            {
+                caption.Children.Add(CreateCaptionButton(c, "\uE8BB", true, delegate
+                {
+                    Raise(c.Id, Const.EV_CLOSE, 0, null);
+                }));
+            }
+
+            bar.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                if (e.ChangedButton != MouseButton.Left)
+                    return;
+                if (e.ClickCount == 2 && c.Prop.BtnMax != 0)
+                {
+                    c.Win.WindowState = (c.Win.WindowState == WindowState.Maximized)
+                        ? WindowState.Normal : WindowState.Maximized;
+                    return;
+                }
+                if (c.Prop.Movable != 0)
+                {
+                    try { c.Win.DragMove(); }
+                    catch { }
+                }
+            };
+
+            Border line = new Border();
+            line.Height = 1;
+            line.VerticalAlignment = VerticalAlignment.Bottom;
+            line.Background = new SolidColorBrush(Color.FromRgb(232, 232, 232));
+            Grid.SetColumnSpan(line, 3);
+            bar.Children.Add(line);
+
+            ApplyChromeState(c);
+            ApplyTitleClip(c);
+        }
+
+        private static void ApplyTitleClip(Comp c)
+        {
+            if (c == null || c.TitleBar == null)
+                return;
+            double w = c.TitleBar.ActualWidth;
+            double h = c.TitleBar.ActualHeight;
+            if (w <= 1 || h <= 1)
+                return;
+
+            double r = Math.Min(U(c, Math.Max(0, c.Prop.Radius)), Math.Min(w, h) / 2);
+            if (r <= 0)
+            {
+                c.TitleBar.Clip = null;
+                return;
+            }
+
+            StreamGeometry g = new StreamGeometry();
+            using (StreamGeometryContext ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(0, r), true, true);
+                ctx.ArcTo(new Point(r, 0), new Size(r, r), 0, false,
+                          SweepDirection.Clockwise, false, false);
+                ctx.LineTo(new Point(w - r, 0), true, false);
+                ctx.ArcTo(new Point(w, r), new Size(r, r), 0, false,
+                          SweepDirection.Clockwise, false, false);
+                ctx.LineTo(new Point(w, h), true, false);
+                ctx.LineTo(new Point(0, h), true, false);
+            }
+            g.Freeze();
+            c.TitleBar.Clip = g;
+        }
+
+        private static Border CreateCaptionButton(Comp c, string glyph, bool close, Action click)
+        {
+            Border b = new Border();
+            b.Width = U(c, 46);
+            b.Height = U(c, 32);
+            b.Background = Brushes.Transparent;
+            b.Cursor = Cursors.Hand;
+            b.VerticalAlignment = VerticalAlignment.Top;
+
+            TextBlock t = new TextBlock();
+            t.Text = glyph;
+            t.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            t.FontSize = U(c, 10);
+            t.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.IsHitTestVisible = false;
+            b.Child = t;
+
+            b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
+            b.MouseEnter += delegate
+            {
+                b.Background = new SolidColorBrush(close
+                    ? Color.FromRgb(232, 17, 35)
+                    : Color.FromRgb(229, 229, 229));
+                if (close)
+                    t.Foreground = Brushes.White;
+            };
+            b.MouseLeave += delegate
+            {
+                b.Background = Brushes.Transparent;
+                ApplyChromeState(c);
+            };
+            b.MouseLeftButtonUp += delegate { click(); };
+
+            c.CaptionBorders.Add(b);
+            c.CaptionGlyphs.Add(t);
+            return b;
+        }
+
+        private static void ApplyChromeState(Comp c)
+        {
+            if (c == null || c.Win == null || c.TitleBar == null)
+                return;
+
+            bool active = c.Win.IsActive;
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = active ? ColorOf(c.Prop.Fg) : Color.FromRgb(128, 128, 128);
+            if (c.TitleBarBg != null)
+            {
+                // 仅边框磨砂时标题栏必须透明，让下面的模糊背景/控制栏区域显示出来。
+                c.TitleBarBg.Visibility = IsBorderFrost(c) ? Visibility.Collapsed : Visibility.Visible;
+                c.TitleBarBg.Background = new SolidColorBrush(active
+                    ? Color.FromArgb(72, 255, 255, 255)
+                    : Color.FromArgb(36, 255, 255, 255));
+            }
+            if (c.TitleText != null)
+                c.TitleText.Foreground = new SolidColorBrush(fg);
+            foreach (TextBlock g in c.CaptionGlyphs)
+                g.Foreground = new SolidColorBrush(fg);
+
+            if (c.MaxGlyph != null)
+                c.MaxGlyph.Text = (c.Win.WindowState == WindowState.Maximized) ? "\uE923" : "\uE922";
+        }
+
+        private static void CreateChild(Comp c)
+        {
+            c.Element = BuildChildElement(c);
+            c.Element.Visibility = c.Visible ? Visibility.Visible : Visibility.Collapsed;
+            ApplyChildGeometry(c);
+        }
+
+        private static FrameworkElement BuildChildElement(Comp c)
+        {
+            switch (c.Kind)
+            {
+                case Const.K_PANEL:  return WithEffect(BuildPanel(c), c);
+                case Const.K_BUTTON: return WithEffect(BuildButton(c), c);
+                case Const.K_MENU:   return WithEffect(BuildMenu(c), c);
+                case Const.K_GRID:
+                case Const.K_STACK:
+                case Const.K_DOCK:
+                case Const.K_WRAP:
+                case Const.K_CANVAS: return WithEffect(BuildLayout(c), c);
+                case Const.K_BORDER: return WithEffect(BuildLayout(c), c);
+                case Const.K_SCROLL: return WithEffect(BuildLayout(c), c);
+                case Const.K_GROUP:  return WithEffect(BuildGroup(c), c);
+                case Const.K_TABS:   return WithEffect(BuildTabs(c), c);
+                case Const.K_EXPAND: return WithEffect(BuildExpand(c), c);
+                case Const.K_SPLIT:  return WithEffect(BuildSplit(c), c);
+                case Const.K_POPUP:  return WithEffect(BuildPopup(c), c);
+                case Const.K_LABEL:  return WithEffect(BuildLabel(c), c);
+            }
+            return new Border();
+        }
+
+        private static FrameworkElement WithEffect(FrameworkElement el, Comp c)
+        {
+            if (el == null || c.Prop.Effect == 0)
+                return el;
+            int blur = Math.Max(0, c.Prop.EffectBlur);
+            int depth = Math.Max(0, c.Prop.EffectDepth);
+            double op = Math.Max(0, Math.Min(100, c.Prop.EffectOpacity)) / 100.0;
+            if (c.Prop.Effect == Const.EF_BLUR)
+            {
+                BlurEffect be = new BlurEffect();
+                be.Radius = U(c, Math.Max(1, blur));
+                el.Effect = be;
+            }
+            else
+            {
+                DropShadowEffect se = new DropShadowEffect();
+                se.Color = ColorOf(c.Prop.EffectColor);
+                se.BlurRadius = U(c, Math.Max(1, blur));
+                se.ShadowDepth = U(c, c.Prop.Effect == Const.EF_GLOW ? 0 : depth);
+                se.Direction = c.Prop.EffectDir;
+                se.Opacity = op;
+                el.Effect = se;
+            }
+            return el;
+        }
+
+        private static FrameworkElement BuildPanel(Comp c)
+        {
+            Border b = new Border();
+            ImageBrush image = LoadImageBrush(c);
+            ApplyBackground(b, c,
+                            image != null ? (Brush)image : new SolidColorBrush(ColorOf(c.Prop.Bg)),
+                            ColorOf(c.Prop.Border), true,
+                            U(c, Math.Max(0, c.Prop.Radius)));
+            b.MouseLeftButtonUp += delegate { Raise(c.Id, Const.EV_CLICK, 0, null); };
+            return b;
+        }
+
+        private static Border BuildLayout(Comp c)
+        {
+            Border b = new Border();
+            ApplyBackground(b, c,
+                            new SolidColorBrush(ColorOf(c.Prop.Bg)),
+                            ColorOf(c.Prop.Border), true,
+                            U(c, Math.Max(0, c.Prop.Radius)));
+            // 布局容器只是背景层，子组件仍然挂在窗口 Canvas 上，由排版引擎定位。
+            Panel.SetZIndex(b, -1);
+            b.MouseLeftButtonUp += delegate { Raise(c.Id, Const.EV_CLICK, 0, null); };
+            return b;
+        }
+
+        // A12 分组框：背景 + 左上角标题
+        private static FrameworkElement BuildGroup(Comp c)
+        {
+            Grid root = new Grid();
+            Panel.SetZIndex(root, 0);
+            Border back = BuildLayout(c);
+            root.Children.Add(back);
+
+            TextBlock t = new TextBlock();
+            t.Text = Text.FromBytes(c.Prop.Title);
+            t.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, t, U(c, Math.Max(6, c.Prop.FontSize)));
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            t.HorizontalAlignment = HorizontalAlignment.Left;
+            t.VerticalAlignment = VerticalAlignment.Top;
+            t.Margin = new Thickness(U(c, Math.Max(0, c.Prop.Padding) + 4),
+                                     U(c, Math.Max(0, c.Prop.Padding)), 0, 0);
+            t.IsHitTestVisible = false;
+            root.Children.Add(t);
+            return root;
+        }
+
+        // A13 标签页：背景 + 顶部标签栏（点击切换并触发「页改变」）
+        private static FrameworkElement BuildTabs(Comp c)
+        {
+            bool useDefault = c.Prop.TabDefaultColors != 0;
+            Color pageBg = useDefault ? Colors.White : ColorOf(c.Prop.TabPageBg);
+            Color hdrBg = useDefault ? Color.FromRgb(240, 240, 240) : ColorOf(c.Prop.TabHeaderBg);
+            Color selBg = useDefault ? Colors.White : ColorOf(c.Prop.TabHeaderSel);
+            Color fg = useDefault ? Color.FromRgb(64, 64, 64) : ColorOf(c.Prop.TabHeaderFg);
+
+            Grid root = new Grid();
+            Panel.SetZIndex(root, 0);
+
+            Border back = new Border();
+            ImageBrush pageImage = null;
+            back.Background = pageImage != null ? (Brush)pageImage : new SolidColorBrush(pageBg);
+            back.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
+            back.BorderThickness = new Thickness(U(c, 1));
+            back.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+            Panel.SetZIndex(back, -1);
+            back.MouseLeftButtonUp += delegate { Raise(c.Id, Const.EV_CLICK, 0, null); };
+            root.Children.Add(back);
+
+            if (c.Prop.TabHideHeader != 0)
+                return root;
+
+            List<string> items = ParseTabItems(c);
+            int selected = Math.Max(0, Math.Min(items.Count - 1, c.Prop.TabIndex));
+
+            Border header = new Border();
+            ImageBrush hdrImage = string.IsNullOrEmpty(Text.FromBytes(c.Prop.TabImageFile))
+                ? null : LoadImageBrush(Text.FromBytes(c.Prop.TabImageFile), 0);
+            header.Background = hdrImage != null ? (Brush)hdrImage : new SolidColorBrush(hdrBg);
+            header.Padding = new Thickness(U(c, 4), U(c, 3), U(c, 4), U(c, 3));
+
+            StackPanel bar = new StackPanel();
+            bool verticalHeader = c.Prop.TabHeaderPos == 2 || c.Prop.TabHeaderPos == 3;
+            bar.Orientation = verticalHeader ? Orientation.Vertical : Orientation.Horizontal;
+
+            switch (c.Prop.TabHeaderPos)
+            {
+                case 1: // 下
+                    header.VerticalAlignment = VerticalAlignment.Bottom;
+                    header.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    break;
+                case 2: // 左
+                    header.HorizontalAlignment = HorizontalAlignment.Left;
+                    header.VerticalAlignment = VerticalAlignment.Stretch;
+                    header.Width = U(c, 34);
+                    break;
+                case 3: // 右
+                    header.HorizontalAlignment = HorizontalAlignment.Right;
+                    header.VerticalAlignment = VerticalAlignment.Stretch;
+                    header.Width = U(c, 34);
+                    break;
+                default: // 上
+                    header.VerticalAlignment = VerticalAlignment.Top;
+                    header.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    break;
+            }
+            header.Margin = new Thickness(U(c, Math.Max(0, c.Prop.Padding)),
+                                          U(c, Math.Max(0, c.Prop.Padding)),
+                                          U(c, Math.Max(0, c.Prop.Padding)),
+                                          U(c, Math.Max(0, c.Prop.Padding)));
+            if (verticalHeader && c.Prop.TabHeaderW > 0)
+                header.Width = U(c, c.Prop.TabHeaderW);
+            if (!verticalHeader && c.Prop.TabHeaderH > 0)
+                header.Height = U(c, c.Prop.TabHeaderH);
+            ScrollViewer sv = new ScrollViewer();
+            sv.HorizontalScrollBarVisibility = verticalHeader ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
+            sv.VerticalScrollBarVisibility = verticalHeader ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
+            bool showNav = c.Prop.TabHeaderNav != 0;
+            sv.Content = bar;
+            sv.Margin = !showNav ? new Thickness(0)
+                       : verticalHeader ? new Thickness(0, U(c, 18), 0, U(c, 18))
+                                        : new Thickness(U(c, 18), 0, U(c, 18), 0);
+            sv.PreviewMouseWheel += delegate(object sender, MouseWheelEventArgs e)
+            {
+                if (verticalHeader)
+                    sv.ScrollToVerticalOffset(sv.VerticalOffset - e.Delta);
+                else
+                    sv.ScrollToHorizontalOffset(sv.HorizontalOffset - e.Delta);
+                e.Handled = true;
+            };
+            Grid headerHost = new Grid();
+            headerHost.Children.Add(sv);
+            Button prev = new Button();
+            prev.Content = verticalHeader ? "▲" : "◀";
+            prev.Width = U(c, 18);
+            prev.Padding = new Thickness(0);
+            prev.BorderThickness = new Thickness(0);
+            prev.Background = new SolidColorBrush(hdrBg);
+            prev.Foreground = new SolidColorBrush(fg);
+            prev.HorizontalAlignment = verticalHeader ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            prev.VerticalAlignment = verticalHeader ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+            prev.Click += delegate
+            {
+                if (verticalHeader) sv.ScrollToVerticalOffset(sv.VerticalOffset - 80);
+                else sv.ScrollToHorizontalOffset(sv.HorizontalOffset - 80);
+            };
+            Button next = new Button();
+            next.Content = verticalHeader ? "▼" : "▶";
+            next.Width = U(c, 18);
+            next.Padding = new Thickness(0);
+            next.BorderThickness = new Thickness(0);
+            next.Background = new SolidColorBrush(hdrBg);
+            next.Foreground = new SolidColorBrush(fg);
+            next.HorizontalAlignment = verticalHeader ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+            next.VerticalAlignment = verticalHeader ? VerticalAlignment.Bottom : VerticalAlignment.Stretch;
+            next.Click += delegate
+            {
+                if (verticalHeader) sv.ScrollToVerticalOffset(sv.VerticalOffset + 80);
+                else sv.ScrollToHorizontalOffset(sv.HorizontalOffset + 80);
+            };
+            prev.Visibility = showNav ? Visibility.Visible : Visibility.Collapsed;
+            next.Visibility = showNav ? Visibility.Visible : Visibility.Collapsed;
+            headerHost.Children.Add(prev);
+            headerHost.Children.Add(next);
+            header.Child = headerHost;
+
+            List<Border> tabBorders = new List<Border>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                int index = i;
+                Border tab = new Border();
+                tab.Padding = new Thickness(U(c, 12), U(c, 5), U(c, 12), U(c, 5));
+                tab.Margin = verticalHeader
+                    ? new Thickness(0, 0, 0, U(c, 3))
+                    : new Thickness(0, 0, U(c, 3), 0);
+                tab.CornerRadius = new CornerRadius(U(c, 5));
+                tab.Background = new SolidColorBrush(index == selected
+                    ? selBg
+                    : Mix(hdrBg, Colors.Black, 0.05));
+                tab.Cursor = Cursors.Hand;
+
+                TextBlock t = new TextBlock();
+                bool vtext = c.Prop.TabTextVert != 0;
+                if (vtext)
+                {
+                    StringBuilder sb = new StringBuilder();
+                    foreach (char ch in items[i])
+                    {
+                        sb.Append(ch);
+                        sb.Append((char)10);
+                    }
+                    t.Text = sb.ToString().TrimEnd((char)10);
+                }
+                else
+                {
+                    t.Text = items[i];
+                }
+                t.TextAlignment = TextAlignment.Center;
+                t.TextWrapping = TextWrapping.NoWrap;
+                t.TextTrimming = TextTrimming.CharacterEllipsis;
+                t.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                ApplyTextFont(c, t, U(c, Math.Max(6, c.Prop.FontSize)));
+                t.FontWeight = index == selected ? FontWeights.SemiBold : FontWeights.Normal;
+                t.Foreground = new SolidColorBrush(fg);
+                if (!verticalHeader)
+                {
+                    if (c.Prop.TabHeaderW > 0)
+                        tab.MinWidth = U(c, c.Prop.TabHeaderW);
+                    if (vtext && c.Prop.TabHeaderH > 0)
+                        tab.MinHeight = U(c, c.Prop.TabHeaderH);
+                }
+                else
+                {
+                    if (c.Prop.TabHeaderH > 0)
+                        tab.MinHeight = U(c, c.Prop.TabHeaderH);
+                }
+                tab.Child = t;
+                tabBorders.Add(tab);
+
+                tab.MouseLeftButtonUp += delegate
+                {
+                    c.Prop.TabIndex = index;
+                    for (int j = 0; j < tabBorders.Count; j++)
+                    {
+                        tabBorders[j].Background = new SolidColorBrush(j == index ? selBg : Mix(hdrBg, Colors.Black, 0.05));
+                        TextBlock tt = tabBorders[j].Child as TextBlock;
+                        if (tt != null)
+                            tt.FontWeight = j == index ? FontWeights.SemiBold : FontWeights.Normal;
+                    }
+                    RelayoutOwner(c);   // 只重新过滤页内组件，不重建标签页
+                    Raise(c.Id, 0, index, null);
+                };
+                bar.Children.Add(tab);
+            }
+            root.Children.Add(header);
+            return root;
+        }
+
+        private static List<string> ParseTabItems(Comp c)
+        {
+            List<string> list = new List<string>();
+            string text = Text.FromBytes(c.Prop.TabItems);
+            string[] lines = (text ?? string.Empty).Split(new string[] { "\r\n", "\n", "\\n" },
+                                                          StringSplitOptions.None);
+            foreach (string line in lines)
+            {
+                string s = line.Trim();
+                if (s.Length > 0)
+                    list.Add(s);
+            }
+            if (list.Count == 0)
+            {
+                list.Add("标签1");
+                list.Add("标签2");
+                list.Add("标签3");
+            }
+            return list;
+        }
+
+        // A14 展开面板：背景 + 顶部标题栏（点击展开/收起，收起时隐藏内部组件）
+        private static FrameworkElement BuildExpand(Comp c)
+        {
+            Grid root = new Grid();
+            Panel.SetZIndex(root, 0);
+            Border back = BuildLayout(c);
+            root.Children.Add(back);
+
+            Border header = new Border();
+            header.Background = new SolidColorBrush(Mix(ColorOf(c.Prop.Bg), Colors.White, 0.4));
+            header.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+            header.Height = U(c, 30);
+            header.VerticalAlignment = VerticalAlignment.Top;
+            header.Margin = new Thickness(U(c, 1), U(c, 1), U(c, 1), 0);
+            header.Cursor = Cursors.Hand;
+
+            Grid line = new Grid();
+            line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            TextBlock t = new TextBlock();
+            t.Text = Text.FromBytes(c.Prop.Title);
+            t.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, t, U(c, Math.Max(6, c.Prop.FontSize)));
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.Margin = new Thickness(U(c, 10), 0, 0, 0);
+            line.Children.Add(t);
+
+            TextBlock arrow = new TextBlock();
+            arrow.Text = c.Prop.Expanded != 0 ? "\u02C5" : "\u02C4";
+            arrow.FontFamily = UiFont;
+            arrow.FontSize = U(c, 12);
+            arrow.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            arrow.Margin = new Thickness(U(c, 6), 0, U(c, 10), 0);
+            Grid.SetColumn(arrow, 1);
+            line.Children.Add(arrow);
+            header.Child = line;
+
+            header.MouseLeftButtonUp += delegate(object s, System.Windows.Input.MouseButtonEventArgs e)
+            {
+                c.Prop.Expanded = c.Prop.Expanded != 0 ? 0 : 1;
+                RebuildChild(c);
+                RelayoutOwner(c);
+                Raise(c.Id, 0, c.Prop.Expanded, null);
+                e.Handled = true;
+            };
+            root.Children.Add(header);
+            return root;
+        }
+
+        // A15 分割条：可拖动的竖向分隔条，拖动结束触发「位置改变」
+        private static FrameworkElement BuildSplit(Comp c)
+        {
+            Border bar = new Border();
+            ApplyBackground(bar, c,
+                            new SolidColorBrush(ColorOf(c.Prop.Bg)),
+                            ColorOf(c.Prop.Border), true,
+                            U(c, Math.Max(0, c.Prop.Radius)));
+            bar.Cursor = Cursors.SizeWE;
+
+            bool dragging = false;
+            double startX = 0;
+            double startAX = 0;
+
+            bar.MouseLeftButtonDown += delegate(object s, System.Windows.Input.MouseButtonEventArgs e)
+            {
+                dragging = true;
+                startX = e.GetPosition(null).X;
+                startAX = c.AX;
+                bar.CaptureMouse();
+                e.Handled = true;
+            };
+            bar.MouseMove += delegate(object s, System.Windows.Input.MouseEventArgs e)
+            {
+                if (!dragging)
+                    return;
+                Comp owner;
+                if (!s_comps.TryGetValue(c.OwnerId, out owner) || owner.Canvas == null)
+                    return;
+                double scale = c.Scale <= 0 ? 1.0 : c.Scale;
+                double dx = (e.GetPosition(null).X - startX) * scale;
+                c.AX = startAX + dx;
+                Canvas.SetLeft(bar, (c.AX - owner.OriginX) / scale);
+                e.Handled = true;
+            };
+            bar.MouseLeftButtonUp += delegate(object s, System.Windows.Input.MouseButtonEventArgs e)
+            {
+                if (!dragging)
+                    return;
+                dragging = false;
+                bar.ReleaseMouseCapture();
+                Raise(c.Id, 0, (int)c.AX, null);
+                e.Handled = true;
+            };
+            return bar;
+        }
+
+        // A16 弹出层：高层级浮层，隐藏时同步隐藏内部组件
+        private static FrameworkElement BuildPopup(Comp c)
+        {
+            Border back = BuildLayout(c);
+            Panel.SetZIndex(back, 400);
+            return back;
+        }
+
+        private static FrameworkElement BuildLabel(Comp c)
+        {
+            Border b = new Border();
+            Color bg = ColorOf(c.Prop.Bg);
+            b.Background = (c.Prop.LabelTransparent != 0 || bg.A == 0)
+                ? Brushes.Transparent : (Brush)new SolidColorBrush(bg);
+            b.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
+            b.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(0, c.Prop.LabelBorderWidth)));
+            b.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+            b.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            TextBlock t = new TextBlock();
+            t.Text = Text.FromBytes(c.Prop.Text);
+            t.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, t, U(c, Math.Max(6, c.Prop.FontSize)));
+            t.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            switch (c.Prop.TextAlign)
+            {
+                case 0: t.TextAlignment = TextAlignment.Left; break;
+                case 2: t.TextAlignment = TextAlignment.Right; break;
+                default: t.TextAlignment = TextAlignment.Center; break;
+            }
+            switch (c.Prop.TextValign)
+            {
+                case 0: t.VerticalAlignment = VerticalAlignment.Top; break;
+                case 2: t.VerticalAlignment = VerticalAlignment.Bottom; break;
+                default: t.VerticalAlignment = VerticalAlignment.Center; break;
+            }
+            t.TextWrapping = TextWrapping.Wrap;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            b.Child = t;
+            return b;
+        }
+
+        private static FrameworkElement BuildButton(Comp c)
+        {
+            Grid root = new Grid();
+            ImageBrush image = LoadImageBrush(c);
+
+            Border back = new Border();
+            ApplyBackground(back, c,
+                            image != null ? (Brush)image : new SolidColorBrush(ColorOf(c.Prop.Bg)),
+                            ColorOf(c.Prop.Border), false,
+                            U(c, Math.Max(0, c.Prop.Radius)));
+            root.Children.Add(back);
+
+            TextBlock t = new TextBlock();
+            t.Text = Text.FromBytes(c.Prop.Text);
+            t.FontFamily = UiFont;
+            t.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, t, U(c, Math.Max(6, c.Prop.FontSize)));
+            switch (c.Prop.TextAlign)
+            {
+                case 0: t.TextAlignment = TextAlignment.Left; break;
+                case 2: t.TextAlignment = TextAlignment.Right; break;
+                default: t.TextAlignment = TextAlignment.Center; break;
+            }
+            switch (c.Prop.TextValign)
+            {
+                case 0: t.VerticalAlignment = VerticalAlignment.Top; break;
+                case 2: t.VerticalAlignment = VerticalAlignment.Bottom; break;
+                default: t.VerticalAlignment = VerticalAlignment.Center; break;
+            }
+            t.FontWeight = FontWeights.SemiBold;
+            t.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            // 横向必须拉伸，TextAlignment 才有意义；左右对齐时留一点内边距。
+            t.HorizontalAlignment = HorizontalAlignment.Stretch;
+            if (c.Prop.TextAlign != 1)
+                t.Margin = new Thickness(U(c, 10), 0, U(c, 10), 0);
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.IsHitTestVisible = false;
+            t.Visibility = string.IsNullOrEmpty(t.Text)
+                ? Visibility.Collapsed : Visibility.Visible;   // 有底图时仍可显示文字
+            root.Children.Add(t);
+
+            root.FocusVisualStyle = null;
+            root.Cursor = Cursors.Hand;
+            root.RenderTransformOrigin = new Point(0.5, 0.5);
+            root.IsEnabled = c.Prop.Enabled != 0;
+            root.Opacity = c.Prop.Enabled != 0 ? 1.0 : 0.55;
+
+            ScaleTransform scale = new ScaleTransform(1, 1);
+            root.RenderTransform = scale;
+
+            root.MouseEnter += delegate
+            {
+                if (c.Prop.Animate != 0)
+                    AnimateScale(scale, 1.02, 90);
+            };
+            root.MouseLeave += delegate
+            {
+                if (c.Prop.Animate != 0)
+                    AnimateScale(scale, 1.0, 110);
+            };
+            root.MouseLeftButtonDown += delegate
+            {
+                if (c.Prop.Animate != 0)
+                    AnimateScale(scale, 0.98, 60);
+            };
+            root.MouseLeftButtonUp += delegate
+            {
+                if (c.Prop.Animate != 0)
+                    AnimateScale(scale, 1.0, 90);
+                Raise(c.Id, Const.EV_CLICK, 0, null);
+            };
+            return root;
+        }
+
+        private static FrameworkElement BuildMenu(Comp c)
+        {
+            Grid root = new Grid();
+
+            Border bg = new Border();
+            ImageBrush image = LoadImageBrush(Text.FromBytes(c.Prop.MenuImage), c.Prop.MenuImageMode);
+            bg.Background = image != null ? (Brush)image : new SolidColorBrush(ColorOf(c.Prop.MenuBg));
+            bg.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.MenuRadius)));
+            bg.BorderBrush = new SolidColorBrush(Mix(ColorOf(c.Prop.MenuBg), Colors.Black, 0.08));
+            bg.BorderThickness = new Thickness(U(c, 1));
+            bg.Opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.MenuBlur != 0)
+            {
+                BlurEffect blur = new BlurEffect();
+                blur.Radius = U(c, 10);
+                bg.Effect = blur;
+            }
+            root.Children.Add(bg);
+
+            StackPanel panel = new StackPanel();
+            bool vertical = (c.Prop.MenuOrient & 1) != 0 && !c.InTitle;
+            int align = (c.Prop.MenuOrient >> 4) & 3;
+            panel.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+            panel.VerticalAlignment = vertical ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+            panel.HorizontalAlignment = vertical
+                ? HorizontalAlignment.Stretch
+                : (align == 1 ? HorizontalAlignment.Center
+                   : align == 2 ? HorizontalAlignment.Right
+                   : HorizontalAlignment.Left);
+            panel.Margin = new Thickness(6, 0, 6, 0);
+            root.Children.Add(panel);
+
+            List<MenuEntry> entries = ParseMenuTree(Text.FromBytes(c.Prop.MenuItems));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                int index = i;
+                MenuEntry entry = entries[i];
+                Border item = new Border();
+                item.Padding = new Thickness(U(c, 14), U(c, 6), U(c, 12), U(c, 6));
+                item.Margin = new Thickness(U(c, 2), 0, U(c, 2), 0);
+                item.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.MenuRadius)));
+                item.Background = Brushes.Transparent;
+                item.Cursor = Cursors.Hand;
+
+                Grid line = new Grid();
+                line.HorizontalAlignment = HorizontalAlignment.Stretch;
+                line.ColumnDefinitions.Add(new ColumnDefinition());
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                item.Child = line;
+
+                TextBlock tb = new TextBlock();
+                tb.Text = entry.Text;
+                tb.FontFamily = UiFont;
+                tb.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+                ApplyTextFont(c, tb, U(c, Math.Max(6, c.Prop.MenuFontSize)));
+                tb.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
+                tb.VerticalAlignment = VerticalAlignment.Center;
+                tb.HorizontalAlignment = HorizontalAlignment.Left;
+                Grid.SetColumn(tb, 0);
+                line.Children.Add(tb);
+
+                if (entry.Children.Count > 0)
+                {
+                    TextBlock arrow = new TextBlock();
+                    arrow.Text = "\u203A";
+                    arrow.FontFamily = UiFont;
+                    arrow.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+                    ApplyTextFont(c, arrow, U(c, Math.Max(6, c.Prop.MenuFontSize)));
+                    arrow.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
+                    arrow.VerticalAlignment = VerticalAlignment.Center;
+                    arrow.HorizontalAlignment = HorizontalAlignment.Right;
+                    arrow.Margin = new Thickness(U(c, 6), 0, 0, 0);
+                    Grid.SetColumn(arrow, 1);
+                    line.Children.Add(arrow);
+                }
+
+                item.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
+                item.MouseEnter += delegate { item.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251)); };
+                item.MouseLeave += delegate { item.Background = Brushes.Transparent; };
+                item.MouseLeftButtonUp += delegate
+                {
+                    if (entry.Children.Count == 0)
+                    {
+                        Raise(c.Id, Const.EV_MENU, index, entry.Text);
+                        return;
+                    }
+
+                    Popup cm = new Popup();
+                    cm.PlacementTarget = item;
+                    cm.Placement = PlacementMode.Bottom;
+                    cm.AllowsTransparency = true;
+                    cm.StaysOpen = false;
+                    cm.PopupAnimation = PopupAnimation.Fade;
+
+                    Border menuBox = new Border();
+                    menuBox.Background = new SolidColorBrush(ColorOf(c.Prop.MenuBg));
+                    menuBox.BorderBrush = new SolidColorBrush(Mix(ColorOf(c.Prop.MenuBg), Colors.Black, 0.12));
+                    menuBox.BorderThickness = new Thickness(U(c, 1));
+                    menuBox.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.MenuRadius)));
+                    menuBox.Padding = new Thickness(U(c, 4));
+                    menuBox.Effect = new DropShadowEffect
+                    {
+                        BlurRadius = U(c, 14),
+                        ShadowDepth = U(c, 3),
+                        Opacity = 0.18,
+                        Color = Colors.Black
+                    };
+
+                    StackPanel menuPanel = new StackPanel();
+                    menuBox.Child = menuPanel;
+                    cm.Child = menuBox;
+
+                    foreach (MenuEntry child in entry.Children)
+                    {
+                        Border row = new Border();
+                        row.Padding = new Thickness(U(c, 12), U(c, 5), U(c, 20), U(c, 5));
+                        row.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.MenuRadius) / 2));
+                        row.Background = Brushes.Transparent;
+                        row.Cursor = Cursors.Hand;
+                        TextBlock text = new TextBlock();
+                        text.Text = child.Text;
+                        text.FontFamily = UiFont;
+                        text.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+                        ApplyTextFont(c, text, U(c, Math.Max(6, c.Prop.MenuFontSize)));
+                        text.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
+                        row.Child = text;
+                        row.MouseEnter += delegate
+                        {
+                            row.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251));
+                        };
+                        row.MouseLeave += delegate { row.Background = Brushes.Transparent; };
+                        string childText = child.Text;
+                        row.MouseLeftButtonUp += delegate
+                        {
+                            cm.IsOpen = false;
+                            Raise(c.Id, Const.EV_MENU, index, entry.Text + "/" + childText);
+                        };
+                        menuPanel.Children.Add(row);
+                    }
+
+                    cm.IsOpen = true;
+                };
+
+                panel.Children.Add(item);
+            }
+            return root;
+        }
+
+        private static ImageBrush LoadImageBrush(Comp c)
+        {
+            return LoadImageBrush(Text.FromBytes(c.Prop.ImageFile), c.Prop.ImageMode);
+        }
+
+        private static ImageBrush LoadImageBrush(string path, int mode)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return null;
+
+            try
+            {
+                // 直接按字节解码，WPF 内置 PNG/JPEG/BMP/GIF 解码器都能处理；
+                // 不用 UriSource，避免路径/文件锁导致 JPG 等格式加载失败。
+                byte[] bytes = File.ReadAllBytes(path);
+                BitmapImage img = new BitmapImage();
+                using (MemoryStream ms = new MemoryStream(bytes))
+                {
+                    img.BeginInit();
+                    img.CacheOption = BitmapCacheOption.OnLoad;
+                    img.StreamSource = ms;
+                    img.EndInit();
+                }
+                img.Freeze();
+
+                ImageBrush brush = new ImageBrush(img);
+                brush.Stretch = mode == 1 ? Stretch.Uniform
+                              : mode == 2 ? Stretch.UniformToFill
+                              : Stretch.Fill;
+                brush.AlignmentX = AlignmentX.Center;
+                brush.AlignmentY = AlignmentY.Center;
+                return brush;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("image load failed: " + path + " " + ex.Message);
+                return null;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // 更新
+
+        private static void Set(BridgeCommand cmd)
+        {
+            Comp c;
+            if (!s_comps.TryGetValue(cmd.BridgeId, out c))
+                return;
+
+            string text = Text.FromBytes(cmd.Text);
+            switch (cmd.PropId)
+            {
+                case Const.P_TITLE:          CopyString(ref c.Prop.Title, text); break;
+                case Const.P_TEXT:           CopyString(ref c.Prop.Text, text); break;
+                case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
+                case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
+                case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;
+                case Const.P_BORDER:         c.Prop.Border = (uint)cmd.IntValue; break;
+                case Const.P_MENU_BG:        c.Prop.MenuBg = (uint)cmd.IntValue; break;
+                case Const.P_MENU_FG:        c.Prop.MenuFg = (uint)cmd.IntValue; break;
+                case Const.P_EFFECT_COLOR:   c.Prop.EffectColor = (uint)cmd.IntValue; c.Prop.EffectAlpha = 255; break;
+                case Const.P_RADIUS:         c.Prop.Radius = cmd.IntValue; break;
+                case Const.P_PADDING:        c.Prop.Padding = cmd.IntValue; break;
+                case Const.P_FONTSIZE:       c.Prop.FontSize = cmd.IntValue; break;
+                case Const.P_MENU_FONT:      c.Prop.MenuFontSize = cmd.IntValue; break;
+                case Const.P_MENU_RADIUS:    c.Prop.MenuRadius = cmd.IntValue; break;
+                case Const.P_EFFECT:         c.Prop.Effect = cmd.IntValue; break;
+                case Const.P_EFFECT_BLUR:    c.Prop.EffectBlur = cmd.IntValue; break;
+                case Const.P_EFFECT_DEPTH:   c.Prop.EffectDepth = cmd.IntValue; break;
+                case Const.P_EFFECT_DIR:     c.Prop.EffectDir = cmd.IntValue; break;
+                case Const.P_EFFECT_OPACITY: c.Prop.EffectOpacity = cmd.IntValue; break;
+                case Const.P_ENABLED:        c.Prop.Enabled = cmd.IntValue; break;
+                case Const.P_BORDERLESS:     c.Prop.Borderless = cmd.IntValue; break;
+                case Const.P_ANIMATE:        c.Prop.Animate = cmd.IntValue; break;
+                case Const.P_HIDE_HOST:      c.Prop.HideHost = cmd.IntValue; break;
+                case Const.P_IMAGE:          CopyString(ref c.Prop.ImageFile, text);
+                    if (!string.IsNullOrEmpty(text)) c.Prop.Effect = 0; break;
+                case Const.P_IMAGE_MODE:     c.Prop.ImageMode = cmd.IntValue; break;
+                case Const.P_MOVABLE:        c.Prop.Movable = cmd.IntValue; break;
+                case Const.P_BTN_MIN:        c.Prop.BtnMin = cmd.IntValue; break;
+                case Const.P_BTN_MAX:        c.Prop.BtnMax = cmd.IntValue; break;
+                case Const.P_BTN_CLOSE:      c.Prop.BtnClose = cmd.IntValue; break;
+                case Const.P_DPI_SCALE:      c.Prop.DpiScale = cmd.IntValue; break;
+                case Const.P_MENU_ORIENT:    c.Prop.MenuOrient = cmd.IntValue; break;
+                case Const.P_MENU_IMAGE:     CopyString(ref c.Prop.MenuImage, text); break;
+                case Const.P_MENU_IMAGE_MODE:c.Prop.MenuImageMode = cmd.IntValue; break;
+                case Const.P_MENU_OPACITY:   c.Prop.MenuOpacity = cmd.IntValue; break;
+                case Const.P_MENU_BLUR:      c.Prop.MenuBlur = cmd.IntValue; break;
+                case Const.P_MENU_IN_TITLE:
+                    c.Prop.MenuOrient = (c.Prop.MenuOrient & 1) | (cmd.IntValue != 0 ? 2 : 0);
+                    break;
+                case Const.P_FROST_SCOPE:
+                    c.Prop.MenuOrient = (c.Prop.MenuOrient & ~8) | (cmd.IntValue != 0 ? 8 : 0);
+                    break;
+                case Const.P_MENU_ALIGN:
+                    c.Prop.MenuOrient = (c.Prop.MenuOrient & ~0x30) | ((cmd.IntValue & 3) << 4);
+                    break;
+                case Const.P_FONT_NAME:      CopyString(ref c.Prop.FontName, text); break;
+                case Const.P_FONT_BOLD:      c.Prop.FontBold = cmd.IntValue; break;
+                case Const.P_FONT_ITALIC:    c.Prop.FontItalic = cmd.IntValue; break;
+                case Const.P_FONT_UNDERLINE: c.Prop.FontUnderline = cmd.IntValue; break;
+                case Const.P_TEXT_ALIGN:     c.Prop.TextAlign = cmd.IntValue; break;
+                case Const.P_TEXT_VALIGN:    c.Prop.TextValign = cmd.IntValue; break;
+                case Const.P_GRID_COLS:      CopyString(ref c.Prop.GridCols, text); break;
+                case Const.P_GRID_ROWS:      CopyString(ref c.Prop.GridRows, text); break;
+                case Const.P_GRID_GAP_X:     c.Prop.GridGapX = cmd.IntValue; break;
+                case Const.P_GRID_GAP_Y:     c.Prop.GridGapY = cmd.IntValue; break;
+                case Const.P_STACK_ORIENT:   c.Prop.StackOrient = cmd.IntValue; break;
+                case Const.P_STACK_SPACING:  c.Prop.StackSpacing = cmd.IntValue; break;
+                case Const.P_STACK_STRETCH:  c.Prop.StackStretch = cmd.IntValue; break;
+                case Const.P_WRAP_ORIENT:    c.Prop.WrapOrient = cmd.IntValue; break;
+                case Const.P_WRAP_GAP_X:     c.Prop.WrapGapX = cmd.IntValue; break;
+                case Const.P_WRAP_GAP_Y:     c.Prop.WrapGapY = cmd.IntValue; break;
+                case Const.P_DOCK_EDGE:      c.Prop.DockEdge = cmd.IntValue; break;
+                case Const.P_GRID_ROW:       c.Prop.GridRow = cmd.IntValue; break;
+                case Const.P_GRID_COL:       c.Prop.GridCol = cmd.IntValue; break;
+                case Const.P_GRID_ROWSPAN:   c.Prop.GridRowSpan = cmd.IntValue; break;
+                case Const.P_GRID_COLSPAN:   c.Prop.GridColSpan = cmd.IntValue; break;
+                case Const.P_TAB_INDEX:      c.Prop.TabIndex = cmd.IntValue; break;
+                case Const.P_TAB_ITEMS:      CopyString(ref c.Prop.TabItems, text); break;
+                case Const.P_EXPANDED:       c.Prop.Expanded = cmd.IntValue; break;
+                case Const.P_PAGE:           c.Prop.PageIndex = cmd.IntValue; break;
+                case Const.P_TAB_HEADER_POS: c.Prop.TabHeaderPos = cmd.IntValue; break;
+                case Const.P_TAB_TEXT_VERT:  c.Prop.TabTextVert = cmd.IntValue; break;
+                case Const.P_TAB_HIDE_HEAD:  c.Prop.TabHideHeader = cmd.IntValue; break;
+                case Const.P_TAB_HEADER_BG:  c.Prop.TabHeaderBg = (uint)cmd.IntValue; break;
+                case Const.P_TAB_HEADER_SEL: c.Prop.TabHeaderSel = (uint)cmd.IntValue; break;
+                case Const.P_TAB_HEADER_FG:  c.Prop.TabHeaderFg = (uint)cmd.IntValue; break;
+                case Const.P_TAB_HEADER_IMG: CopyString(ref c.Prop.TabImageFile, text); break;
+                case Const.P_TAB_PAGE_BG:    c.Prop.TabPageBg = (uint)cmd.IntValue; break;
+                case Const.P_TAB_DEF_COLORS: c.Prop.TabDefaultColors = cmd.IntValue; break;
+                case Const.P_TAB_HEADER_W:   c.Prop.TabHeaderW = cmd.IntValue; break;
+                case Const.P_TAB_HEADER_H:   c.Prop.TabHeaderH = cmd.IntValue; break;
+                case Const.P_TAB_NAV:        c.Prop.TabHeaderNav = cmd.IntValue; break;
+                default: return;
+            }
+
+            if (c.Kind == Const.K_WINDOW)
+            {
+                if (cmd.PropId == Const.P_DPI_SCALE)
+                    RecomputeScale(c);
+                if (cmd.PropId == Const.P_BTN_MIN || cmd.PropId == Const.P_BTN_MAX ||
+                    cmd.PropId == Const.P_BTN_CLOSE || cmd.PropId == Const.P_MOVABLE ||
+                    cmd.PropId == Const.P_BORDERLESS)
+                    RebuildTitleBar(c);
+                ApplyWindowStyle(c);
+                ApplyEffect(c);
+                ApplyWindowGeometry(c);
+                ApplyAero(c);
+                RefreshBackdrop(c);
+            }
+            else
+            {
+                if (cmd.PropId == Const.P_DPI_SCALE)
+                {
+                    Comp owner;
+                    if (s_comps.TryGetValue(c.OwnerId, out owner))
+                        c.Scale = c.Prop.DpiScale != 0 ? owner.Scale : 1.0;
+                }
+                RebuildChild(c);
+                RelayoutOwner(c);
+            }
+        }
+
+        private static void RebuildChild(Comp c)
+        {
+            Panel parent = c.Element != null ? c.Element.Parent as Panel : null;
+            if (parent != null)
+                parent.Children.Remove(c.Element);
+
+            c.Element = BuildChildElement(c);
+            c.Element.Visibility = c.Visible ? Visibility.Visible : Visibility.Collapsed;
+            ApplyChildGeometry(c);
+            PlaceChild(c);
+        }
+
+        private static void PlaceChild(Comp c)
+        {
+            Comp owner;
+            if (c.Element == null || !s_comps.TryGetValue(c.OwnerId, out owner) ||
+                owner.Kind != Const.K_WINDOW)
+                return;
+
+            bool inTitle = c.Kind == Const.K_MENU && (c.Prop.MenuOrient & 2) != 0 &&
+                           owner.TitleMenuHost != null;
+            c.InTitle = inTitle;
+            Panel target = inTitle ? (Panel)owner.TitleMenuHost : owner.Canvas;
+            if (target == null)
+                return;
+
+            Panel old = c.Element.Parent as Panel;
+            if (old != null && old != target)
+                old.Children.Remove(c.Element);
+            if (c.Element.Parent != target)
+                target.Children.Add(c.Element);
+
+            if (c.Kind == Const.K_SCROLL && !inTitle && owner.Canvas != null)
+                EnsureScrollBars(c, owner.Canvas);
+
+            if (inTitle)
+            {
+                c.Element.Width = double.NaN;
+                c.Element.Height = U(c, 30);
+                c.Element.HorizontalAlignment = HorizontalAlignment.Stretch;
+                c.Element.VerticalAlignment = VerticalAlignment.Center;
+            }
+            else
+            {
+                UpdateChildPosition(c);
+            }
+        }
+
+        private static void RebuildTitleBar(Comp c)
+        {
+            if (c.TitleBar == null)
+                return;
+            Panel parent = c.TitleBar.Parent as Panel;
+            if (parent != null)
+                parent.Children.Remove(c.TitleBar);
+            BuildTitleBar(c);
+            if (parent != null)
+                parent.Children.Add(c.TitleBar);
+            c.Win.ResizeMode = c.Prop.BtnMax != 0 ? ResizeMode.CanResize : ResizeMode.NoResize;
+        }
+
+        private static void RecomputeScale(Comp c)
+        {
+            if (c == null)
+                return;
+            c.Scale = c.Prop.DpiScale != 0 ? GetScale(c.Hwnd) : 1.0;
+            foreach (Comp child in s_comps.Values)
+            {
+                if (child.OwnerId == c.Id)
+                {
+                    child.Scale = child.Prop.DpiScale != 0 ? c.Scale : 1.0;
+                    ApplyChildGeometry(child);
+                    UpdateChildPosition(child);
+                }
+            }
+            RelayoutWindow(c.Id);
+        }
+
+        // ------------------------------------------------------------------
+        // 布局排版（A04 网格 / A05 堆叠 / A06 停靠 / A07 换行 / A08 画布）
+        //
+        // 布局容器不改变 WPF 父子关系：子组件仍然挂在窗口 Canvas 上。
+        // 这里按容器矩形算出每个子组件的屏幕矩形（原生像素），再换算成 Canvas 坐标，
+        // 所以嵌套、DPI、窗口移动都与原来的绝对坐标模型兼容。
+
+        private sealed class Len
+        {
+            public bool Auto;
+            public double Fixed;
+            public double Star;
+        }
+
+        private static bool IsLayoutKind(int kind)
+        {
+            return kind >= Const.K_GRID && kind <= Const.K_CANVAS;
+        }
+
+        private static bool IsScrollKind(int kind)
+        {
+            return kind == Const.K_SCROLL;
+        }
+
+        private static void RelayoutOwner(Comp c)
+        {
+            if (c != null && c.OwnerId != 0)
+                RelayoutWindow(c.OwnerId);
+        }
+
+        private static void RelayoutWindow(int windowId)
+        {
+            Comp win;
+            if (!s_comps.TryGetValue(windowId, out win) || win.Kind != Const.K_WINDOW)
+                return;
+
+            // 1. 归属：中心点落在哪个布局容器里就归谁（取最小的那个），否则归窗口。
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.Kind == Const.K_WINDOW || c.OwnerId != windowId || c.Element == null)
+                    continue;
+                c.LayoutParent = c.InTitle ? 0 : FindLayoutParent(c, windowId);
+                c.ScrollParent = (!c.InTitle && c.LayoutParent == 0)
+                                 ? FindScrollParent(c, windowId) : 0;
+                c.ExpandParent = (!c.InTitle && c.LayoutParent == 0 && c.ScrollParent == 0)
+                                 ? FindContainerParent(c, windowId, Const.K_EXPAND) : 0;
+                c.PopupParent = (!c.InTitle && c.LayoutParent == 0 && c.ScrollParent == 0)
+                                ? FindContainerParent(c, windowId, Const.K_POPUP) : 0;
+                c.TabParent = (!c.InTitle && c.LayoutParent == 0 && c.ScrollParent == 0)
+                              ? FindContainerParent(c, windowId, Const.K_TABS) : 0;
+                if (c.TabParent != 0)
+                {
+                    Comp tp;
+                    if (s_comps.TryGetValue(c.TabParent, out tp) &&
+                        (long)(c.Rect.Right - c.Rect.Left) * (c.Rect.Bottom - c.Rect.Top) >=
+                        (long)(tp.Rect.Right - tp.Rect.Left) * (tp.Rect.Bottom - tp.Rect.Top))
+                        c.TabParent = 0;   // 祖先容器不归标签页管
+                }
+
+                c.ParentId = FindParentContainer(c, windowId);
+                if (c.LayoutParent == 0 && c.ScrollParent == 0 && !c.InTitle)
+                {
+                    SetArranged(c, c.Rect.Left, c.Rect.Top,
+                                c.Rect.Right - c.Rect.Left, c.Rect.Bottom - c.Rect.Top);
+                }
+            }
+
+            // 2. 从窗口直属的布局容器开始递归排版。
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.Kind == Const.K_WINDOW || c.OwnerId != windowId ||
+                    !IsLayoutKind(c.Kind) || c.InTitle || c.Element == null)
+                    continue;
+                if (c.LayoutParent == 0)
+                    ArrangeLayout(c);
+            }
+
+            // 2.1 滚动容器：对直属子组件做纵向偏移与裁剪。
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.Kind != Const.K_SCROLL || c.OwnerId != windowId ||
+                    c.InTitle || c.Element == null || c.ScrollParent != 0)
+                    continue;
+                ArrangeScroll(c);
+            }
+
+            // 3. 应用结果。
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.Kind == Const.K_WINDOW || c.OwnerId != windowId || c.Element == null)
+                    continue;
+                ApplyChildGeometry(c);
+                UpdateChildPosition(c);
+                ApplyClip(c);
+                ApplyVisibility(c);
+            }
+        }
+
+        private static bool IsTabsKind(int kind) { return kind == Const.K_TABS; }
+        private static bool IsExpandKind(int kind) { return kind == Const.K_EXPAND; }
+        private static bool IsSplitKind(int kind) { return kind == Const.K_SPLIT; }
+        private static int ContainerDepth(Comp c, int windowId)
+        {
+            int depth = 0;
+            long area = (long)(c.Rect.Right - c.Rect.Left) * (c.Rect.Bottom - c.Rect.Top);
+            int cx = (c.Rect.Left + c.Rect.Right) / 2;
+            int cy = (c.Rect.Top + c.Rect.Bottom) / 2;
+            foreach (Comp p in s_comps.Values)
+            {
+                if (p.Id == c.Id || p.OwnerId != windowId || !IsContainerKind(p.Kind))
+                    continue;
+                if (p.Kind == Const.K_POPUP)
+                    continue;
+                if (cx < p.Rect.Left || cx >= p.Rect.Right || cy < p.Rect.Top || cy >= p.Rect.Bottom)
+                    continue;
+                long pa = (long)(p.Rect.Right - p.Rect.Left) * (p.Rect.Bottom - p.Rect.Top);
+                if (pa > area)
+                    depth++;
+            }
+            return depth;
+        }
+
+        private static bool IsContainerKind(int kind)
+        {
+            return kind == Const.K_PANEL || kind == Const.K_GRID || kind == Const.K_STACK ||
+                   kind == Const.K_DOCK || kind == Const.K_WRAP || kind == Const.K_CANVAS ||
+                   kind == Const.K_BORDER || kind == Const.K_SCROLL || kind == Const.K_GROUP ||
+                   kind == Const.K_TABS || kind == Const.K_EXPAND || kind == Const.K_SPLIT ||
+                   kind == Const.K_POPUP;
+        }
+
+        private static bool IsPopupKind(int kind) { return kind == Const.K_POPUP; }
+
+        private static int FindContainerParent(Comp child, int windowId, int kind)
+        {
+            int cx = (child.Rect.Left + child.Rect.Right) / 2;
+            int cy = (child.Rect.Top + child.Rect.Bottom) / 2;
+            int best = 0;
+            long bestArea = 0;
+            foreach (Comp p in s_comps.Values)
+            {
+                if (p.Id == child.Id || p.Kind != kind || p.OwnerId != windowId)
+                    continue;
+                if (cx < p.Rect.Left || cx >= p.Rect.Right ||
+                    cy < p.Rect.Top || cy >= p.Rect.Bottom)
+                    continue;
+                long area = (long)(p.Rect.Right - p.Rect.Left) * (p.Rect.Bottom - p.Rect.Top);
+                if (best == 0 || area < bestArea)
+                {
+                    best = p.Id;
+                    bestArea = area;
+                }
+            }
+            return best;   // 取最近的（面积最小）容器
+        }
+
+        private static int FindParentContainer(Comp c, int windowId)
+        {
+            int best = 0;
+            long bestArea = 0;
+            long area = (long)(c.Rect.Right - c.Rect.Left) * (c.Rect.Bottom - c.Rect.Top);
+            int cx = (c.Rect.Left + c.Rect.Right) / 2;
+            int cy = (c.Rect.Top + c.Rect.Bottom) / 2;
+            foreach (Comp p in s_comps.Values)
+            {
+                if (p.Id == c.Id || p.OwnerId != windowId || !IsContainerKind(p.Kind) || p.Kind == Const.K_POPUP)
+                    continue;
+                if (cx < p.Rect.Left || cx >= p.Rect.Right || cy < p.Rect.Top || cy >= p.Rect.Bottom)
+                    continue;
+                long pa = (long)(p.Rect.Right - p.Rect.Left) * (p.Rect.Bottom - p.Rect.Top);
+                if (pa <= area) continue;
+                if (best == 0 || pa < bestArea) { best = p.Id; bestArea = pa; }
+            }
+            return best;
+        }
+
+        private static bool EffectiveVisible(Comp c, int depth)
+        {
+            if (depth > 32 || !c.Visible)
+                return false;
+            Comp p;
+            if (c.TabParent != 0 && s_comps.TryGetValue(c.TabParent, out p))
+            {
+                int childPage = c.Prop.PageIndex > 0 ? c.Prop.PageIndex : 1;
+                if (childPage != p.Prop.TabIndex + 1)
+                    return false;
+            }
+            if (c.ExpandParent != 0 && s_comps.TryGetValue(c.ExpandParent, out p) && p.Prop.Expanded == 0)
+                return false;
+            if (c.PopupParent != 0 && s_comps.TryGetValue(c.PopupParent, out p) && !p.Visible)
+                return false;
+            if (c.ParentId != 0 && s_comps.TryGetValue(c.ParentId, out p) && !EffectiveVisible(p, depth + 1))
+                return false;
+            return true;
+        }
+
+        private static void ApplyVisibility(Comp c)
+        {
+            if (c.Element == null)
+                return;
+
+            bool visible = EffectiveVisible(c, 0);
+
+            int z = 10 + ContainerDepth(c, c.OwnerId);
+            if (c.PopupParent != 0)
+                z = 401;
+            else if (IsPopupKind(c.Kind))
+                z = 400;
+            Panel.SetZIndex(c.Element, z);
+            c.Element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+
+            if (c.PopupParent != 0)
+                Panel.SetZIndex(c.Element, 401);
+            else if (IsPopupKind(c.Kind))
+                Panel.SetZIndex(c.Element, 400);
+            else if (Panel.GetZIndex(c.Element) == 401)
+                Panel.SetZIndex(c.Element, 0);
+        }
+
+        private static int FindLayoutParent(Comp child, int windowId)
+        {
+            int cx = (child.Rect.Left + child.Rect.Right) / 2;
+            int cy = (child.Rect.Top + child.Rect.Bottom) / 2;
+            long bestArea = long.MaxValue;
+            int best = 0;
+
+            foreach (Comp p in s_comps.Values)
+            {
+                if (p.Id == child.Id || p.Kind == Const.K_WINDOW ||
+                    p.OwnerId != windowId || !IsLayoutKind(p.Kind))
+                    continue;
+                if (cx < p.Rect.Left || cx >= p.Rect.Right ||
+                    cy < p.Rect.Top || cy >= p.Rect.Bottom)
+                    continue;
+                long area = (long)(p.Rect.Right - p.Rect.Left) * (p.Rect.Bottom - p.Rect.Top);
+                if (area < bestArea)
+                {
+                    bestArea = area;
+                    best = p.Id;
+                }
+            }
+            return best;
+        }
+
+        private static void ArrangeLayout(Comp box)
+        {
+            List<Comp> kids = new List<Comp>();
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.LayoutParent == box.Id && c.Element != null && !c.InTitle)
+                    kids.Add(c);
+            }
+            if (kids.Count == 0)
+                return;
+
+            kids.Sort(CompareByDesign);
+
+            double pad = Math.Max(0, box.Prop.Padding);
+            double x = box.AX + pad;
+            double y = box.AY + pad;
+            double w = Math.Max(0, box.AW - 2 * pad);
+            double h = Math.Max(0, box.AH - 2 * pad);
+
+            switch (box.Kind)
+            {
+                case Const.K_GRID:  ArrangeGrid(box, kids, x, y, w, h); break;
+                case Const.K_STACK: ArrangeStack(box, kids, x, y, w, h); break;
+                case Const.K_DOCK:  ArrangeDock(box, kids, x, y, w, h); break;
+                case Const.K_WRAP:  ArrangeWrap(box, kids, x, y, w, h); break;
+                default:
+                    foreach (Comp k in kids)
+                        SetArranged(k, k.Rect.Left, k.Rect.Top,
+                                    k.Rect.Right - k.Rect.Left, k.Rect.Bottom - k.Rect.Top);
+                    break;
+            }
+
+            // 嵌套：子布局容器已经拿到自己的矩形，再排它内部的组件。
+            foreach (Comp k in kids)
+                if (IsLayoutKind(k.Kind))
+                    ArrangeLayout(k);
+        }
+
+        private static int CompareByDesign(Comp a, Comp b)
+        {
+            if (a.Rect.Top != b.Rect.Top) return a.Rect.Top.CompareTo(b.Rect.Top);
+            if (a.Rect.Left != b.Rect.Left) return a.Rect.Left.CompareTo(b.Rect.Left);
+            return a.Seq.CompareTo(b.Seq);
+        }
+
+        private static int FindScrollParent(Comp child, int windowId)
+        {
+            int cx = (child.Rect.Left + child.Rect.Right) / 2;
+            int top = child.Rect.Top;
+            int best = 0;
+            int bestTop = int.MinValue;
+            foreach (Comp p in s_comps.Values)
+            {
+                if (p.Id == child.Id || p.Kind == Const.K_WINDOW ||
+                    p.OwnerId != windowId || !IsScrollKind(p.Kind))
+                    continue;
+                // 横向中心要在容器内；纵向从容器顶部起的一段范围都算内容
+                // （滚动内容通常写在可视区下方，不能用中心点判断）。
+                if (cx < p.Rect.Left || cx >= p.Rect.Right)
+                    continue;
+                if (top < p.Rect.Top - 40 || top > p.Rect.Top + 4000)
+                    continue;
+                if (p.Rect.Top >= bestTop)
+                {
+                    bestTop = p.Rect.Top;
+                    best = p.Id;
+                }
+            }
+            return best;
+        }
+
+        private static void ArrangeScroll(Comp box)
+        {
+            List<Comp> kids = new List<Comp>();
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.ScrollParent == box.Id && c.Element != null && !c.InTitle)
+                    kids.Add(c);
+            }
+
+            double pad = Math.Max(0, box.Prop.Padding);
+            box.ScrollViewX = box.AX + pad;
+            box.ScrollViewY = box.AY + pad;
+            box.ScrollViewW = Math.Max(0, box.AW - 2 * pad);
+            box.ScrollViewH = Math.Max(0, box.AH - 2 * pad);
+
+            double contentBottom = box.ScrollViewY;
+            foreach (Comp k in kids)
+                if (k.Rect.Bottom > contentBottom) contentBottom = k.Rect.Bottom;
+
+            box.ScrollMax = Math.Max(0, (contentBottom - box.ScrollViewY) - box.ScrollViewH);
+            if (box.ScrollOffset < 0) box.ScrollOffset = 0;
+            if (box.ScrollOffset > box.ScrollMax) box.ScrollOffset = box.ScrollMax;
+
+            foreach (Comp k in kids)
+            {
+                SetArranged(k, k.Rect.Left, k.Rect.Top - box.ScrollOffset,
+                            k.Rect.Right - k.Rect.Left, k.Rect.Bottom - k.Rect.Top);
+            }
+
+            UpdateScrollBars(box);
+        }
+
+        private static void ApplyClip(Comp c)
+        {
+            if (c.Element == null)
+                return;
+            if (c.ScrollParent == 0)
+            {
+                if (c.Element.Clip != null)
+                    c.Element.Clip = null;
+                return;
+            }
+            Comp box;
+            if (!s_comps.TryGetValue(c.ScrollParent, out box))
+            {
+                if (c.Element.Clip != null)
+                    c.Element.Clip = null;
+                return;
+            }
+            double s = c.Scale <= 0 ? 1.0 : c.Scale;
+            Rect r = new Rect((box.ScrollViewX - c.AX) / s, (box.ScrollViewY - c.AY) / s,
+                              box.ScrollViewW / s, box.ScrollViewH / s);
+            c.Element.Clip = new RectangleGeometry(r);
+        }
+
+        private static void EnsureScrollBars(Comp box, Panel canvas)
+        {
+            if (box == null || canvas == null)
+                return;
+
+            if (box.ScrollTrack == null)
+            {
+                Border track = new Border();
+                track.Background = new SolidColorBrush(Color.FromArgb(36, 0, 0, 0));
+                track.CornerRadius = new CornerRadius(4);
+                track.Visibility = Visibility.Collapsed;
+                track.IsHitTestVisible = true;
+                Panel.SetZIndex(track, 900);
+                box.ScrollTrack = track;
+
+                Border thumb = new Border();
+                thumb.Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0));
+                thumb.CornerRadius = new CornerRadius(4);
+                thumb.Visibility = Visibility.Collapsed;
+                Panel.SetZIndex(thumb, 901);
+                box.ScrollThumb = thumb;
+
+                thumb.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                {
+                    Comp owner;
+                    if (!s_comps.TryGetValue(box.OwnerId, out owner) || owner.Win == null)
+                        return;
+                    box.ScrollDragging = true;
+                    box.ScrollDragStartY = e.GetPosition(owner.Win).Y;
+                    box.ScrollDragStartOffset = box.ScrollOffset;
+                    thumb.CaptureMouse();
+                    e.Handled = true;
+                };
+                thumb.MouseMove += delegate(object s, MouseEventArgs e)
+                {
+                    if (!box.ScrollDragging)
+                        return;
+                    Comp owner;
+                    if (!s_comps.TryGetValue(box.OwnerId, out owner) || owner.Win == null)
+                        return;
+                    double scale = owner.Scale <= 0 ? 1.0 : owner.Scale;
+                    double dy = (e.GetPosition(owner.Win).Y - box.ScrollDragStartY) * scale;
+                    box.ScrollOffset = box.ScrollDragStartOffset + dy;
+                    RelayoutWindow(box.OwnerId);
+                };
+                thumb.MouseLeftButtonUp += delegate
+                {
+                    if (!box.ScrollDragging)
+                        return;
+                    box.ScrollDragging = false;
+                    thumb.ReleaseMouseCapture();
+                };
+            }
+
+            if (box.ScrollTrack.Parent != canvas)
+                canvas.Children.Add(box.ScrollTrack);
+            if (box.ScrollThumb.Parent != canvas)
+                canvas.Children.Add(box.ScrollThumb);
+        }
+
+        private static void UpdateScrollBars(Comp box)
+        {
+            if (box.ScrollTrack == null || box.ScrollThumb == null)
+                return;
+            Comp owner;
+            if (!s_comps.TryGetValue(box.OwnerId, out owner) || owner.Canvas == null)
+                return;
+
+            bool show = box.Visible && box.ScrollMax > 0.5;
+            if (!show)
+            {
+                box.ScrollTrack.Visibility = Visibility.Collapsed;
+                box.ScrollThumb.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            double s = owner.Scale <= 0 ? 1.0 : owner.Scale;
+            double barW = 8;
+            double trackX = box.ScrollViewX + box.ScrollViewW - barW;
+            double trackY = box.ScrollViewY;
+            double trackH = box.ScrollViewH;
+            double thumbH = Math.Max(20, trackH * (trackH / (trackH + box.ScrollMax)));
+            double thumbY = trackY + (box.ScrollOffset / box.ScrollMax) * (trackH - thumbH);
+
+            box.ScrollTrack.Visibility = Visibility.Visible;
+            box.ScrollThumb.Visibility = Visibility.Visible;
+            box.ScrollTrack.Width = Math.Max(1, barW / s);
+            box.ScrollTrack.Height = Math.Max(1, trackH / s);
+            Canvas.SetLeft(box.ScrollTrack, (trackX - owner.OriginX) / s);
+            Canvas.SetTop(box.ScrollTrack, (trackY - owner.OriginY) / s);
+            box.ScrollThumb.Width = Math.Max(1, barW / s);
+            box.ScrollThumb.Height = Math.Max(1, thumbH / s);
+            Canvas.SetLeft(box.ScrollThumb, (trackX - owner.OriginX) / s);
+            Canvas.SetTop(box.ScrollThumb, (thumbY - owner.OriginY) / s);
+        }
+
+        private static void HandleWindowWheel(Comp win, MouseWheelEventArgs e)
+        {
+            if (win.Win == null)
+                return;
+            Point p = e.GetPosition(win.Win);
+            double s = win.Scale <= 0 ? 1.0 : win.Scale;
+            double sx = win.OriginX + (p.X - win.Margin) * s;
+            double sy = win.OriginY + (p.Y - win.Margin) * s;
+
+            foreach (Comp box in s_comps.Values)
+            {
+                if (!IsScrollKind(box.Kind) || box.OwnerId != win.Id || !box.Visible)
+                    continue;
+                if (sx < box.Rect.Left || sx >= box.Rect.Right ||
+                    sy < box.Rect.Top || sy >= box.Rect.Bottom)
+                    continue;
+                if (box.ScrollMax <= 0.5)
+                    return;
+                box.ScrollOffset -= Math.Sign(e.Delta) * 60.0;
+                RelayoutWindow(win.Id);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        private static void SetArranged(Comp c, double x, double y, double w, double h)
+        {
+            c.HasArranged = true;
+            c.AX = x;
+            c.AY = y;
+            c.AW = Math.Max(1, w);
+            c.AH = Math.Max(1, h);
+        }
+
+        private static void ArrangeGrid(Comp box, List<Comp> kids, double x, double y,
+                                        double w, double h)
+        {
+            List<Len> colLens = ParseLengths(Text.FromBytes(box.Prop.GridCols), 2);
+            List<Len> rowLens = ParseLengths(Text.FromBytes(box.Prop.GridRows), 0);
+
+            int cols = Math.Max(1, Math.Min(64, colLens.Count));
+            foreach (Comp k in kids)
+                cols = Math.Max(cols, Math.Min(64, k.Prop.GridCol + Math.Min(64, k.Prop.GridColSpan)));
+            while (colLens.Count < cols)
+                colLens.Add(Star(1));
+
+            int rows = rowLens.Count;
+            int autoRows = (int)Math.Ceiling(kids.Count / (double)cols);
+            if (rows < autoRows) rows = autoRows;
+            foreach (Comp k in kids)
+            {
+                if (k.Prop.GridRow >= 0)
+                    rows = Math.Max(rows, Math.Min(256, k.Prop.GridRow + Math.Min(64, k.Prop.GridRowSpan)));
+            }
+            if (rows < 1) rows = 1;
+            rows = Math.Min(rows, 256);
+            while (rowLens.Count < rows)
+                rowLens.Add(Star(1));
+            if (rowLens.Count > rows)
+                rows = rowLens.Count;
+
+            bool[,] used = new bool[rows, cols];
+            int[] krow = new int[kids.Count];
+            int[] kcol = new int[kids.Count];
+            int[] krs = new int[kids.Count];
+            int[] kcs = new int[kids.Count];
+
+            // 先放显式指定行/列的子组件。
+            for (int i = 0; i < kids.Count; i++)
+            {
+                Comp k = kids[i];
+                int r = k.Prop.GridRow;
+                int c = k.Prop.GridCol;
+                int rs = Math.Max(1, Math.Min(64, k.Prop.GridRowSpan));
+                int cs = Math.Max(1, Math.Min(64, k.Prop.GridColSpan));
+                krow[i] = -1;
+                kcol[i] = -1;
+                krs[i] = rs;
+                kcs[i] = cs;
+                if (r < 0 || c < 0)
+                    continue;
+                if (r >= rows) r = rows - 1;
+                if (c >= cols) c = cols - 1;
+                if (rs > rows - r) rs = rows - r;
+                if (cs > cols - c) cs = cols - c;
+                krow[i] = r;
+                kcol[i] = c;
+                krs[i] = rs;
+                kcs[i] = cs;
+                for (int rr = r; rr < r + rs; rr++)
+                    for (int cc = c; cc < c + cs; cc++)
+                        used[rr, cc] = true;
+            }
+
+            // 其余按行优先填第一个空单元格。
+            for (int i = 0; i < kids.Count; i++)
+            {
+                if (krow[i] >= 0)
+                    continue;
+                int fr = -1, fc = -1;
+                for (int rr = 0; rr < rows && fr < 0; rr++)
+                {
+                    for (int cc = 0; cc < cols; cc++)
+                    {
+                        if (!used[rr, cc])
+                        {
+                            fr = rr;
+                            fc = cc;
+                            break;
+                        }
+                    }
+                }
+                if (fr < 0)
+                {
+                    fr = rows - 1;
+                    fc = cols - 1;
+                }
+                used[fr, fc] = true;
+                krow[i] = fr;
+                kcol[i] = fc;
+                krs[i] = 1;
+                kcs[i] = 1;
+            }
+
+            // auto 尺寸取该行/列里子组件的设计尺寸。
+            double[] colDesired = new double[cols];
+            double[] rowDesired = new double[rows];
+            for (int i = 0; i < kids.Count; i++)
+            {
+                int c = kcol[i];
+                int r = krow[i];
+                if (colLens[c].Auto)
+                {
+                    double dw = kids[i].Rect.Right - kids[i].Rect.Left;
+                    if (dw > colDesired[c]) colDesired[c] = dw;
+                }
+                if (rowLens[r].Auto)
+                {
+                    double dh = kids[i].Rect.Bottom - kids[i].Rect.Top;
+                    if (dh > rowDesired[r]) rowDesired[r] = dh;
+                }
+            }
+
+            double[] colSizes = ResolveSizes(colLens, w, Math.Max(0, box.Prop.GridGapX), colDesired);
+            double[] rowSizes = ResolveSizes(rowLens, h, Math.Max(0, box.Prop.GridGapY), rowDesired);
+            double[] colOff = Offsets(colSizes, Math.Max(0, box.Prop.GridGapX));
+            double[] rowOff = Offsets(rowSizes, Math.Max(0, box.Prop.GridGapY));
+
+            for (int i = 0; i < kids.Count; i++)
+            {
+                int r = krow[i];
+                int c = kcol[i];
+                double cw = SpanSize(colSizes, c, kcs[i], Math.Max(0, box.Prop.GridGapX));
+                double ch = SpanSize(rowSizes, r, krs[i], Math.Max(0, box.Prop.GridGapY));
+                SetArranged(kids[i], x + colOff[c], y + rowOff[r], cw, ch);
+            }
+        }
+
+        private static List<Len> ParseLengths(string text, int defCount)
+        {
+            List<Len> list = new List<Len>();
+            if (!string.IsNullOrEmpty(text))
+            {
+                string[] parts = text.Split(new char[] { ',', '，' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (string raw in parts)
+                {
+                    string s = raw.Trim();
+                    if (s.Length == 0)
+                        continue;
+                    Len len = new Len();
+                    if (s.Equals("auto", StringComparison.OrdinalIgnoreCase) || s == "自动")
+                    {
+                        len.Auto = true;
+                    }
+                    else if (s.EndsWith("*"))
+                    {
+                        double weight;
+                        if (!double.TryParse(s.Substring(0, s.Length - 1), out weight) || weight <= 0)
+                            weight = 1;
+                        len.Star = weight;
+                    }
+                    else
+                    {
+                        double px;
+                        if (!double.TryParse(s, out px) || px < 0)
+                            len.Star = 1;   // 无法识别时按比例处理，保证不崩
+                        else
+                            len.Fixed = px;
+                    }
+                    list.Add(len);
+                }
+            }
+            for (int i = 0; i < defCount && list.Count == 0; i++)
+                list.Add(Star(1));
+            return list;
+        }
+
+        private static Len Star(double weight)
+        {
+            Len len = new Len();
+            len.Star = weight;
+            return len;
+        }
+
+        private static double[] ResolveSizes(List<Len> lens, double available, double gap,
+                                             double[] desired)
+        {
+            int n = lens.Count;
+            double[] sizes = new double[n];
+            double avail = Math.Max(0, available - gap * (n - 1));
+            double fixedSum = 0, starSum = 0, autoSum = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (lens[i].Auto) autoSum += (desired != null && i < desired.Length) ? desired[i] : 0;
+                else if (lens[i].Star > 0) starSum += lens[i].Star;
+                else fixedSum += Math.Max(0, lens[i].Fixed);
+            }
+            double free = Math.Max(0, avail - fixedSum - autoSum);
+            for (int i = 0; i < n; i++)
+            {
+                if (lens[i].Auto)
+                    sizes[i] = (desired != null && i < desired.Length) ? Math.Max(0, desired[i]) : 0;
+                else if (lens[i].Star > 0)
+                    sizes[i] = starSum > 0 ? free * lens[i].Star / starSum : 0;
+                else
+                    sizes[i] = Math.Max(0, lens[i].Fixed);
+            }
+            return sizes;
+        }
+
+        private static double[] Offsets(double[] sizes, double gap)
+        {
+            double[] off = new double[sizes.Length];
+            double cursor = 0;
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                off[i] = cursor;
+                cursor += sizes[i] + gap;
+            }
+            return off;
+        }
+
+        private static double SpanSize(double[] sizes, int start, int span, double gap)
+        {
+            double total = 0;
+            for (int i = start; i < start + span && i < sizes.Length; i++)
+                total += sizes[i];
+            int n = Math.Min(span, sizes.Length - start);
+            if (n > 1)
+                total += gap * (n - 1);
+            return Math.Max(0, total);
+        }
+
+        private static void ArrangeStack(Comp box, List<Comp> kids, double x, double y,
+                                         double w, double h)
+        {
+            bool horizontal = box.Prop.StackOrient != 0;
+            double spacing = Math.Max(0, box.Prop.StackSpacing);
+            double cursor = horizontal ? x : y;
+
+            foreach (Comp k in kids)
+            {
+                double kw = k.Rect.Right - k.Rect.Left;
+                double kh = k.Rect.Bottom - k.Rect.Top;
+                if (box.Prop.StackStretch != 0)
+                {
+                    if (horizontal) kh = h;
+                    else kw = w;
+                }
+                if (horizontal)
+                {
+                    SetArranged(k, cursor, y, kw, kh);
+                    cursor += kw + spacing;
+                }
+                else
+                {
+                    SetArranged(k, x, cursor, kw, kh);
+                    cursor += kh + spacing;
+                }
+            }
+        }
+
+        private static void ArrangeDock(Comp box, List<Comp> kids, double x, double y,
+                                        double w, double h)
+        {
+            double l = x, t = y, r = x + w, b = y + h;
+            List<Comp> fills = new List<Comp>();
+
+            foreach (Comp k in kids)
+            {
+                double kw = k.Rect.Right - k.Rect.Left;
+                double kh = k.Rect.Bottom - k.Rect.Top;
+                switch (k.Prop.DockEdge)
+                {
+                    case 1: // 左
+                        kw = Math.Min(kw, Math.Max(0, r - l));
+                        SetArranged(k, l, t, kw, Math.Max(0, b - t));
+                        l += kw;
+                        break;
+                    case 3: // 右
+                        kw = Math.Min(kw, Math.Max(0, r - l));
+                        SetArranged(k, r - kw, t, kw, Math.Max(0, b - t));
+                        r -= kw;
+                        break;
+                    case 2: // 上
+                        kh = Math.Min(kh, Math.Max(0, b - t));
+                        SetArranged(k, l, t, Math.Max(0, r - l), kh);
+                        t += kh;
+                        break;
+                    case 4: // 下
+                        kh = Math.Min(kh, Math.Max(0, b - t));
+                        SetArranged(k, l, b - kh, Math.Max(0, r - l), kh);
+                        b -= kh;
+                        break;
+                    default: // 填充
+                        fills.Add(k);
+                        break;
+                }
+            }
+
+            if (fills.Count > 0)
+            {
+                double each = Math.Max(0, (b - t) / fills.Count);
+                double cursor = t;
+                foreach (Comp k in fills)
+                {
+                    SetArranged(k, l, cursor, Math.Max(0, r - l), each);
+                    cursor += each;
+                }
+            }
+        }
+
+        private static void ArrangeWrap(Comp box, List<Comp> kids, double x, double y,
+                                        double w, double h)
+        {
+            bool horizontal = box.Prop.WrapOrient != 0;
+            double gapX = Math.Max(0, box.Prop.WrapGapX);
+            double gapY = Math.Max(0, box.Prop.WrapGapY);
+            double right = x + w;
+            double bottom = y + h;
+
+            if (horizontal)
+            {
+                double cursorX = x, cursorY = y, lineH = 0;
+                foreach (Comp k in kids)
+                {
+                    double kw = k.Rect.Right - k.Rect.Left;
+                    double kh = k.Rect.Bottom - k.Rect.Top;
+                    if (cursorX > x && cursorX + kw > right)
+                    {
+                        cursorX = x;
+                        cursorY += lineH + gapY;
+                        lineH = 0;
+                    }
+                    SetArranged(k, cursorX, cursorY, kw, kh);
+                    cursorX += kw + gapX;
+                    if (kh > lineH) lineH = kh;
+                }
+            }
+            else
+            {
+                double cursorX = x, cursorY = y, lineW = 0;
+                foreach (Comp k in kids)
+                {
+                    double kw = k.Rect.Right - k.Rect.Left;
+                    double kh = k.Rect.Bottom - k.Rect.Top;
+                    if (cursorY > y && cursorY + kh > bottom)
+                    {
+                        cursorY = y;
+                        cursorX += lineW + gapX;
+                        lineW = 0;
+                    }
+                    SetArranged(k, cursorX, cursorY, kw, kh);
+                    cursorY += kh + gapY;
+                    if (kw > lineW) lineW = kw;
+                }
+            }
+        }
+
+        private static void ApplyFrostGeometry(Comp c)
+        {
+            if (c == null || c.FrostRing == null || c.FrostTint == null || c.Win == null)
+                return;
+
+            double w = c.Win.ActualWidth;
+            double h = c.Win.ActualHeight;
+            if (w <= 1 || h <= 1)
+                return;
+
+            double m = c.Margin;
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double bw = Math.Max(1, U(c, Math.Max(1, c.Prop.Padding)));
+            // 仅边框模式必须把标题栏连同最小化/最大化/关闭按钮一起覆盖，
+            // 否则边框只到标题栏中间，控制按钮会露在磨砂区域外。
+            double topBand = c.Prop.Borderless == 0 ? Math.Max(bw, U(c, 36)) : bw;
+            Rect outer = new Rect(m, m, Math.Max(1, w - 2 * m), Math.Max(1, h - 2 * m));
+            Rect inner = new Rect(m + bw, m + topBand,
+                                  Math.Max(1, outer.Width - 2 * bw),
+                                  Math.Max(1, outer.Height - topBand - bw));
+            Geometry outerGeo = new RectangleGeometry(outer, radius, radius);
+            Geometry innerGeo = new RectangleGeometry(inner,
+                Math.Max(0, radius - bw), Math.Max(0, radius - bw));
+            Geometry ring = new CombinedGeometry(GeometryCombineMode.Exclude, outerGeo, innerGeo);
+            c.FrostRing.Data = ring;
+            c.FrostTint.Data = ring;
+
+            // Grid 用 DIP 尺寸布局，DPI 变化后由 WPF 自动重排，不再依赖手算像素。
+            if (c.FrostFrame != null && c.FrostTintFrame != null)
+            {
+                Thickness fm = new Thickness(m);
+                c.FrostFrame.Margin = fm;
+                c.FrostTintFrame.Margin = fm;
+                foreach (Grid frame in new Grid[] { c.FrostFrame, c.FrostTintFrame })
+                {
+                    frame.ColumnDefinitions[0].Width = new GridLength(bw);
+                    frame.ColumnDefinitions[1].Width = new GridLength(1, GridUnitType.Star);
+                    frame.ColumnDefinitions[2].Width = new GridLength(bw);
+                    frame.RowDefinitions[0].Height = new GridLength(topBand);
+                    frame.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
+                    frame.RowDefinitions[2].Height = new GridLength(bw);
+                }
+                CornerRadius topCorner = new CornerRadius(radius, radius, 0, 0);
+                CornerRadius bottomCorner = new CornerRadius(0, 0, radius, radius);
+                c.FrostEdges[0].CornerRadius = topCorner;
+                c.FrostEdges[3].CornerRadius = bottomCorner;
+                c.FrostTintEdges[0].CornerRadius = topCorner;
+                c.FrostTintEdges[3].CornerRadius = bottomCorner;
+            }
+        }
+
+        private static void ApplyBackground(Border bg, Comp c, Brush brush, Color border,
+                                            bool drawBorder, double radius)
+        {
+            bool frost = c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0;
+            bool borderOnly = frost && (c.Prop.MenuOrient & 8) != 0;
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            if (borderOnly)
+            {
+                bg.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                bg.Opacity = 1.0;
+                if (c.Tint != null)
+                    c.Tint.Visibility = Visibility.Collapsed;
+                if (c.FrostRing != null)
+                    c.FrostRing.Visibility = Visibility.Collapsed;
+                if (c.FrostTint != null)
+                    c.FrostTint.Visibility = Visibility.Collapsed;
+                if (c.FrostFrame != null)
+                {
+                    c.FrostFrame.Visibility = Visibility.Visible;
+                    foreach (Border edge in c.FrostEdges)
+                        edge.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                }
+                if (c.FrostTintFrame != null)
+                {
+                    c.FrostTintFrame.Visibility = Visibility.Visible;
+                    foreach (Border edge in c.FrostTintEdges)
+                        edge.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                    c.FrostTintFrame.Opacity = Math.Max(0, 1.0 - opacity) * 0.65;
+                }
+            }
+            else
+            {
+                bg.Background = brush;
+                bg.Opacity = frost ? 1.0 : opacity;
+                if (c.FrostRing != null)
+                    c.FrostRing.Visibility = Visibility.Collapsed;
+                if (c.FrostTint != null)
+                    c.FrostTint.Visibility = Visibility.Collapsed;
+                if (c.FrostFrame != null)
+                    c.FrostFrame.Visibility = Visibility.Collapsed;
+                if (c.FrostTintFrame != null)
+                    c.FrostTintFrame.Visibility = Visibility.Collapsed;
+                if (frost && c.Tint != null)
+                {
+                    c.Tint.CornerRadius = new CornerRadius(radius);
+                    c.Tint.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                    c.Tint.Opacity = Math.Max(0, 1.0 - opacity) * 0.75;
+                    c.Tint.Visibility = Visibility.Visible;
+                }
+                else if (c.Tint != null)
+                {
+                    c.Tint.Visibility = Visibility.Collapsed;
+                }
+            }
+
+            bg.BorderBrush = new SolidColorBrush(border);
+            bg.BorderThickness = new Thickness(drawBorder ? U(c, 1) : 0);
+            bg.CornerRadius = new CornerRadius(radius);
+            bg.Effect = null;
+            ApplyFrostGeometry(c);
+        }
+
+        private static void ApplyWindowStyle(Comp c)
+        {
+            ImageBrush image = LoadImageBrush(c);
+            ApplyBackground(c.Backdrop, c,
+                            image != null ? (Brush)image : new SolidColorBrush(ColorOf(c.Prop.Bg)),
+                            ColorOf(c.Prop.Border), true,
+                            U(c, Math.Max(0, c.Prop.Radius)));
+            c.Skin.Background = Brushes.Transparent;
+            c.Skin.BorderThickness = new Thickness(0);
+            c.Skin.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+
+            c.TitleBar.Visibility = c.Prop.Borderless != 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (c.TitleBarBg != null)
+                c.TitleBarBg.Background = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255));
+            if (c.TitleText != null)
+            {
+                c.TitleText.Text = Text.FromBytes(c.Prop.Title);
+                c.TitleText.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            }
+            ApplyChromeState(c);
+            ApplyTitleClip(c);
+        }
+
+        private static void ApplyEffect(Comp c)
+        {
+            c.Margin = 0;
+            c.Skin.Effect = null;
+            c.Glow.Visibility = Visibility.Collapsed;
+
+            // 有 PNG 底图时不叠加任何窗口效果
+            if (!string.IsNullOrEmpty(Text.FromBytes(c.Prop.ImageFile)))
+            {
+                c.Skin.Margin = new Thickness(0);
+                c.Glow.Margin = new Thickness(0);
+                if (c.Backdrop != null)
+                    c.Backdrop.Margin = new Thickness(0);
+                if (c.Tint != null)
+                    c.Tint.Margin = new Thickness(0);
+                return;
+            }
+
+            // 磨砂/Acrylic 只作用于窗口客户区；窗口投影/发光在 effect margin 里，
+            // 不能把 margin 一起算进磨砂区域，否则磨砂会在窗口外形成白边。
+
+            int blur = Math.Max(0, c.Prop.EffectBlur);
+            int depth = Math.Max(0, c.Prop.EffectDepth);
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.EffectOpacity)) / 100.0;
+            Color color = ColorOf(c.Prop.EffectColor);
+            byte alpha = (byte)Math.Max(0, Math.Min(255, c.Prop.EffectAlpha));
+
+            switch (c.Prop.Effect)
+            {
+                case Const.EF_SHADOW:
+                {
+                    c.Margin = U(c, Math.Max(8, Math.Min(40, blur / 2 + depth)));
+                    DropShadowEffect shadow = new DropShadowEffect();
+                    shadow.Color = color;
+                    shadow.BlurRadius = U(c, blur);
+                    shadow.ShadowDepth = U(c, depth);
+                    shadow.Direction = c.Prop.EffectDir;
+                    shadow.Opacity = opacity * (alpha / 255.0);
+                    c.Skin.Effect = shadow;
+                    break;
+                }
+                case Const.EF_GLOW:
+                {
+                    c.Margin = U(c, Math.Max(8, Math.Min(48, blur)));
+                    c.Glow.Visibility = Visibility.Visible;
+                    c.Glow.Background = new SolidColorBrush(color);
+                    c.Glow.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+                    BlurEffect glow = new BlurEffect();
+                    glow.Radius = U(c, Math.Max(1, blur / 2.0));
+                    c.Glow.Effect = glow;
+                    c.Glow.Opacity = opacity * (alpha / 255.0);
+                    break;
+                }
+                case Const.EF_BLUR:
+                {
+                    c.Margin = U(c, 8);
+                    BlurEffect blurEffect = new BlurEffect();
+                    blurEffect.Radius = U(c, Math.Max(1, blur / 2.0));
+                    c.Skin.Effect = blurEffect;
+                    break;
+                }
+            }
+
+            Thickness margin = new Thickness(c.Margin);
+            c.Skin.Margin = margin;
+            c.Glow.Margin = margin;
+            if (c.Backdrop != null)
+                c.Backdrop.Margin = margin;
+            if (c.Tint != null)
+                c.Tint.Margin = margin;
+        }
+
+        private static void ApplyAero(Comp c)
+        {
+            if (c == null || c.Kind != Const.K_WINDOW || c.Win == null)
+                return;
+
+            // Windows 10/11 的 DWM 不再向 layered WPF 窗口提供 Win7 那种 Aero Glass。
+            // 强行调用 WCA_ACCENT_POLICY / DWM blur 会整体发暗或出现白色外框。
+            // 当前磨砂由 RefreshBackdrop() 实现：抓取窗口后面的桌面，
+            // 在窗口内部做两遍 box blur（近似高斯），再叠加半透明 tint。
+        }
+
+        private static void SetBlurImage(Comp c, int w, int h, byte[] pixels)
+        {
+            BitmapSource source = BitmapSource.Create(w, h, 96, 96,
+                PixelFormats.Bgra32, null, pixels, w * 4);
+            source.Freeze();
+            ImageBrush brush = new ImageBrush(source);
+            brush.Stretch = Stretch.Fill;
+            if ((c.Prop.MenuOrient & 8) != 0)
+            {
+                if (c.FrostFrame != null)
+                {
+                    foreach (Border edge in c.FrostEdges)
+                        edge.Background = brush;
+                }
+            }
+            else
+            {
+                c.Backdrop.Background = brush;
+            }
+        }
+
+        private static void StartBlurBlend(Comp c, int w, int h, byte[] pixels)
+        {
+            if (c.BlendTimer != null)
+            {
+                c.BlendTimer.Stop();
+                c.BlendTimer = null;
+            }
+
+            bool same = c.BlurPixels != null && c.BlurW == w && c.BlurH == h &&
+                        c.BlurPixels.Length == pixels.Length;
+            if (!same)
+            {
+                SetBlurImage(c, w, h, pixels);
+                c.BlurPixels = (byte[])pixels.Clone();
+                c.BlurW = w;
+                c.BlurH = h;
+                c.LastFadeTick = Environment.TickCount;
+                return;
+            }
+
+            byte[] old = c.BlurPixels;
+            byte[] blend = new byte[pixels.Length];
+            int start = Environment.TickCount;
+            c.LastFadeTick = start;
+            DispatcherTimer timer = new DispatcherTimer();
+            timer.Interval = TimeSpan.FromMilliseconds(33);
+            c.BlendTimer = timer;
+            timer.Tick += delegate
+            {
+                int elapsed = Environment.TickCount - start;
+                double t = Math.Max(0.0, Math.Min(1.0, elapsed / 2000.0));
+                if (t >= 1.0)
+                {
+                    SetBlurImage(c, w, h, pixels);
+                    c.BlurPixels = (byte[])pixels.Clone();
+                    c.BlurW = w;
+                    c.BlurH = h;
+                    timer.Stop();
+                    c.BlendTimer = null;
+                    return;
+                }
+                for (int i = 0; i < pixels.Length; i++)
+                    blend[i] = (byte)(old[i] + (pixels[i] - old[i]) * t);
+                SetBlurImage(c, w, h, blend);
+            };
+            timer.Start();
+        }
+
+        private static void FadeIn(UIElement element)
+        {
+            if (element == null)
+                return;
+            DoubleAnimation fade = new DoubleAnimation(0.55, 1.0,
+                TimeSpan.FromMilliseconds(5000));
+            fade.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut };
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+        private static bool IsBorderFrost(Comp c)
+        {
+            return c != null && c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0 &&
+                   (c.Prop.MenuOrient & 8) != 0;
+        }
+
+        private static void RestartBackdropTimer(Comp c)
+        {
+            RestartBackdropTimer(c, 240);
+        }
+
+        private static void RestartBackdropTimer(Comp c, int delayMs)
+        {
+            if (c == null || c.BackdropTimer == null)
+                return;
+            c.BackdropTimer.Stop();
+            c.BackdropTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(30, delayMs));
+            c.BackdropTimer.Start();
+        }
+
+        private static void RefreshBackdrop(Comp c)
+        {
+            if (c == null || c.Kind != Const.K_WINDOW || c.Prop.MenuBlur == 0 ||
+                c.Win == null || !c.Win.IsVisible || c.Backdrop == null)
+                return;
+
+            // 一秒淡入期间不要再换图，否则会重新从 0.55 开始，视觉上闪烁。
+            int sinceFade = Environment.TickCount - c.LastFadeTick;
+            if (c.LastFadeTick != 0 && sinceFade >= 0 && sinceFade < 2000)
+            {
+                RestartBackdropTimer(c, 2000 - sinceFade + 30);
+                return;
+            }
+
+            // 拖动/改属性会连续触发；限制抓屏+模糊频率，避免 UI 线程卡顿。
+            int nowTick = Environment.TickCount;
+            if (unchecked(nowTick - s_lastBackdropTick) < 120)
+            {
+                // 不要静默丢弃：安排一次延后刷新，否则连续改属性后
+                // 背景可能一直停留在旧的纯色层。
+                RestartBackdropTimer(c);
+                return;
+            }
+            s_lastBackdropTick = nowTick;
+
+            try
+            {
+                double dpiScale = 1.0;
+                IntPtr hwnd = new WindowInteropHelper(c.Win).Handle;
+                try { dpiScale = VisualTreeHelper.GetDpi(c.Win).DpiScaleX; } catch { }
+                try
+                {
+                    uint d = NativeMethods.GetDpiForWindow(c.Hwnd);
+                    if (d > 0) dpiScale = Math.Max(dpiScale, d / 96.0);
+                }
+                catch { }
+                if (dpiScale <= 0.1)
+                    dpiScale = 1.0;
+                Point p = c.Win.PointToScreen(new Point(0, 0));
+                int x = (int)Math.Round(p.X);
+                int y = (int)Math.Round(p.Y);
+                int width = (int)Math.Round(c.Win.ActualWidth * dpiScale);
+                int height = (int)Math.Round(c.Win.ActualHeight * dpiScale);
+                if (width <= 0 || height <= 0)
+                    return;
+
+                bool demo = Environment.GetEnvironmentVariable("ELWP_DEMO_CAPTURE") == "1";
+                bool excluded = false;
+                if (!demo)
+                {
+                    // 让窗口不参与屏幕捕获，抓到的是窗口后面的桌面。
+                    excluded = NativeMethods.SetWindowDisplayAffinity(hwnd, 0x11);
+                }
+                bool hideForCapture = demo || !excluded;
+
+                System.Drawing.Bitmap bmp = null;
+                System.Drawing.Bitmap small = null;
+                try
+                {
+                    bmp = new System.Drawing.Bitmap(width, height,
+                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                    {
+                        if (demo)
+                        {
+                            // demo 截图也要看到窗口：先临时透明，抓窗口后面的桌面。
+                            c.Win.Opacity = 0;
+                            c.Win.UpdateLayout();
+                            Thread.Sleep(40);
+                        }
+                        else if (hideForCapture)
+                        {
+                            c.Win.Opacity = 0;
+                            c.Win.UpdateLayout();
+                            Thread.Sleep(20);
+                        }
+                        g.CopyFromScreen(x, y, 0, 0,
+                            new System.Drawing.Size(width, height),
+                            System.Drawing.CopyPixelOperation.SourceCopy);
+                        if (demo || hideForCapture)
+                        {
+                            c.Win.Opacity = 1;
+                            c.Win.UpdateLayout();
+                        }
+                    }
+
+                    // 降到 1/4 分辨率再模糊，CPU 开销降到约 1/16，
+                    // 视觉上仍是窗口内部的磨砂背景。
+                    int sw = Math.Max(1, width / 4);
+                    int sh = Math.Max(1, height / 4);
+                    small = new System.Drawing.Bitmap(sw, sh,
+                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    using (System.Drawing.Graphics sg = System.Drawing.Graphics.FromImage(small))
+                    {
+                        sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                        sg.DrawImage(bmp, 0, 0, sw, sh);
+                    }
+                    BlurBitmap(small, Math.Max(2, (int)Math.Round(18 * dpiScale / 4)));
+
+                    System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
+                    System.Drawing.Imaging.BitmapData data = small.LockBits(rect,
+                        System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    int stride = data.Stride;
+                    byte[] pixels = new byte[stride * sh];
+                    Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+                    small.UnlockBits(data);
+
+                    StartBlurBlend(c, sw, sh, pixels);
+                }
+                finally
+                {
+                    if (bmp != null)
+                        bmp.Dispose();
+                    if (small != null)
+                        small.Dispose();
+                    if (excluded)
+                        NativeMethods.SetWindowDisplayAffinity(hwnd, 0);
+                }
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("backdrop capture: " + ex.Message);
+            }
+        }
+
+        private static void BlurBitmap(System.Drawing.Bitmap bmp, int radius)
+        {
+            int w = bmp.Width;
+            int h = bmp.Height;
+            System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, w, h);
+            System.Drawing.Imaging.BitmapData data = bmp.LockBits(rect,
+                System.Drawing.Imaging.ImageLockMode.ReadWrite,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            int stride = data.Stride;
+            byte[] src = new byte[stride * h];
+            Marshal.Copy(data.Scan0, src, 0, src.Length);
+            byte[] dst = new byte[src.Length];
+
+            // 水平 + 垂直两次 box blur，视觉上接近 Aero 的高斯磨砂。
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * stride;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int r = 0, g = 0, b = 0, a = 0, n = 0;
+                        int x0 = Math.Max(0, x - radius);
+                        int x1 = Math.Min(w - 1, x + radius);
+                        for (int xx = x0; xx <= x1; xx++)
+                        {
+                            int o = row + xx * 4;
+                            b += src[o]; g += src[o + 1]; r += src[o + 2]; a += src[o + 3]; n++;
+                        }
+                        int p = row + x * 4;
+                        dst[p] = (byte)(b / n);
+                        dst[p + 1] = (byte)(g / n);
+                        dst[p + 2] = (byte)(r / n);
+                        dst[p + 3] = 255;
+                    }
+                }
+                Buffer.BlockCopy(dst, 0, src, 0, src.Length);
+
+                for (int x = 0; x < w; x++)
+                {
+                    for (int y = 0; y < h; y++)
+                    {
+                        int r = 0, g = 0, b = 0, a = 0, n = 0;
+                        int y0 = Math.Max(0, y - radius);
+                        int y1 = Math.Min(h - 1, y + radius);
+                        for (int yy = y0; yy <= y1; yy++)
+                        {
+                            int o = yy * stride + x * 4;
+                            b += src[o]; g += src[o + 1]; r += src[o + 2]; a += src[o + 3]; n++;
+                        }
+                        int p = y * stride + x * 4;
+                        dst[p] = (byte)(b / n);
+                        dst[p + 1] = (byte)(g / n);
+                        dst[p + 2] = (byte)(r / n);
+                        dst[p + 3] = 255;
+                    }
+                }
+                Buffer.BlockCopy(dst, 0, src, 0, src.Length);
+            }
+
+            Marshal.Copy(src, 0, data.Scan0, src.Length);
+            bmp.UnlockBits(data);
+        }
+
+        private static void ApplyWindowGeometry(Comp c)
+        {
+            if (c.Win == null)
+                return;
+
+            // WPF 窗口就是设计期 WPF窗口 组件的矩形；
+            // 宿主窗体已经被 SW_HIDE（隐藏宿主=真），不需要再把 WPF 窗口撑满宿主客户区，
+            // 否则组件外围会出现一圈宿主/背景色大白框。
+            int x = c.Rect.Left;
+            int y = c.Rect.Top;
+            int w = c.Rect.Right - c.Rect.Left;
+            int h = c.Rect.Bottom - c.Rect.Top;
+            c.OriginX = x;
+            c.OriginY = y;
+
+            double s = c.Scale <= 0 ? 1.0 : c.Scale;
+            c.Win.Left = x / s - c.Margin;
+            c.Win.Top = y / s - c.Margin;
+            c.Win.Width = Math.Max(1, w / s + 2 * c.Margin);
+            c.Win.Height = Math.Max(1, h / s + 2 * c.Margin);
+            ApplyFrostGeometry(c);
+
+            foreach (Comp child in s_comps.Values)
+            {
+                if (child.OwnerId == c.Id)
+                    UpdateChildPosition(child);
+            }
+        }
+
+        private static void ApplyChildGeometry(Comp c)
+        {
+            if (c.Element == null || c.InTitle)
+                return;
+            double s = c.Scale <= 0 ? 1.0 : c.Scale;
+            double w = c.HasArranged ? c.AW : (c.Rect.Right - c.Rect.Left);
+            double h = c.HasArranged ? c.AH : (c.Rect.Bottom - c.Rect.Top);
+            c.Element.Width = Math.Max(1, w / s);
+            c.Element.Height = Math.Max(1, h / s);
+        }
+
+        private static void UpdateChildPosition(Comp c)
+        {
+            if (c.Element == null || c.InTitle)
+                return;
+            Comp owner;
+            if (!s_comps.TryGetValue(c.OwnerId, out owner) || owner.Canvas == null || c.Element == null)
+                return;
+            double s = owner.Scale <= 0 ? 1.0 : owner.Scale;
+            double x = c.HasArranged ? c.AX : c.Rect.Left;
+            double y = c.HasArranged ? c.AY : c.Rect.Top;
+            Canvas.SetLeft(c.Element, (x - owner.OriginX) / s);
+            Canvas.SetTop(c.Element, (y - owner.OriginY) / s);
+        }
+
+        // ------------------------------------------------------------------
+        // 几何 / 显隐 / 附加 / 销毁
+
+        private static void Geom(BridgeCommand cmd)
+        {
+            Comp c;
+            if (!s_comps.TryGetValue(cmd.BridgeId, out c))
+                return;
+
+            c.Rect = cmd.Rect;
+            if (c.Kind == Const.K_WINDOW)
+            {
+                ApplyWindowGeometry(c);
+                RelayoutWindow(c.Id);
+                RefreshBackdrop(c);
+                return;
+            }
+
+            ApplyChildGeometry(c);
+            UpdateChildPosition(c);
+            RelayoutOwner(c);
+        }
+
+        private static void Vis(BridgeCommand cmd)
+        {
+            Comp c;
+            if (!s_comps.TryGetValue(cmd.BridgeId, out c))
+                return;
+
+            c.Visible = cmd.IntValue != 0;
+            if (c.Kind == Const.K_WINDOW)
+            {
+                if (c.Visible)
+                    c.Win.Show();
+                else
+                    c.Win.Hide();
+            }
+            else if (c.Element != null)
+            {
+                c.Element.Visibility = c.Visible ? Visibility.Visible : Visibility.Collapsed;
+                if (c.ScrollTrack != null)
+                {
+                    c.ScrollTrack.Visibility = c.Visible ? c.ScrollTrack.Visibility : Visibility.Collapsed;
+                    c.ScrollThumb.Visibility = c.Visible ? c.ScrollThumb.Visibility : Visibility.Collapsed;
+                }
+                RelayoutOwner(c);
+            }
+        }
+
+        private static void Attach(int childId, int ownerId)
+        {
+            Comp child;
+            Comp owner;
+            if (!s_comps.TryGetValue(childId, out child) || !s_comps.TryGetValue(ownerId, out owner))
+                return;
+            if (owner.Kind != Const.K_WINDOW || owner.Canvas == null || child.Element == null)
+                return;
+
+            child.OwnerId = ownerId;
+            // 子组件跟随窗口的 DPI 缩放；可单独关闭。
+            child.Scale = child.Prop.DpiScale != 0 ? owner.Scale : 1.0;
+            s_orphans.Remove(child);
+            PlaceChild(child);
+            ApplyChildGeometry(child);
+            RelayoutWindow(ownerId);
+        }
+
+        private static void AdoptOrphans(Comp win)
+        {
+            List<Comp> copy = new List<Comp>(s_orphans);
+            foreach (Comp child in copy)
+            {
+                if (child.Element == null)
+                    continue;
+                int cx = (child.Rect.Left + child.Rect.Right) / 2;
+                int cy = (child.Rect.Top + child.Rect.Bottom) / 2;
+                if (cx < win.Rect.Left || cx >= win.Rect.Right ||
+                    cy < win.Rect.Top || cy >= win.Rect.Bottom)
+                    continue;
+                Attach(child.Id, win.Id);
+            }
+        }
+
+        private static void Destroy(int bridgeId)
+        {
+            Comp c;
+            if (!s_comps.TryGetValue(bridgeId, out c))
+                return;
+
+            s_comps.Remove(bridgeId);
+            s_orphans.Remove(c);
+            Bridge.Log("destroy id=" + bridgeId + " kind=" + c.Kind);
+            int ownerId = c.OwnerId;
+
+            if (c.Kind == Const.K_WINDOW)
+            {
+                if (c.Win != null)
+                {
+                    c.CloseRequested = true;
+                    c.Win.Close();
+                }
+            }
+            else if (c.Element != null)
+            {
+                Panel parent = c.Element.Parent as Panel;
+                if (parent != null)
+                    parent.Children.Remove(c.Element);
+            }
+
+            if (c.ScrollTrack != null)
+            {
+                Panel p = c.ScrollTrack.Parent as Panel;
+                if (p != null) p.Children.Remove(c.ScrollTrack);
+            }
+            if (c.ScrollThumb != null)
+            {
+                Panel p = c.ScrollThumb.Parent as Panel;
+                if (p != null) p.Children.Remove(c.ScrollThumb);
+            }
+
+            if (ownerId != 0)
+                RelayoutWindow(ownerId);
+        }
+
+        private static void Activate(int bridgeId)
+        {
+            Comp c;
+            if (s_comps.TryGetValue(bridgeId, out c) && c.Win != null)
+                c.Win.Activate();
+        }
+
+        // ------------------------------------------------------------------
+        // 工具
+
+        private static void Raise(int id, int ev, int arg, string text)
+        {
+            Action<int, int, int, string> r = s_raise;
+            if (r == null)
+                return;
+            try { r(id, ev, arg, text); }
+            catch (Exception ex) { Bridge.Log("Raise: " + ex); }
+        }
+
+        private static double GetScale(IntPtr hwnd)
+        {
+            // 宿主不感知 DPI 时，原生坐标是逻辑像素；WPF 线程用 PMv2 渲染，
+            // 直接按 1 DIP = 1 逻辑像素，文字/边框才会清晰且大小一致。
+            if (Bridge.HostAwareness == 0 || Bridge.HostAwareness == -1)
+                return 1.0;
+
+            try
+            {
+                uint dpi = NativeMethods.GetDpiForWindow(hwnd);
+                if (dpi > 0)
+                    return dpi / 96.0;
+            }
+            catch { }
+            return 1.0;
+        }
+
+        private static void ApplyTextFont(Comp c, TextBlock text, double size)
+        {
+            if (text == null)
+                return;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                if (string.IsNullOrEmpty(name))
+                    name = "Microsoft YaHei";
+                text.FontFamily = new FontFamily(name);
+            }
+            catch
+            {
+                text.FontFamily = UiFont;
+            }
+            text.FontSize = size;
+            text.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            text.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            text.TextDecorations = c.Prop.FontUnderline != 0 ? TextDecorations.Underline : null;
+        }
+
+        private static double U(Comp c, double px)
+        {
+            double s = c.Scale <= 0 ? 1.0 : c.Scale;
+            return px / s;
+        }
+
+        private static Color ColorOf(uint color)
+        {
+            return Color.FromRgb((byte)(color & 0xFF),
+                                 (byte)((color >> 8) & 0xFF),
+                                 (byte)((color >> 16) & 0xFF));
+        }
+
+        private static Color Mix(Color a, Color b, double t)
+        {
+            return Color.FromRgb(
+                (byte)(a.R + (b.R - a.R) * t),
+                (byte)(a.G + (b.G - a.G) * t),
+                (byte)(a.B + (b.B - a.B) * t));
+        }
+
+        private static void AnimateScale(ScaleTransform scale, double value, int ms)
+        {
+            DoubleAnimation ax = new DoubleAnimation(value, TimeSpan.FromMilliseconds(ms));
+            DoubleAnimation ay = new DoubleAnimation(value, TimeSpan.FromMilliseconds(ms));
+            ax.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut };
+            ay.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
+        }
+
+        // 菜单项格式：
+        //   文件
+        //     新建
+        //     打开
+        //   编辑
+        //     复制
+        // 行首两个空格/Tab 表示子项；字面 "\n" 也当作换行。
+        private static List<MenuEntry> ParseMenuTree(string text)
+        {
+            List<MenuEntry> roots = new List<MenuEntry>();
+            if (string.IsNullOrEmpty(text))
+            {
+                MenuEntry file = new MenuEntry();
+                file.Text = "文件";
+                roots.Add(file);
+                return roots;
+            }
+
+            text = text.Replace("\\n", "\n");
+            string[] lines = text.Split(new char[] { '\n' });
+            List<MenuEntry> stack = new List<MenuEntry>();
+
+            foreach (string rawLine in lines)
+            {
+                string line = rawLine.Replace("\r", string.Empty);
+                if (line.Trim().Length == 0)
+                    continue;
+
+                int indent = 0;
+                while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
+                    indent += (line[indent] == '\t') ? 2 : 1;
+
+                MenuEntry entry = new MenuEntry();
+                entry.Text = line.Trim();
+                entry.Indent = indent;
+
+                while (stack.Count > 0 && stack[stack.Count - 1].Indent >= indent)
+                    stack.RemoveAt(stack.Count - 1);
+
+                if (stack.Count == 0)
+                    roots.Add(entry);
+                else
+                    stack[stack.Count - 1].Children.Add(entry);
+
+                stack.Add(entry);
+            }
+
+            if (roots.Count == 0)
+            {
+                MenuEntry file = new MenuEntry();
+                file.Text = "文件";
+                roots.Add(file);
+            }
+            return roots;
+        }
+
+        private static void CopyString(ref byte[] field, string text)
+        {
+            byte[] b = System.Text.Encoding.GetEncoding(936).GetBytes(text ?? string.Empty);
+            int n = Math.Min(b.Length, field.Length - 1);
+            Array.Clear(field, 0, field.Length);
+            Array.Copy(b, 0, field, 0, n);
+        }
+    }
+}

@@ -1,34 +1,38 @@
-// demo - 用普通 Win32 窗口演示三个 WPF 组件，不依赖易语言 IDE
-//
-// 用途：先确认 WPF 渲染、属性、事件这一侧单独是好的，
-//       再把问题范围缩小到“易语言集成”上。
+// demo - ELanguageWPF 可视化验证
+// 模式：design / native / image / full / menu（默认 WPF）
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "lib2.h"
 
-static HWND g_parent = NULL;
-static int  g_clicks = 0;
+static PLIB_INFO g_lib = NULL;
+static HUNIT     g_units[32];
+static int       g_unitCount = 0;
 
-static INT WINAPI DemoNotify(INT nMsg, DWORD p1, DWORD p2)
+static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
 {
+    (void)p2;
     switch (nMsg)
     {
-    case NRS_MALLOC:
-        return (INT)(INT_PTR)malloc((size_t)p1);
-    case NRS_MFREE:
-        free((void*)(INT_PTR)p1);
-        return 1;
+    case NRS_MALLOC: return (INT)(INT_PTR)malloc((size_t)p1);
+    case NRS_MFREE: free((void*)(INT_PTR)p1); return 1;
+    case NAS_CREATE_CWND_OBJECT_FROM_HWND: return (INT)p1;
+    case NAS_DELETE_CWND_OBJECT: return 1;
     case NRS_EVENT_NOTIFY2:
-        g_clicks++;
-        printf("event: index=%d args=%d\n",
-               ((PEVENT_NOTIFY2)(INT_PTR)p1)->m_nEventIndex,
-               ((PEVENT_NOTIFY2)(INT_PTR)p1)->m_nArgCount);
+    {
+        PEVENT_NOTIFY2 ev = (PEVENT_NOTIFY2)(INT_PTR)p1;
+        printf("event form=%lu unit=%lu index=%d args=%d\n",
+               ev->m_dwFormID, ev->m_dwUnitID, ev->m_nEventIndex, ev->m_nArgCount);
+        for (int i = 0; i < ev->m_nArgCount; i++)
+        {
+            if (ev->m_arg[i].m_inf.m_dtDataType == SDT_TEXT && ev->m_arg[i].m_inf.m_pText)
+                printf("  text[%d]=%s\n", i, ev->m_arg[i].m_inf.m_pText);
+            else
+                printf("  int[%d]=%d\n", i, ev->m_arg[i].m_inf.m_int);
+        }
         return 1;
-    case NAS_CREATE_CWND_OBJECT_FROM_HWND:
-        return (INT)p1;
-    case NAS_DELETE_CWND_OBJECT:
-        return 1;
+    }
     }
     return 0;
 }
@@ -48,54 +52,603 @@ static void Pump(int ms)
     }
 }
 
+static BOOL SaveWindowBmp(HWND hwnd, const char* path)
+{
+    RECT rc;
+    GetWindowRect(hwnd, &rc);
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0)
+        return FALSE;
+
+    HDC screen = GetDC(NULL);
+    HDC mem = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateCompatibleBitmap(screen, w, h);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    BitBlt(mem, 0, 0, w, h, screen, rc.left, rc.top, SRCCOPY);
+    SelectObject(mem, old);
+
+    BITMAPFILEHEADER fh;
+    BITMAPINFOHEADER ih;
+    ZeroMemory(&fh, sizeof(fh));
+    ZeroMemory(&ih, sizeof(ih));
+    ih.biSize = sizeof(ih);
+    ih.biWidth = w;
+    ih.biHeight = h;
+    ih.biPlanes = 1;
+    ih.biBitCount = 24;
+    ih.biCompression = BI_RGB;
+    DWORD stride = ((w * 3 + 3) & ~3);
+    DWORD imgSize = stride * h;
+
+    fh.bfType = 0x4D42;
+    fh.bfOffBits = sizeof(fh) + sizeof(ih);
+    fh.bfSize = fh.bfOffBits + imgSize;
+
+    BYTE* pixels = (BYTE*)malloc(imgSize);
+    GetDIBits(mem, bmp, 0, h, pixels, (BITMAPINFO*)&ih, DIB_RGB_COLORS);
+
+    FILE* f = NULL;
+    fopen_s(&f, path, "wb");
+    BOOL ok = FALSE;
+    if (f)
+    {
+        fwrite(&fh, sizeof(fh), 1, f);
+        fwrite(&ih, sizeof(ih), 1, f);
+        fwrite(pixels, imgSize, 1, f);
+        fclose(f);
+        ok = TRUE;
+    }
+
+    free(pixels);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(NULL, screen);
+    return ok;
+}
+
+static HUNIT Make(int kind, HWND parent, int x, int y, int w, int h, int id, BOOL design)
+{
+    if (kind < 0 || kind >= g_lib->m_nDataTypeCount)
+        return NULL;
+    PLIB_DATA_TYPE_INFO t = &g_lib->m_pDataType[kind];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    if (!create)
+        return NULL;
+    HUNIT u = create(NULL, 0, 0, parent, id, NULL, x, y, w, h,
+                     1, id, NULL, design);
+    if (u)
+        g_units[g_unitCount++] = u;
+    return u;
+}
+
+static void SetTextProp(int typeIndex, HUNIT unit, int index, const char* text)
+{
+    PLIB_DATA_TYPE_INFO t = &g_lib->m_pDataType[typeIndex];
+    PFN_NOTIFY_PROPERTY_CHANGED notify =
+        (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!notify)
+        return;
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)text;
+    notify(unit, index, &v, NULL);
+}
+
+static void SetIntProp(int typeIndex, HUNIT unit, int index, int value)
+{
+    PLIB_DATA_TYPE_INFO t = &g_lib->m_pDataType[typeIndex];
+    PFN_NOTIFY_PROPERTY_CHANGED notify =
+        (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!notify)
+        return;
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = value;
+    notify(unit, index, &v, NULL);
+}
+
+static void SetBoolProp(int typeIndex, HUNIT unit, int index, BOOL value)
+{
+    PLIB_DATA_TYPE_INFO t = &g_lib->m_pDataType[typeIndex];
+    PFN_NOTIFY_PROPERTY_CHANGED notify =
+        (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!notify)
+        return;
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_bool = value;
+    notify(unit, index, &v, NULL);
+}
+
 int main(int argc, char** argv)
 {
-    if (argc < 2) { printf("usage: demo <fne>\n"); return 2; }
+    if (argc < 2)
+    {
+        printf("usage: demo <fne> [design|native|image|full|menu]\n");
+        return 2;
+    }
+
+    const char* mode = argc > 2 ? argv[2] : "";
+    BOOL design = (lstrcmpA(mode, "design") == 0);
+    BOOL nativeOnly = (lstrcmpA(mode, "native") == 0);
+    BOOL imageMode = (lstrcmpA(mode, "image") == 0);
+    BOOL fullMode = (lstrcmpA(mode, "full") == 0);
+    BOOL menuMode = (lstrcmpA(mode, "menu") == 0);
+    BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
+    BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
+    BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
+    BOOL menuTitleMode = (lstrcmpA(mode, "menutitle") == 0);
+    BOOL layoutMode = (lstrcmpA(mode, "layout") == 0);
+    BOOL layout2Mode = (lstrcmpA(mode, "layout2") == 0);
+    BOOL layoutDesignMode = (lstrcmpA(mode, "layoutdesign") == 0);
+    BOOL alignMode = (lstrcmpA(mode, "align") == 0);
+    BOOL borderMode = (lstrcmpA(mode, "border") == 0);
+    BOOL scrollMode = (lstrcmpA(mode, "scroll") == 0);
+    BOOL extraMode = (lstrcmpA(mode, "extra") == 0);
+    BOOL extraDesignMode = (lstrcmpA(mode, "extradesign") == 0);
+    BOOL nestedMode = (lstrcmpA(mode, "nesteddesign") == 0);
+    BOOL nestTabsMode = (lstrcmpA(mode, "nesttabs") == 0);
+    BOOL tabStyleMode = (lstrcmpA(mode, "tabstyle") == 0);
+    if (nestedMode) design = TRUE;
+    if (extraDesignMode) { design = TRUE; extraMode = TRUE; }
+    if (layoutDesignMode)
+    {
+        design = TRUE;
+        layoutMode = TRUE;
+    }
+
+    // demo 进程自己感知 DPI，保证屏幕截图坐标与窗口坐标一致。
+    {
+        HMODULE u32 = GetModuleHandleA("user32.dll");
+        typedef BOOL (WINAPI *PFN_SET)(HANDLE);
+        PFN_SET set = (PFN_SET)GetProcAddress(u32, "SetProcessDpiAwarenessContext");
+        if (set) set((HANDLE)-4);
+    }
+
+    if (nativeOnly || design)
+    {
+        SetEnvironmentVariableA("ELWP_NO_WPF", "1");
+    }
+    else
+    {
+        SetEnvironmentVariableA("ELWP_TRACE", "1");
+        SetEnvironmentVariableA("ELWP_TOPMOST", "1");
+        SetEnvironmentVariableA("ELWP_DEMO_CAPTURE", "1");   // 截图时临时隐藏窗口抓桌面
+    }
 
     HMODULE mod = LoadLibraryA(argv[1]);
-    if (!mod) { printf("LoadLibrary failed %lu\n", GetLastError()); return 3; }
-
+    if (!mod)
+    {
+        printf("LoadLibrary failed %lu\n", GetLastError());
+        return 3;
+    }
     PFN_GET_LIB_INFO fn = (PFN_GET_LIB_INFO)GetProcAddress(mod, "GetNewInf");
-    PLIB_INFO li = fn ? fn() : NULL;
-    if (!li) { printf("GetNewInf failed\n"); return 4; }
-
-    li->m_pfnNotify(NL_SYS_NOTIFY_FUNCTION, (DWORD)(INT_PTR)&DemoNotify, 0);
+    if (!fn) return 4;
+    g_lib = fn();
+    if (!g_lib) return 5;
+    if ((layoutMode || layout2Mode) && g_lib->m_nDataTypeCount < 9)
+    {
+        printf("layout components are not built into this library (types=%d)\n",
+               g_lib->m_nDataTypeCount);
+        return 6;
+    }
+    g_lib->m_pfnNotify(NL_SYS_NOTIFY_FUNCTION, (DWORD)(INT_PTR)&StubNotify, 0);
 
     WNDCLASSA wc;
     ZeroMemory(&wc, sizeof(wc));
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(NULL);
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
     wc.lpszClassName = "ELWPDemoHost";
     RegisterClassA(&wc);
 
-    g_parent = CreateWindowExA(0, "ELWPDemoHost", "ELanguageWPF Demo", WS_OVERLAPPEDWINDOW,
-                               100, 100, 940, 660, NULL, NULL, NULL, NULL);
-    ShowWindow(g_parent, SW_SHOW);
+    HWND host = CreateWindowExA(0, "ELWPDemoHost", "ELanguageWPF - demo",
+                                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+                                80, 80, 900, 620, NULL, NULL, GetModuleHandleA(NULL), NULL);
+    ShowWindow(host, SW_SHOW);
+    UpdateWindow(host);
 
-    struct Item { int type; int x, y, cx, cy; };
-    const Item items[] =
+    if (tabStyleMode)
     {
-        { 0,  20,  20, 880, 360 },   // WPF窗口
-        { 1,  20, 400, 420, 200 },   // WPF容器
-        { 2, 480, 430, 200,  56 },   // WPF按钮
-    };
+        Make(0, host, 40, 40, 700, 460, 101, design);
+        Make(12, host, 70, 100, 220, 280, 901, design);
+        Make(12, host, 360, 100, 220, 280, 902, design);
+        if (!design && g_unitCount >= 3)
+        {
+            SetTextProp(12, g_units[1], 7, "第一页\n第二页\n第三页\n第四页");
+            SetIntProp(12, g_units[1], 8, 2);   // 左
+            SetIntProp(12, g_units[1], 9, 0);   // 横排
+            SetIntProp(12, g_units[1], 17, 64); // 宽 64
+            SetTextProp(12, g_units[2], 7, "第一页\n第二页\n第三页\n第四页");
+            SetIntProp(12, g_units[2], 8, 2);   // 左
+            SetIntProp(12, g_units[2], 9, 1);   // 竖排
+            SetIntProp(12, g_units[2], 18, 120);// 高 120
+        }
+    }
+    else if (nestedMode)
+    {
+        // 嵌套绑定：分组框里放标签页，标签页里放按钮
+        Make(0, host, 40, 40, 620, 440, 101, design);
+        Make(11, host, 60, 80, 340, 300, 801, design);
+        Make(12, host, 80, 110, 280, 200, 802, design);
+        Make(2,  host, 110, 160, 180, 40, 803, design);
+        Make(2,  host, 200, 220, 140, 36, 804, design);
+        if (!design)
+        {
+            SetIntProp(2, g_units[3], 29, 0);   // 页 = 0
+            SetIntProp(2, g_units[4], 29, 1);   // 页 = 1
+        }
+        if (design)
+        {
+            RECT gr;
+            GetWindowRect((HWND)g_units[1], &gr);
+            POINT gp = { gr.left, gr.top };
+            MapWindowPoints(HWND_DESKTOP, GetParent((HWND)g_units[1]), &gp, 1);
+            BOOL mok = SetWindowPos((HWND)g_units[1], NULL, gp.x + 30, gp.y + 20, 0, 0,
+                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            printf("move group ok=%d err=%lu parent=%p gp=%ld,%ld\\n", mok, GetLastError(),
+                   (void*)GetParent((HWND)g_units[1]), (long)gp.x, (long)gp.y);
+            Pump(300);
+            {
+                RECT gchk;
+                GetWindowRect((HWND)g_units[1], &gchk);
+                printf("group after move=%ld,%ld\\n", (long)gchk.left, (long)gchk.top);
+            }
+            char p1[MAX_PATH];
+            GetModuleFileNameA(NULL, p1, MAX_PATH);
+            char* c1 = strrchr(p1, '\\');
+            if (c1) c1[1] = 0;
+            lstrcatA(p1, "demo-nested-group.bmp");
+            SaveWindowBmp(host, p1);
 
-    for (int i = 0; i < 3; i++)
+            RECT tr;
+            GetWindowRect((HWND)g_units[2], &tr);
+            POINT tp = { tr.left, tr.top };
+            MapWindowPoints(HWND_DESKTOP, GetParent((HWND)g_units[2]), &tp, 1);
+            SetWindowPos((HWND)g_units[2], NULL, tp.x - 20, tp.y - 10, 0, 0,
+                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            Pump(300);
+            char p2[MAX_PATH];
+            GetModuleFileNameA(NULL, p2, MAX_PATH);
+            char* c2 = strrchr(p2, '\\');
+            if (c2) c2[1] = 0;
+            lstrcatA(p2, "demo-nested-tab.bmp");
+            SaveWindowBmp(host, p2);
+
+            for (int k = 2; k <= 4; k++)
+            {
+                RECT rr;
+                GetWindowRect((HWND)g_units[k], &rr);
+                printf("nested unit[%d] rect=%ld,%ld,%ld,%ld\n", k,
+                       (long)rr.left, (long)rr.top, (long)rr.right, (long)rr.bottom);
+            }
+        }
+    }
+    else if (extraMode)
     {
-        PLIB_DATA_TYPE_INFO t = &li->m_pDataType[items[i].type];
-        PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
-        if (!create) { printf("no ITF_CREATE_UNIT for type %d\n", items[i].type); continue; }
-        HUNIT h = create(NULL, 0, 0, g_parent, 100 + i, NULL,
-                         items[i].x, items[i].y, items[i].cx, items[i].cy,
-                         1, 100 + i, NULL, FALSE);
-        printf("create type=%d unit=%p\n", items[i].type, (void*)h);
+        // A12-A16：分组框 / 标签页 / 展开面板 / 分割条 / 弹出层
+        Make(0, host, 40, 40, 620, 440, 101, design);
+        Make(11, host, 60, 90, 240, 140, 701, design);
+        Make(2,  host, 80, 130, 180, 40, 702, design);
+        Make(12, host, 320, 90, 280, 120, 703, design);
+        Make(2,  host, 350, 150, 100, 36, 710, design);
+        Make(2,  host, 470, 150, 100, 36, 711, design);
+        Make(13, host, 60, 250, 240, 150, 704, design);
+        Make(2,  host, 80, 290, 180, 36, 705, design);
+        Make(2,  host, 80, 340, 180, 36, 706, design);
+        Make(14, host, 320, 250, 8, 150, 707, design);
+        Make(15, host, 350, 280, 200, 100, 708, design);
+        Make(2,  host, 370, 315, 160, 40, 709, design);
+        if (!design && g_unitCount >= 12)
+        {
+            SetTextProp(11, g_units[1], 0, "分组框");
+            SetTextProp(2, g_units[2], 0, "分组内按钮");
+            SetTextProp(12, g_units[3], 7, "首页\n设置\n关于");
+            SetTextProp(2, g_units[4], 0, "第 1 页");
+            SetIntProp(2, g_units[4], 29, 0);    // 页 = 0
+            SetTextProp(2, g_units[5], 0, "第 2 页");
+            SetIntProp(2, g_units[5], 29, 2);    // 页 = 2
+            SetTextProp(13, g_units[6], 0, "展开面板");
+            SetTextProp(2, g_units[7], 0, "展开项 1");
+            SetTextProp(2, g_units[8], 0, "展开项 2");
+            SetTextProp(2, g_units[11], 0, "弹出层按钮");
+        }
+        if (design && g_unitCount >= 2)
+        {
+            RECT gr2;
+            GetWindowRect((HWND)g_units[1], &gr2);
+            POINT gp = { gr2.left, gr2.top };
+            MapWindowPoints(HWND_DESKTOP, GetParent((HWND)g_units[1]), &gp, 1);
+            SetWindowPos((HWND)g_units[1], NULL, gp.x + 40, gp.y + 30, 0, 0,
+                         SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            Pump(300);
+        }
+    }
+    else if (scrollMode)
+    {
+        // 滚动视图：viewport 内放 7 个按钮，运行时滚轮向下滚动
+        Make(0, host, 40, 40, 560, 400, 101, design);
+        Make(10, host, 70, 110, 360, 220, 601, design);
+        for (int i = 0; i < 5; i++)
+            Make(2, host, 90, 120 + i * 52, 300, 38, 602 + i, design);
+        if (!design && g_unitCount >= 6)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                char text[64];
+                wsprintfA(text, "滚动项 %d", i + 1);
+                SetTextProp(2, g_units[2 + i], 0, text);
+            }
+        }
+    }
+    else if (borderMode)
+    {
+        // 装饰边框：窗口 + 边框 + 边框内的按钮
+        Make(0, host, 40, 40, 560, 400, 101, design);
+        Make(9, host, 80, 100, 360, 220, 501, design);
+        Make(2, host, 120, 140, 160, 44, 502, design);
+        if (!design && g_unitCount >= 3)
+            SetTextProp(2, g_units[2], 0, "边框内的按钮");
+    }
+    else if (alignMode)
+    {
+        // 字体 / 文本对齐验证：窗口标题 + 三个按钮（左/中/右 + 上/中/下）
+        Make(0, host, 40, 40, 560, 400, 101, design);
+        Make(2, host, 80, 100, 360, 56, 401, design);
+        Make(2, host, 80, 176, 360, 56, 402, design);
+        Make(2, host, 80, 252, 360, 56, 403, design);
+
+        if (!design && g_unitCount >= 4)
+        {
+            SetTextProp(0, g_units[0], 0, "字体与对齐测试");
+            SetIntProp(0, g_units[0], 25, 18);          // 窗口字号
+            SetTextProp(0, g_units[0], 26, "Segoe UI"); // 窗口字体
+            SetBoolProp(0, g_units[0], 27, TRUE);       // 粗体
+
+            SetTextProp(2, g_units[1], 0, "左对齐 / 顶部");
+            SetIntProp(2, g_units[1], 22, 0);           // 文本对齐 = 靠左
+            SetIntProp(2, g_units[1], 23, 0);           // 垂直对齐 = 顶部
+
+            SetTextProp(2, g_units[2], 0, "居中 / 居中（微软雅黑斜体）");
+            SetTextProp(2, g_units[2], 18, "Microsoft YaHei");
+            SetBoolProp(2, g_units[2], 20, TRUE);       // 斜体
+
+            SetTextProp(2, g_units[3], 0, "右对齐 / 底部");
+            SetIntProp(2, g_units[3], 22, 2);           // 文本对齐 = 靠右
+            SetIntProp(2, g_units[3], 23, 2);           // 垂直对齐 = 底部
+        }
+    }
+    else if (layout2Mode)
+    {
+        // 嵌套布局：网格单元格里放一个堆叠布局
+        Make(0, host, 40, 40, 560, 400, 101, design);
+        Make(4, host, 70, 120, 300, 200, 301, design);   // 网格
+        Make(2, host, 80, 130, 100, 40, 302, design);    // 网格 (0,0)
+        Make(5, host, 230, 130, 120, 80, 303, design);   // 网格 (0,1) 里的堆叠
+        Make(2, host, 240, 140, 100, 30, 304, design);   // 堆叠里
+        Make(2, host, 240, 180, 100, 30, 305, design);
+        Make(2, host, 80, 240, 100, 40, 306, design);    // 网格 (1,0)
+        Make(2, host, 230, 240, 100, 40, 307, design);   // 网格 (1,1)
+
+        if (!design && g_unitCount >= 6)
+        {
+            SetTextProp(2, g_units[2], 0, "单元格");
+            SetTextProp(2, g_units[4], 0, "嵌套一");
+            SetTextProp(2, g_units[5], 0, "嵌套二");
+            SetTextProp(2, g_units[6], 0, "下左");
+            SetTextProp(2, g_units[7], 0, "下右");
+        }
+    }
+    else if (layoutMode)
+    {
+        // 布局组件：窗口 + 网格 / 堆叠 / 停靠 / 换行
+        Make(0, host, 40, 40, 620, 460, 101, design);
+        Make(4, host, 60, 90, 340, 200, 201, design);    // 网格
+        Make(2, host, 80, 110, 120, 44, 202, design);    // 网格内按钮
+        Make(2, host, 250, 110, 120, 44, 203, design);
+        Make(2, host, 80, 200, 120, 44, 204, design);
+        Make(2, host, 250, 200, 120, 44, 205, design);
+        Make(5, host, 420, 90, 160, 200, 210, design);   // 堆叠
+        Make(2, host, 430, 100, 120, 40, 211, design);
+        Make(2, host, 430, 160, 120, 40, 212, design);
+        Make(6, host, 60, 310, 340, 140, 220, design);   // 停靠
+        Make(2, host, 70, 320, 80, 40, 221, design);     // 停靠=左
+        Make(2, host, 160, 320, 100, 30, 222, design);   // 停靠=上
+        Make(2, host, 170, 360, 100, 60, 223, design);   // 停靠=填充
+        Make(7, host, 420, 310, 220, 140, 230, design);  // 换行
+        Make(2, host, 430, 320, 70, 40, 231, design);
+        Make(2, host, 510, 320, 70, 40, 232, design);
+        Make(2, host, 430, 380, 70, 40, 233, design);
+
+        if (!design && g_unitCount >= 17)
+        {
+            const char* gridText[4] = { "指定1,1", "右上", "左下", "右下" };
+            for (int i = 0; i < 4; i++)
+                SetTextProp(2, g_units[2 + i], 0, gridText[i]);
+            SetIntProp(2, g_units[2], 24, 1);    // 行 = 1
+            SetIntProp(2, g_units[2], 25, 1);    // 列 = 1
+            SetTextProp(2, g_units[7], 0, "第一个");
+            SetTextProp(2, g_units[8], 0, "第二个");
+            SetTextProp(2, g_units[10], 0, "左侧");
+            SetTextProp(2, g_units[11], 0, "顶部");
+            SetTextProp(2, g_units[12], 0, "填充");
+            SetIntProp(2, g_units[10], 28, 1);   // 停靠 = 左
+            SetIntProp(2, g_units[11], 28, 2);   // 停靠 = 上
+            SetIntProp(2, g_units[12], 28, 0);   // 停靠 = 填充
+            SetIntProp(2, g_units[10], 1, RGB(15, 108, 189));
+            SetIntProp(2, g_units[11], 1, RGB(46, 139, 87));
+            SetIntProp(2, g_units[12], 1, RGB(120, 90, 160));
+            for (int i = 14; i <= 16; i++)
+                SetTextProp(2, g_units[i], 0, "换行");
+        }
+    }
+    else
+    {
+        Make(0, host, 40, 40, 560, 400, 101, design);   // 窗口
+        Make(3, host, 60, 90, 360, 36, 102, design);    // 菜单
+        Make(1, host, 70, 150, 300, 180, 103, design);  // 容器
+        Make(2, host, 100, 200, 140, 44, 104, design);  // 按钮
     }
 
-    printf("showing for 8 seconds...\n");
-    Pump(8000);
+    char img[MAX_PATH];
+    GetModuleFileNameA(NULL, img, MAX_PATH);
+    char* s = strrchr(img, '\\');
+    if (s) s[1] = 0;
+    lstrcatA(img, "..\\demo-bg.png");
 
-    DestroyWindow(g_parent);
-    printf("clicks=%d done\n", g_clicks);
+    if (imageMode && !design && g_unitCount >= 4)
+    {
+        SetTextProp(0, g_units[0], 14, img);   // 窗口底图
+        SetTextProp(2, g_units[3], 13, img);   // 按钮底图
+    }
+
+    if (menuMode && !design && g_unitCount >= 2)
+    {
+        SetTextProp(3, g_units[1], 0,
+                    "文件\n  新建\n  打开\n编辑\n  复制\n  粘贴\n帮助\n  关于");
+        SetIntProp(3, g_units[1], 1, 26);        // 菜单字号
+        SetTextProp(3, g_units[1], 6, img);       // 菜单底图
+        SetIntProp(3, g_units[1], 8, 70);         // 背景不透明度
+        SetIntProp(3, g_units[1], 9, 1);          // 磨砂
+    }
+
+    // 默认保留宿主，便于截图；full 模式测试“铺满宿主客户区”。
+    if (!design && !nativeOnly && !fullMode && !aeroMode && !aero100Mode && !aeroBorderMode && g_units[0])
+        SetBoolProp(0, g_units[0], 6, FALSE);   // 隐藏宿主窗体 = 假
+
+    if (aeroMode && !design && g_units[0])
+    {
+        SetIntProp(0, g_units[0], 7, 1);        // 窗口效果 = 投影
+        SetIntProp(0, g_units[0], 21, 45);      // 背景不透明度
+        SetBoolProp(0, g_units[0], 22, TRUE);   // 磨砂
+    }
+
+    if (aero100Mode && !design && g_units[0])
+    {
+        SetIntProp(0, g_units[0], 7, 1);        // 窗口效果 = 投影
+        SetIntProp(0, g_units[0], 21, 100);     // 背景不透明度 = 100
+        SetBoolProp(0, g_units[0], 22, TRUE);   // 磨砂
+    }
+
+    if (aeroBorderMode && !design && g_units[0])
+    {
+        SetIntProp(0, g_units[0], 7, 1);        // 窗口效果 = 投影
+        SetIntProp(0, g_units[0], 21, 45);
+        SetBoolProp(0, g_units[0], 22, TRUE);
+        SetIntProp(0, g_units[0], 23, 1);       // 磨砂范围 = 仅边框
+        SetIntProp(0, g_units[0], 24, 18);      // 磨砂边宽
+    }
+
+    if (menuTitleMode && !design && g_unitCount >= 2)
+    {
+        SetBoolProp(3, g_units[1], 10, TRUE);   // 置入标题栏
+    }
+
+    Pump(800);
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode)
+    {
+        // 自动点按钮与菜单，验证事件链
+        SetCursorPos(263, 360);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(250);
+
+        SetCursorPos(173, 246);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(250);
+    }
+
+    for (HWND c = GetWindow(host, GW_CHILD); c; c = GetWindow(c, GW_HWNDNEXT))
+    {
+        RECT r;
+        GetWindowRect(c, &r);
+        char cls[64] = { 0 };
+        GetClassNameA(c, cls, sizeof(cls));
+        printf("child %p class=%s rect=%d,%d,%d,%d visible=%d\n",
+               (void*)c, cls, (int)r.left, (int)r.top,
+               (int)(r.right - r.left), (int)(r.bottom - r.top),
+               IsWindowVisible(c) ? 1 : 0);
+    }
+
+    if (scrollMode && !design && !nativeOnly && g_unitCount >= 3)
+    {
+        RECT br;
+        GetWindowRect((HWND)g_units[2], &br);
+        SetCursorPos((br.left + br.right) / 2, (br.top + br.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(200);
+        mouse_event(0x0800, 0, 0, -120 * 2, 0);   // 滚轮向下 2 格
+        Pump(400);
+    }
+
+    char path[MAX_PATH];
+    GetModuleFileNameA(NULL, path, MAX_PATH);
+    s = strrchr(path, '\\');
+    if (s) s[1] = 0;
+    const char* file = nestTabsMode ? "demo-nesttabs.bmp" :
+                       tabStyleMode ? "demo-tabstyle.bmp" :
+                       nestedMode ? "demo-nested.bmp" :
+                       extraDesignMode ? "demo-extradesign.bmp" :
+                       extraMode ? "demo-extra.bmp" :
+                       scrollMode ? "demo-scroll.bmp" :
+                       borderMode ? "demo-border.bmp" :
+                       alignMode ? "demo-align.bmp" :
+                       layoutDesignMode ? "demo-layoutdesign.bmp" :
+                       design ? "demo-design.bmp" :
+                       nativeOnly ? "demo-native.bmp" :
+                       imageMode ? "demo-image.bmp" :
+                       layoutMode ? "demo-layout.bmp" :
+                       layout2Mode ? "demo-layout2.bmp" :
+                       fullMode ? "demo-full.bmp" :
+                       aeroMode ? "demo-aero.bmp" :
+                       aero100Mode ? "demo-aero100.bmp" :
+                       aeroBorderMode ? "demo-aeroborder.bmp" :
+                       menuTitleMode ? "demo-menutitle.bmp" :
+                       menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";
+    lstrcatA(path, file);
+    if (SaveWindowBmp(host, path))
+        printf("screenshot: %s\n", path);
+    else
+        printf("screenshot failed\n");
+
+    if (extraMode && !design && g_unitCount >= 5)
+    {
+        SetBoolProp(13, g_units[6], 9, FALSE);   // 展开 = 假
+        Pump(300);
+        char path2[MAX_PATH];
+        GetModuleFileNameA(NULL, path2, MAX_PATH);
+        char* s2 = strrchr(path2, '\\');
+        if (s2) s2[1] = 0;
+        lstrcatA(path2, "demo-extra-collapsed.bmp");
+        if (SaveWindowBmp(host, path2))
+            printf("screenshot: %s\n", path2);
+        SetBoolProp(13, g_units[6], 9, TRUE);
+
+        // 切到第 2 页：第 1 页按钮隐藏、第 2 页按钮显示
+        SetIntProp(12, g_units[3], 6, 1);
+        Pump(300);
+        char path3[MAX_PATH];
+        GetModuleFileNameA(NULL, path3, MAX_PATH);
+        char* s3 = strrchr(path3, '\\');
+        if (s3) s3[1] = 0;
+        lstrcatA(path3, "demo-extra-tab2.bmp");
+        if (SaveWindowBmp(host, path3))
+            printf("screenshot: %s\n", path3);
+
+    }
+
+    printf("components: %d\n", g_unitCount);
+    Pump(2500);
+
+    for (int i = 0; i < g_unitCount; i++)
+        if (IsWindow((HWND)g_units[i]))
+            DestroyWindow((HWND)g_units[i]);
+    Pump(100);
+    DestroyWindow(host);
+    FreeLibrary(mod);
     return 0;
 }

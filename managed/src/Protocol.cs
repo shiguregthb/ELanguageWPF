@@ -1,0 +1,391 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace ELanguageWPF
+{
+    internal static class NativeMethods
+    {
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern IntPtr GlobalFree(IntPtr hMem);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetParent(IntPtr child, IntPtr parent);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetParent(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+
+        [DllImport("user32.dll")]
+        public static extern bool ClientToScreen(IntPtr hwnd, ref POINT pt);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmEnableBlurBehindWindow(IntPtr hwnd, ref DWM_BLURBEHIND blur);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref MARGINS margins);
+
+        [DllImport("gdi32.dll")]
+        public static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom,
+            int width, int height);
+
+        [DllImport("gdi32.dll")]
+        public static extern bool DeleteObject(IntPtr obj);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MARGINS
+        {
+            public int cxLeftWidth;
+            public int cxRightWidth;
+            public int cyTopHeight;
+            public int cyBottomHeight;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern int SetWindowCompositionAttribute(IntPtr hwnd,
+            ref WINDOWCOMPOSITIONATTRIBDATA data);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct DWM_BLURBEHIND
+        {
+            public uint dwFlags;
+            public bool fEnable;
+            public IntPtr hRgnBlur;
+            public bool fTransitionOnMaximized;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct AccentPolicy
+        {
+            public int AccentState;
+            public int AccentFlags;
+            public int GradientColor;
+            public int AnimationId;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WINDOWCOMPOSITIONATTRIBDATA
+        {
+            public int Attrib;
+            public IntPtr pvData;
+            public int cbData;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        public const uint GA_ROOT = 2;
+        public const int WM_CLOSE = 0x0010;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    internal struct UnitBlob
+    {
+        public uint Magic;
+        public int Version;
+        public int Kind;
+        public uint Bg;
+        public uint Fg;
+        public uint Border;
+        public int Radius;
+        public int Enabled;
+        public int Borderless;
+        public int Padding;
+        public int FontSize;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+        public byte[] Tag;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 128)]
+        public byte[] Title;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] Text;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] MenuItems;
+
+        public int Effect;
+        public uint EffectColor;
+        public int EffectAlpha;
+        public int EffectBlur;
+        public int EffectDepth;
+        public int EffectDir;
+        public int EffectOpacity;
+        public int Animate;
+        public int HideHost;
+
+        public int MenuFontSize;
+        public uint MenuBg;
+        public uint MenuFg;
+        public int MenuRadius;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] ImageFile;
+        public int ImageMode;
+        public int Movable;
+        public int BtnMin;
+        public int BtnMax;
+        public int BtnClose;
+        public int DpiScale;
+
+        public int MenuOrient;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] MenuImage;
+        public int MenuImageMode;
+        public int MenuOpacity;
+        public int MenuBlur;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+        public byte[] FontName;
+        public int FontBold;
+        public int FontItalic;
+        public int FontUnderline;
+        public int TextAlign;
+        public int TextValign;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 128)]
+        public byte[] GridCols;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 128)]
+        public byte[] GridRows;
+        public int GridGapX;
+        public int GridGapY;
+        public int StackOrient;
+        public int StackSpacing;
+        public int StackStretch;
+        public int WrapOrient;
+        public int WrapGapX;
+        public int WrapGapY;
+        public int DockEdge;
+        public int GridRow;
+        public int GridCol;
+        public int GridRowSpan;
+        public int GridColSpan;
+        public int TabIndex;
+        public int Expanded;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] TabItems;
+        public int PageIndex;
+        public int TabHeaderPos;
+        public int TabTextVert;
+        public int TabHideHeader;
+        public uint TabHeaderBg;
+        public uint TabHeaderSel;
+        public uint TabHeaderFg;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] TabImageFile;
+        public uint TabPageBg;
+        public int TabDefaultColors;
+        public int TabHeaderW;
+        public int TabHeaderH;
+        public int TabHeaderNav;
+        public int LabelTransparent;
+        public int LabelBorderless;
+        public int LabelBorderWidth;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    internal struct BridgeCommand
+    {
+        public uint Size;
+        public uint Type;
+        public int BridgeId;
+        public int OwnerBridge;
+        public int Kind;
+        public IntPtr Hwnd;
+        public RECT Rect;
+        public UnitBlob Prop;
+        public int PropId;
+        public int IntValue;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] Text;
+    }
+
+    internal static class Const
+    {
+        public const int WM_APP = 0x8000;
+        public const int MsgCommand = WM_APP + 100;
+
+        public const int BC_CREATE = 1;
+        public const int BC_SET = 2;
+        public const int BC_GEOM = 3;
+        public const int BC_VIS = 4;
+        public const int BC_DESTROY = 5;
+        public const int BC_ATTACH = 6;
+        public const int BC_ACTIVATE = 7;
+
+        public const int EV_CLICK = 0;
+        public const int EV_MENU = 1;
+        public const int EV_READY = 3;
+        public const int EV_FAILED = 4;
+        public const int EV_CLOSE = 5;
+
+        public const int K_WINDOW = 0;
+        public const int K_PANEL = 1;
+        public const int K_BUTTON = 2;
+        public const int K_MENU = 3;
+        public const int K_GRID = 4;
+        public const int K_STACK = 5;
+        public const int K_DOCK = 6;
+        public const int K_WRAP = 7;
+        public const int K_CANVAS = 8;
+        public const int K_BORDER = 9;
+        public const int K_SCROLL = 10;
+        public const int K_GROUP = 11;
+        public const int K_TABS = 12;
+        public const int K_EXPAND = 13;
+        public const int K_SPLIT = 14;
+        public const int K_POPUP = 15;
+        public const int K_LABEL = 16;
+
+        public const int P_TITLE = 1;
+        public const int P_BG = 2;
+        public const int P_FG = 3;
+        public const int P_RADIUS = 4;
+        public const int P_TEXT = 5;
+        public const int P_ENABLED = 6;
+        public const int P_BORDERLESS = 7;
+        public const int P_BORDER = 8;
+        public const int P_PADDING = 9;
+        public const int P_FONTSIZE = 10;
+        public const int P_HIDE_HOST = 11;
+        public const int P_EFFECT = 12;
+        public const int P_EFFECT_COLOR = 13;
+        public const int P_EFFECT_BLUR = 14;
+        public const int P_EFFECT_DEPTH = 15;
+        public const int P_EFFECT_DIR = 16;
+        public const int P_EFFECT_OPACITY = 17;
+        public const int P_ANIMATE = 18;
+        public const int P_MENU_ITEMS = 19;
+        public const int P_MENU_FONT = 20;
+        public const int P_MENU_BG = 21;
+        public const int P_MENU_FG = 22;
+        public const int P_MENU_RADIUS = 23;
+        public const int P_IMAGE = 24;
+        public const int P_IMAGE_MODE = 25;
+        public const int P_MOVABLE = 26;
+        public const int P_BTN_MIN = 27;
+        public const int P_BTN_MAX = 28;
+        public const int P_BTN_CLOSE = 29;
+        public const int P_DPI_SCALE = 30;
+        public const int P_MENU_ORIENT = 31;
+        public const int P_MENU_IMAGE = 32;
+        public const int P_MENU_IMAGE_MODE = 33;
+        public const int P_MENU_OPACITY = 34;
+        public const int P_MENU_BLUR = 35;
+        public const int P_MENU_IN_TITLE = 36;
+        public const int P_FROST_SCOPE = 37;
+        public const int P_MENU_ALIGN = 38;
+        public const int P_FONT_NAME = 39;
+        public const int P_FONT_BOLD = 40;
+        public const int P_FONT_ITALIC = 41;
+        public const int P_FONT_UNDERLINE = 42;
+        public const int P_TEXT_ALIGN = 43;
+        public const int P_TEXT_VALIGN = 44;
+
+        public const int P_GRID_COLS = 45;
+        public const int P_GRID_ROWS = 46;
+        public const int P_GRID_GAP_X = 47;
+        public const int P_GRID_GAP_Y = 48;
+        public const int P_STACK_ORIENT = 49;
+        public const int P_STACK_SPACING = 50;
+        public const int P_STACK_STRETCH = 51;
+        public const int P_WRAP_ORIENT = 52;
+        public const int P_WRAP_GAP_X = 53;
+        public const int P_WRAP_GAP_Y = 54;
+        public const int P_DOCK_EDGE = 55;
+        public const int P_GRID_ROW = 56;
+        public const int P_GRID_COL = 57;
+        public const int P_GRID_ROWSPAN = 58;
+        public const int P_GRID_COLSPAN = 59;
+        public const int P_TAB_INDEX = 60;
+        public const int P_EXPANDED = 61;
+        public const int P_TAB_ITEMS = 62;
+        public const int P_PAGE = 63;
+        public const int P_TAB_HEADER_POS = 64;
+        public const int P_TAB_TEXT_VERT = 65;
+        public const int P_TAB_HIDE_HEAD = 66;
+        public const int P_TAB_HEADER_BG = 67;
+        public const int P_TAB_HEADER_SEL = 68;
+        public const int P_TAB_HEADER_FG = 69;
+        public const int P_TAB_HEADER_IMG = 70;
+        public const int P_TAB_PAGE_BG = 71;
+        public const int P_TAB_DEF_COLORS = 72;
+        public const int P_TAB_HEADER_W = 73;
+        public const int P_TAB_HEADER_H = 74;
+        public const int P_TAB_NAV = 76;
+        public const int P_TRANSPARENT_BG = 81;
+        public const int P_LABEL_BORDERLESS = 82;
+        public const int P_BORDER_WIDTH = 83;
+
+        public const int EF_NONE = 0;
+        public const int EF_SHADOW = 1;
+        public const int EF_GLOW = 2;
+        public const int EF_BLUR = 3;
+    }
+
+    internal static class Text
+    {
+        private static readonly Encoding Gbk = Encoding.GetEncoding(936);
+
+        public static string FromBytes(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return string.Empty;
+            int n = Array.IndexOf(bytes, (byte)0);
+            if (n < 0)
+                n = bytes.Length;
+            if (n == 0)
+                return string.Empty;
+            return Gbk.GetString(bytes, 0, n);
+        }
+
+        public static string FromUtf8(IntPtr p)
+        {
+            if (p == IntPtr.Zero)
+                return string.Empty;
+            int n = 0;
+            while (Marshal.ReadByte(p, n) != 0)
+                n++;
+            if (n == 0)
+                return string.Empty;
+            byte[] b = new byte[n];
+            Marshal.Copy(p, b, 0, n);
+            return Encoding.UTF8.GetString(b);
+        }
+    }
+}

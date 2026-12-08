@@ -1,14 +1,28 @@
 #include <windows.h>
 
-// 组件图标：每个组件一个 24x24 BMP，资源 ID 必须是数字（SDK 示例用 1000）
-// 类型表里的 m_dwUnitBmpID 指向这里的 ID
+// Component icons: one 24x24 BMP per component, resource ID must be numeric (SDK sample uses 1000).
+// m_dwUnitBmpID in the data type table points at these IDs.
 1001 BITMAP "native\\res\\icon_window.bmp"
 1002 BITMAP "native\\res\\icon_panel.bmp"
 1003 BITMAP "native\\res\\icon_button.bmp"
+1004 BITMAP "native\\res\\icon_menu.bmp"
+1005 BITMAP "native\\res\\icon_grid.bmp"
+1006 BITMAP "native\\res\\icon_stack.bmp"
+1007 BITMAP "native\\res\\icon_dock.bmp"
+1008 BITMAP "native\\res\\icon_wrap.bmp"
+1009 BITMAP "native\\res\\icon_canvas.bmp"
+1010 BITMAP "native\\res\\icon_border.bmp"
+1011 BITMAP "native\\res\\icon_scroll.bmp"
+1012 BITMAP "native\\res\\icon_group.bmp"
+1013 BITMAP "native\\res\\icon_tabs.bmp"
+1014 BITMAP "native\\res\\icon_expand.bmp"
+1015 BITMAP "native\\res\\icon_split.bmp"
+1016 BITMAP "native\\res\\icon_popup.bmp"
+1017 BITMAP "native\\res\\icon_label.bmp"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,0,22
- PRODUCTVERSION 0,1,0,22
+ FILEVERSION 0,1,0,103
+ PRODUCTVERSION 0,1,0,103
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -21,11 +35,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ELanguageWPF"
             VALUE "FileDescription", "ELanguageWPF support library for E-language"
-            VALUE "FileVersion", "0.1.0.22"
+            VALUE "FileVersion", "0.1.0.103"
             VALUE "InternalName", "ELanguageWPF"
             VALUE "OriginalFilename", "ELanguageWPF.fne"
             VALUE "ProductName", "ELanguageWPF"
-            VALUE "ProductVersion", "0.1.0.22"
+            VALUE "ProductVersion", "0.1.0.103"
         END
     END
     BLOCK "VarFileInfo"

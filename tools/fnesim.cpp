@@ -1,10 +1,7 @@
-// fnesim - 不依赖易语言 IDE 的组件协议模拟测试
+// fnesim - 不依赖易语言 IDE 的完整组件协议模拟
 //
-// 模拟易语言运行时对支持库的调用序列：
-//   GetNewInf -> 装通知函数 -> ITF_CREATE_UNIT（设计期/运行期）
-//   -> ITF_NOTIFY_PROPERTY_CHANGED / ITF_GET_PROPERTY_DATA 全属性往返
-//   -> ITF_GET_ALL_PROPERTY_DATA -> 用保存的数据重建
-//   -> 成员命令 -> 事件 -> 销毁
+// 覆盖：GetNewInf -> 通知函数 -> 设计期创建 -> 属性往返 -> 属性块保存/重建
+//       -> 旧属性块兼容 -> 成员命令 -> 运行期创建 -> 事件 -> 销毁
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +24,8 @@ static int      g_fail = 0;
 static DWORD    g_lastForm = 0, g_lastUnit = 0;
 static int      g_lastIndex = -1;
 static int      g_lastArgs = 0;
-static int      g_lastArg0 = 0;
+static int      g_lastArg0 = -1;
+static char     g_lastText[256];
 
 static void Fail(const char* what)
 {
@@ -37,21 +35,19 @@ static void Fail(const char* what)
 
 static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
 {
+    (void)p2;
     switch (nMsg)
     {
     case NRS_MALLOC:
         return (INT)(INT_PTR)malloc((size_t)p1);
-
     case NRS_MFREE:
         free((void*)(INT_PTR)p1);
         return 1;
-
     case NRS_GET_AND_CHECK_UNIT_PTR:
         for (int i = 0; i < g_mapCount; i++)
             if (g_map[i].formId == p1 && g_map[i].unitId == p2)
                 return (INT)(INT_PTR)g_map[i].hUnit;
         return 0;
-
     case NRS_EVENT_NOTIFY2:
     {
         PEVENT_NOTIFY2 ev = (PEVENT_NOTIFY2)(INT_PTR)p1;
@@ -60,20 +56,36 @@ static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
         g_lastUnit = ev->m_dwUnitID;
         g_lastIndex = ev->m_nEventIndex;
         g_lastArgs = ev->m_nArgCount;
-        g_lastArg0 = ev->m_nArgCount > 0 ? ev->m_arg[0].m_inf.m_int : 0;
+        g_lastArg0 = ev->m_nArgCount > 0 ? ev->m_arg[0].m_inf.m_int : -1;
+        g_lastText[0] = 0;
+        for (int i = 0; i < ev->m_nArgCount && i < MAX_EVENT2_ARG_COUNT; i++)
+        {
+            if (ev->m_arg[i].m_inf.m_dtDataType == SDT_TEXT && ev->m_arg[i].m_inf.m_pText)
+                lstrcpynA(g_lastText, ev->m_arg[i].m_inf.m_pText, sizeof(g_lastText));
+        }
         return 1;
     }
-
-    case NRS_RUNTIME_ERR:
-        printf("  runtime error: %s\n", (const char*)(INT_PTR)p1);
-        return 1;
-
     case NAS_CREATE_CWND_OBJECT_FROM_HWND:
-        return (INT)p1;   // 测试环境用 HWND 冒充 CWnd*
+        return (INT)p1;
     case NAS_DELETE_CWND_OBJECT:
         return 1;
     }
     return 0;
+}
+
+static void Pump(int ms)
+{
+    DWORD end = GetTickCount() + ms;
+    while (GetTickCount() < end)
+    {
+        MSG msg;
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+        {
+            TranslateMessage(&msg);
+            DispatchMessageA(&msg);
+        }
+        Sleep(5);
+    }
 }
 
 static int CountChildren(HWND parent)
@@ -99,28 +111,219 @@ static void DestroyChildren(HWND parent)
     g_mapCount = 0;
 }
 
-static void Pump(int ms)
+// v5 属性块（build 102 保存的工程）：用于确认升级到 build 103 后
+// 菜单内容 / 窗口特效 / 磨砂 / 字体等旧设置不会丢失。
+#pragma pack(push, 1)
+struct V5Blob
 {
-    DWORD end = GetTickCount() + ms;
-    while (GetTickCount() < end)
+    DWORD magic; INT version; INT kind;
+    COLORREF bg, fg, border;
+    INT radius, enabled, borderless, padding, fontSize;
+    char tag[64];
+    char title[128];
+    char text[256];
+    char menuItems[512];
+    INT effect; COLORREF effectColor; INT effectAlpha;
+    INT effectBlur, effectDepth, effectDir, effectOpacity, animate, hideHost;
+    INT menuFontSize; COLORREF menuBg, menuFg; INT menuRadius;
+    char imageFile[260];
+    INT imageMode, movable, btnMin, btnMax, btnClose, dpiScale;
+    INT menuOrient; char menuImage[260];
+    INT menuImageMode, menuOpacity, menuBlur;
+    char fontName[64];
+    INT fontBold, fontItalic, fontUnderline, textAlign, textValign;
+};
+#pragma pack(pop)
+
+static void TestV5Blob(PLIB_INFO li, HWND parent)
+{
+    printf("== v5 property blob compatibility ==\n");
+
+    // 窗口：标题 + 外发光 + 磨砂 + 背景不透明度 + 字体
+    V5Blob w;
+    ZeroMemory(&w, sizeof(w));
+    w.magic = 0x50574C45;
+    w.version = 5;
+    w.kind = 0;
+    w.bg = RGB(240, 248, 255);
+    w.radius = 18;
+    lstrcpynA(w.title, "旧工程窗口", sizeof(w.title));
+    w.effect = 2;                 // 外发光
+    w.effectBlur = 30;
+    w.effectOpacity = 80;
+    w.menuOrient = 0;
+    w.menuOpacity = 45;           // 窗口的背景不透明度
+    w.menuBlur = 1;               // 磨砂
+    w.fontSize = 18;
+    lstrcpynA(w.fontName, "Segoe UI", sizeof(w.fontName));
+    w.fontBold = 1;
+
+    PLIB_DATA_TYPE_INFO tw = &li->m_pDataType[0];
+    PFN_CREATE_UNIT cw = (PFN_CREATE_UNIT)tw->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_GET_PROPERTY_DATA gw = (PFN_GET_PROPERTY_DATA)tw->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    HUNIT hw = cw((LPBYTE)&w, (INT)sizeof(w), 0, parent, 501, NULL, 10, 10, 300, 200,
+                  1, 501, NULL, TRUE);
+    if (!hw)
     {
-        MSG msg;
-        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
-        {
-            TranslateMessage(&msg);
-            DispatchMessageA(&msg);
-        }
-        Sleep(5);
+        Fail("v5 window create");
     }
+    else
+    {
+        UNIT_PROPERTY_VALUE r;
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 0, &r) || !r.m_szText || strcmp(r.m_szText, "旧工程窗口") != 0)
+            Fail("v5 window title kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 7, &r) || r.m_int != 2) Fail("v5 window effect kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 22, &r) || r.m_bool != TRUE) Fail("v5 window frosted kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 21, &r) || r.m_int != 45) Fail("v5 window bg opacity kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 25, &r) || r.m_int != 18) Fail("v5 window font size kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 26, &r) || !r.m_szText || strcmp(r.m_szText, "Segoe UI") != 0)
+            Fail("v5 window font name kept");
+    }
+
+    // 菜单：菜单项 + 背景不透明度 + 磨砂 + 对齐 + 字体
+    V5Blob m;
+    ZeroMemory(&m, sizeof(m));
+    m.magic = 0x50574C45;
+    m.version = 5;
+    m.kind = 3;
+    lstrcpynA(m.menuItems, "文件\n  新建\n  打开\n视图", sizeof(m.menuItems));
+    m.menuFontSize = 20;
+    m.menuBg = RGB(250, 250, 252);
+    m.menuFg = RGB(32, 32, 32);
+    m.menuOrient = 1 | 0x20;      // 垂直 + 靠右对齐
+    m.menuOpacity = 70;
+    m.menuBlur = 1;
+    lstrcpynA(m.fontName, "Microsoft YaHei", sizeof(m.fontName));
+    m.fontBold = 1;
+    m.fontItalic = 1;
+
+    PLIB_DATA_TYPE_INFO tm = &li->m_pDataType[3];
+    PFN_CREATE_UNIT cm = (PFN_CREATE_UNIT)tm->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_GET_PROPERTY_DATA gm = (PFN_GET_PROPERTY_DATA)tm->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    HUNIT hm = cm((LPBYTE)&m, (INT)sizeof(m), 0, parent, 502, NULL, 10, 60, 300, 40,
+                  1, 502, NULL, TRUE);
+    if (!hm)
+    {
+        Fail("v5 menu create");
+    }
+    else
+    {
+        UNIT_PROPERTY_VALUE r;
+        ZeroMemory(&r, sizeof(r));
+        if (!gm(hm, 0, &r) || !r.m_szText || strstr(r.m_szText, "新建") == NULL)
+            Fail("v5 menu items kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gm(hm, 8, &r) || r.m_int != 70) Fail("v5 menu bg opacity kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gm(hm, 9, &r) || r.m_bool != TRUE) Fail("v5 menu frosted kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gm(hm, 12, &r) || r.m_int != 2) Fail("v5 menu align kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gm(hm, 13, &r) || !r.m_szText || strcmp(r.m_szText, "Microsoft YaHei") != 0)
+            Fail("v5 menu font name kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gm(hm, 14, &r) || r.m_bool != TRUE) Fail("v5 menu bold kept");
+
+        // 旧工程里也可能存 v4 块（build 100/101 保存）：v4 = v5 去掉字体字段（1700-84=1616）
+        V5Blob m4 = m;
+        m4.version = 4;
+        HUNIT hm4 = cm((LPBYTE)&m4, 1616, 0, parent, 503, NULL, 10, 110, 300, 40,
+                       1, 503, NULL, TRUE);
+        if (!hm4)
+        {
+            Fail("v4 menu create");
+        }
+        else
+        {
+            UNIT_PROPERTY_VALUE r4;
+            ZeroMemory(&r4, sizeof(r4));
+            if (!gm(hm4, 0, &r4) || !r4.m_szText || strstr(r4.m_szText, "新建") == NULL)
+                Fail("v4 menu items kept");
+            ZeroMemory(&r4, sizeof(r4));
+            if (!gm(hm4, 9, &r4) || r4.m_bool != TRUE) Fail("v4 menu frosted kept");
+        }
+    }
+
+    DestroyChildren(parent);
+    Pump(30);
+    printf("  v5 blob roundtrip done\n");
 }
 
+static void TestTabPages(PLIB_INFO li, HWND parent)
+{
+    printf("== tab page filtering ==\n");
+    PLIB_DATA_TYPE_INFO tt = &li->m_pDataType[12];
+    PLIB_DATA_TYPE_INFO tb = &li->m_pDataType[2];
+    PFN_CREATE_UNIT ct = (PFN_CREATE_UNIT)tt->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT cb = (PFN_CREATE_UNIT)tb->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED nt = (PFN_NOTIFY_PROPERTY_CHANGED)tt->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_NOTIFY_PROPERTY_CHANGED nb = (PFN_NOTIFY_PROPERTY_CHANGED)tb->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA gb = (PFN_GET_PROPERTY_DATA)tb->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+
+    HUNIT ht = ct(NULL, 0, 0, parent, 601, NULL, 20, 20, 300, 200, 1, 601, NULL, TRUE);
+    HUNIT b0 = cb(NULL, 0, 0, parent, 602, NULL, 40, 70, 120, 36, 1, 602, NULL, TRUE);
+    HUNIT b1 = cb(NULL, 0, 0, parent, 603, NULL, 180, 70, 120, 36, 1, 603, NULL, TRUE);
+    if (!ht || !b0 || !b1) { Fail("tab page create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 2;
+    nb(b1, 29, &v, NULL);              // 按钮「页」= 2（1 基）
+    UNIT_PROPERTY_VALUE r;
+    ZeroMemory(&r, sizeof(r));
+    if (!gb(b1, 29, &r) || r.m_int != 2) Fail("page property set");
+
+    v.m_int = 0;
+    nt(ht, 6, &v, NULL);               // 当前页 = 2
+    Pump(30);
+    if (!IsWindowVisible((HWND)b0)) Fail("page0 button visible");
+    if (IsWindowVisible((HWND)b1)) Fail("page1 button hidden");
+
+    v.m_int = 1;
+    nt(ht, 6, &v, NULL);               // 当前页 = 2
+    Pump(30);
+    if (IsWindowVisible((HWND)b0)) Fail("page0 button hidden after switch");
+    if (!IsWindowVisible((HWND)b1)) Fail("page1 button visible after switch");
+
+    DestroyChildren(parent);
+    Pump(30);
+    printf("  tab pages ok\n");
+}
+static void TestPagePersist(PLIB_INFO li, HWND parent)
+{
+    printf("== page persistence ==\n");
+    PLIB_DATA_TYPE_INFO tb = &li->m_pDataType[2];
+    PFN_CREATE_UNIT cb = (PFN_CREATE_UNIT)tb->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED nb = (PFN_NOTIFY_PROPERTY_CHANGED)tb->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA gb = (PFN_GET_PROPERTY_DATA)tb->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 3;
+    HUNIT h1 = cb(NULL, 0, 0, parent, 900, NULL, 30, 30, 100, 30, 1, 910, NULL, TRUE);
+    if (!h1) { Fail("page persist create"); return; }
+    nb(h1, 29, &v, NULL);
+    DestroyWindow((HWND)h1);
+    Pump(30);
+    HUNIT h2 = cb(NULL, 0, 0, parent, 900, NULL, 30, 30, 100, 30, 1, 910, NULL, TRUE);
+    if (!h2) { Fail("page persist recreate"); return; }
+    UNIT_PROPERTY_VALUE r;
+    ZeroMemory(&r, sizeof(r));
+    if (!gb(h2, 29, &r) || r.m_int != 3) Fail("page restored after restart");
+    DestroyWindow((HWND)h2);
+    Pump(30);
+    printf("  page persistence ok\n");
+}
 static void TestType(PLIB_INFO li, int index, HWND parent)
 {
     PLIB_DATA_TYPE_INFO t = &li->m_pDataType[index];
     char name[128] = { 0 };
-    WideCharToMultiByte(CP_UTF8, 0, L"", 0, name, 0, NULL, NULL); // no-op
     lstrcpynA(name, t->m_szEgName, sizeof(name));
-
     printf("== type[%d] %s ==\n", index, name);
 
     PFN_CREATE_UNIT           create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
@@ -128,12 +331,20 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     PFN_GET_PROPERTY_DATA     get = (PFN_GET_PROPERTY_DATA)t->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
     PFN_GET_ALL_PROPERTY_DATA getAll = (PFN_GET_ALL_PROPERTY_DATA)t->m_pfnGetInterface(ITF_GET_ALL_PROPERTY_DATA);
 
-    if (!create || !notify || !get || !getAll) { Fail("interface missing"); return; }
+    if (!create || !notify || !get || !getAll)
+    {
+        Fail("interface missing");
+        return;
+    }
 
     // ---- 设计期 ----
     HUNIT h = create(NULL, 0, 0, parent, 100 + index, NULL, 10, 10, 300, 120,
                      1, 100 + index, NULL, TRUE);
-    if (!h) { Fail("design create"); return; }
+    if (!h)
+    {
+        Fail("design create");
+        return;
+    }
     printf("  design create ok\n");
 
     g_map[g_mapCount].formId = 1;
@@ -141,11 +352,12 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     g_map[g_mapCount].hUnit = h;
     g_mapCount++;
 
-    // 固定 8 个属性由易语言系统处理，回调只收到自定义属性的 0 基索引
+    // 固定 8 项由系统处理，回调只收到自定义属性的 0 基索引
     int customCount = 0;
     for (int i = FIXED_WIN_UNIT_PROPERTY_COUNT; i < t->m_nPropertyCount; i++)
     {
         INT idx = i - FIXED_WIN_UNIT_PROPERTY_COUNT;
+        if (index == 12 && idx == 19) continue;   // 管理标签页会弹窗，跳过
         customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
@@ -158,6 +370,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         case UD_TEXT:
         case UD_PICK_TEXT:
         case UD_EDIT_PICK_TEXT:
+        case UD_FILE_NAME:
             v.m_szText = (LPTSTR)text;
             break;
         case UD_BOOL:
@@ -169,15 +382,24 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             v.m_clr = RGB(10, 20, 30);
             break;
         case UD_CURSOR:
-            continue; // 指针属性不做往返
+            continue;
         default:
             v.m_int = 42;
+            if (t->m_pPropertyBegin[i].m_shtType == UD_PICK_INT)
+                v.m_int = 1;
             break;
         }
 
-        // 返回值语义：是否需要重建组件。本库必须始终返回 FALSE。
-        if (notify(h, idx, &v, NULL) != FALSE) { Fail("notify asked for recreate"); continue; }
-        if (!get(h, idx, &r)) { Fail("get property"); continue; }
+        if (notify(h, idx, &v, NULL) != FALSE)
+        {
+            Fail("notify asked for recreate");
+            continue;
+        }
+        if (!get(h, idx, &r))
+        {
+            Fail("get property");
+            continue;
+        }
 
         BOOL same = FALSE;
         switch (t->m_pPropertyBegin[i].m_shtType)
@@ -185,7 +407,12 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         case UD_TEXT:
         case UD_PICK_TEXT:
         case UD_EDIT_PICK_TEXT:
+        case UD_FILE_NAME:
             same = r.m_szText && strcmp(r.m_szText, text) == 0;
+            if (!same)
+                printf("    text prop %s expected=[%s] got=[%s]\n",
+                       t->m_pPropertyBegin[i].m_szEgName,
+                       text, r.m_szText ? r.m_szText : "(null)");
             break;
         case UD_BOOL:
             same = r.m_bool == TRUE;
@@ -196,39 +423,97 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             same = r.m_clr == RGB(10, 20, 30);
             break;
         default:
-            same = r.m_int == 42;
+            same = r.m_int == v.m_int;
             break;
         }
-        if (!same) Fail(t->m_pPropertyBegin[i].m_szEgName ? t->m_pPropertyBegin[i].m_szEgName : "property roundtrip");
+        if (!same)
+            Fail(t->m_pPropertyBegin[i].m_szEgName ? t->m_pPropertyBegin[i].m_szEgName : "property roundtrip");
     }
     printf("  property roundtrip done (%d custom props)\n", customCount);
 
-    // 全量属性数据 + 用该数据重建
+    // ---- 全量属性块 + 重建 ----
     HGLOBAL blob = getAll(h);
-    SIZE_T blobSize = blob ? GlobalSize(blob) : 0;
-    if (!blob || blobSize == 0) Fail("get all property data");
+    if (!blob || GlobalSize(blob) == 0)
+    {
+        Fail("get all property data");
+    }
     else
     {
         LPBYTE data = (LPBYTE)GlobalLock(blob);
         DWORD magic = data ? *(DWORD*)data : 0;
-        if (magic != 0x50574C45) Fail("blob magic");
+        if (magic != 0x50574C45)
+            Fail("blob magic");
 
-        HUNIT h2 = create(data, (INT)blobSize, 0, parent, 200 + index, NULL,
+        HUNIT h2 = create(data, (INT)GlobalSize(blob), 0, parent, 200 + index, NULL,
                           10, 10, 200, 80, 1, 200 + index, NULL, TRUE);
         GlobalUnlock(blob);
-        if (!h2) Fail("create from saved blob");
         GlobalFree(blob);
+        if (!h2)
+        {
+            Fail("create from saved blob");
+        }
+        else
+        {
+            // 确认属性块真的带回了颜色，而不是只创建成功
+            // 窗口(1)/容器(0)/按钮(1)/菜单(2)/布局组件(0) 的“背景色”自定义索引不同
+            INT bgIdx = (index == 1) ? 0 : (index == 0 || index == 2) ? 1 : (index == 3) ? 2 : (index == 11 || index == 13) ? 3 : 0;
+            UNIT_PROPERTY_VALUE r;
+            ZeroMemory(&r, sizeof(r));
+            if (!get(h2, bgIdx, &r) || r.m_clr != RGB(10, 20, 30))
+                Fail("blob keeps background color");
+        }
     }
 
-    // 非法/过短属性块：必须回退默认值而不是崩溃
+    // ---- 非法/过短属性块 ----
     {
         BYTE junk[16] = { 0 };
         HUNIT h3 = create(junk, (INT)sizeof(junk), 0, parent, 250 + index, NULL,
                           10, 10, 120, 40, 1, 250 + index, NULL, TRUE);
-        if (!h3) Fail("create with junk blob");
+        if (!h3)
+            Fail("create with junk blob");
     }
 
-    // 成员命令：取句柄（参数 [0] 为 MUNIT）
+    // ---- v1 属性块兼容（只对窗口测） ----
+    if (index == 0)
+    {
+#pragma pack(push, 1)
+        struct V1Blob
+        {
+            DWORD magic; INT version; INT kind;
+            COLORREF bg, fg, border;
+            INT radius, enabled, borderless, padding, fontSize;
+            char tag[64];
+            char title[128];
+            char text[256];
+        };
+#pragma pack(pop)
+        V1Blob v1;
+        ZeroMemory(&v1, sizeof(v1));
+        v1.magic = 0x50574C45;
+        v1.version = 1;
+        v1.kind = 0;
+        v1.radius = 15;
+        lstrcpynA(v1.title, "旧工程窗口", sizeof(v1.title));
+
+        HUNIT hv = create((LPBYTE)&v1, (INT)sizeof(v1), 0, parent, 260 + index, NULL,
+                          10, 10, 300, 160, 1, 260 + index, NULL, TRUE);
+        if (!hv)
+        {
+            Fail("create from v1 blob");
+        }
+        else
+        {
+            UNIT_PROPERTY_VALUE r;
+            ZeroMemory(&r, sizeof(r));
+            if (!get(hv, 3, &r) || r.m_int != 15) Fail("v1 radius kept");
+            ZeroMemory(&r, sizeof(r));
+            if (!get(hv, 7, &r) || r.m_int != 1) Fail("v1 effect default shadow");
+            ZeroMemory(&r, sizeof(r));
+            if (!get(hv, 6, &r) || r.m_bool != TRUE) Fail("v1 hideHost default true");
+        }
+    }
+
+    // ---- 成员命令 ----
     if (t->m_nCmdCount > 0)
     {
         MDATA_INF args[2];
@@ -238,44 +523,86 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
 
         MDATA_INF ret;
         ZeroMemory(&ret, sizeof(ret));
-        li->m_pCmdsFunc[t->m_pnCmdsIndex[0]](&ret, 0, args);
-        if (ret.m_int == 0) Fail("member command returns handle");
-    }
+        li->m_pCmdsFunc[t->m_pnCmdsIndex[0]](&ret, 1, args);
+        if (ret.m_int == 0)
+            Fail("member command returns handle");
 
-    DestroyChildren(parent);
-
-    // ---- 运行期 ----
-    HUNIT hr = create(NULL, 0, 0, parent, 300 + index, NULL, 10, 10, 200, 60,
-                      2, 300 + index, NULL, FALSE);
-    if (!hr) { Fail("runtime create"); return; }
-    printf("  runtime create ok\n");
-
-    Pump(800);
-
-    int children = CountChildren(parent);
-    if (children < 1) Fail("no child window");
-    else printf("  child windows: %d\n", children);
-
-    // 触发组件事件：按钮/容器 -> 单击，窗口 -> 尺寸改变
-    HWND unitWnd = GetWindow(parent, GW_CHILD);
-    if (unitWnd)
-    {
-        g_events = 0;
+        // 取标题（窗口索引 4）
         if (index == 0)
-            SendMessageA(unitWnd, WM_SIZE, 0, MAKELPARAM(320, 200));
-        else
-            SendMessageA(unitWnd, WM_APP + 1, 0, 0);
-
-        if (g_events == 0) Fail("event not delivered");
-        else
         {
-            if (g_lastForm != 2 || g_lastUnit != (DWORD)(300 + index)) Fail("event ids");
-            if (index == 0 && g_lastArgs != 2) Fail("size event args");
-            printf("  event ok (index=%d args=%d)\n", g_lastIndex, g_lastArgs);
+            ZeroMemory(&ret, sizeof(ret));
+            li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
+            if (ret.m_pText == NULL || ret.m_pText[0] == 0)
+                Fail("GetTitle returns text");
+            if (ret.m_pText)
+                free(ret.m_pText);
         }
     }
 
     DestroyChildren(parent);
+    Pump(50);
+
+    // ---- 运行期（ELWP_NO_WPF=1 时走原生回退路径） ----
+    HUNIT hr = create(NULL, 0, 0, parent, 300 + index, NULL, 10, 10, 200, 60,
+                      2, 300 + index, NULL, FALSE);
+    if (!hr)
+    {
+        Fail("runtime create");
+        return;
+    }
+    printf("  runtime create ok\n");
+
+    g_map[g_mapCount].formId = 2;
+    g_map[g_mapCount].unitId = 300 + index;
+    g_map[g_mapCount].hUnit = hr;
+    g_mapCount++;
+
+    Pump(150);
+
+    HWND unitWnd = GetWindow(parent, GW_CHILD);
+    while (unitWnd && GetWindowLongPtrA(unitWnd, GWLP_ID) != (LONG_PTR)(300 + index))
+        unitWnd = GetWindow(unitWnd, GW_HWNDNEXT);
+
+    if (unitWnd == NULL)
+    {
+        Fail("runtime unit window not found");
+    }
+    else
+    {
+        g_events = 0;
+        if (index == 0)
+        {
+            SendMessageA(unitWnd, WM_SIZE, 0, MAKELPARAM(320, 200));
+        }
+        else if (index == 3)
+        {
+            SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 16));
+            SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 16));
+        }
+        else
+        {
+            SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
+            SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
+        }
+
+        if (g_events == 0)
+        {
+            Fail("event not delivered");
+        }
+        else
+        {
+            if (g_lastForm != 2 || g_lastUnit != (DWORD)(300 + index))
+                Fail("event ids");
+            if (index == 0 && (g_lastArgs != 2 || g_lastArg0 != 320))
+                Fail("size event args");
+            if (index == 3 && (g_lastArg0 != 0 || strcmp(g_lastText, "文件") != 0))
+                Fail("menu event args");
+            printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
+        }
+    }
+
+    DestroyChildren(parent);
+    Pump(50);
     printf("  destroyed\n");
 }
 
@@ -287,14 +614,28 @@ int main(int argc, char** argv)
         return 2;
     }
 
+    // 原生路径验收：不加载 CLR/WPF，确保没有 Core.dll 也能完整工作。
+    SetEnvironmentVariableA("ELWP_NO_WPF", "1");
+
     HMODULE mod = LoadLibraryA(argv[1]);
-    if (!mod) { printf("LoadLibrary failed %lu\n", GetLastError()); return 3; }
+    if (!mod)
+    {
+        printf("LoadLibrary failed %lu\n", GetLastError());
+        return 3;
+    }
 
     PFN_GET_LIB_INFO fn = (PFN_GET_LIB_INFO)GetProcAddress(mod, "GetNewInf");
-    if (!fn) { printf("GetNewInf missing\n"); return 4; }
-
+    if (!fn)
+    {
+        printf("GetNewInf missing\n");
+        return 4;
+    }
     PLIB_INFO li = fn();
-    if (!li) { printf("GetNewInf NULL\n"); return 5; }
+    if (!li)
+    {
+        printf("GetNewInf NULL\n");
+        return 5;
+    }
 
     li->m_pfnNotify(NL_SYS_NOTIFY_FUNCTION, (DWORD)(INT_PTR)&StubNotify, 0);
 
@@ -309,11 +650,18 @@ int main(int argc, char** argv)
                                   100, 100, 700, 500, NULL, NULL, NULL, NULL);
     ShowWindow(parent, SW_SHOW);
 
+    TestV5Blob(li, parent);
+    TestTabPages(li, parent);
+    TestPagePersist(li, parent);
+
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);
 
     DestroyWindow(parent);
 
-    if (g_fail == 0) printf("PASS\n"); else printf("FAILED (%d)\n", g_fail);
+    if (g_fail == 0)
+        printf("PASS\n");
+    else
+        printf("FAILED (%d)\n", g_fail);
     return g_fail == 0 ? 0 : 1;
 }
