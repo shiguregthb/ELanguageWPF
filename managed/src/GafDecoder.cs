@@ -15,6 +15,7 @@ namespace ELanguageWPF
     {
         private sealed class AtlasElement
         {
+            public double PivotX, PivotY;
             public double TopLeftX, TopLeftY, Width, Height;
             public int AtlasId, ElementId;
         }
@@ -192,7 +193,7 @@ namespace ELanguageWPF
                                 Matrix m = new Matrix(c.A, c.B, c.C, c.D, c.Tx + offX, c.Ty + offY);
                                 dc.PushTransform(new MatrixTransform(m));
                                 dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
-                                dc.DrawImage(crop, new Rect(0, 0, sw, sh));
+                                dc.DrawImage(crop, new Rect(-el.PivotX, -el.PivotY, sw, sh));
                                 dc.Pop();
                                 dc.Pop();
                             }
@@ -364,7 +365,8 @@ namespace ELanguageWPF
             for (int i = 0; i < elCount; i++)
             {
                 AtlasElement e = new AtlasElement();
-                r.ReadSingle(); r.ReadSingle(); // pivot
+                e.PivotX = r.ReadSingle();
+                e.PivotY = r.ReadSingle();
                 e.TopLeftX = r.ReadSingle();
                 e.TopLeftY = r.ReadSingle();
                 if (tag == 1 || tag == 2 || tag == 8) r.ReadSingle();
@@ -372,7 +374,7 @@ namespace ELanguageWPF
                 e.Height = r.ReadSingle();
                 e.AtlasId = r.ReadInt32();
                 e.ElementId = r.ReadInt32();
-                if (tag == 2)
+                if (tag == 2 || tag == 8)
                 {
                     bool hasScale9 = r.ReadByte() != 0;
                     if (hasScale9) { r.ReadSingle(); r.ReadSingle(); r.ReadSingle(); r.ReadSingle(); }

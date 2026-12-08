@@ -29,7 +29,9 @@ C:\Users\HUAWEI\Downloads\D3449_1_3.png
 - GAF v4/v5 的基本结构；
 - atlas1 / atlas2 / atlas3；
 - 多图集 source：按 `atlasId` 匹配对应 PNG；
+- atlas2（tag8）的 `hasScale9` 标志正确读取（build 132 修复，之前后续元素错位导致只显示一个阴影）；
 - 多 timeline：可按 `动画` 属性选择 linkage 名或数字 ID；
+- 本地实测 `D3449.gaf.bin + D3449_1/_2/_3.png`，`动画=IDLE` 可完整显示角色；
 - 网络 GAF：自动解析图集相对路径并下载全部 PNG；
 - 网络缓存：`%LOCALAPPDATA%\ELanguageWPF\imagecache`；
 - TLS 1.2（网络图片/GAF）；
@@ -137,3 +139,4 @@ C:\Users\HUAWEI\Downloads\D3449_1.png
 - `2202068` 网络 GAF 图集下载、TLS1.2、持久缓存
 - `67bf113` 多图集识别、优先图片 timeline
 - `a55e3b7` `动画` 属性选择 timeline
+- `build 132` 修复 atlas2 `hasScale9` 读取，真实 D3449 本地 GAF 完整显示
