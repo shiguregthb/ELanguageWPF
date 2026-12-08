@@ -624,6 +624,7 @@ namespace ELanguageWPF
                 case Const.K_PROGRESS: el = WithEffect(BuildProgress(c), c); break;
                 case Const.K_IMAGE: el = WithEffect(BuildImage(c), c); break;
                 case Const.K_LINK: el = WithEffect(BuildLink(c), c); break;
+                case Const.K_TIP: el = WithEffect(BuildTip(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2658,6 +2659,66 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildTip(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            TextBlock text = new TextBlock();
+            text.Text = Text.FromBytes(c.Prop.Text);
+            text.TextWrapping = TextWrapping.Wrap;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            text.HorizontalAlignment = HorizontalAlignment.Left;
+            text.Foreground = new SolidColorBrush(fg);
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                text.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { text.FontFamily = UiFont; }
+            text.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            text.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            text.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            frame.Child = text;
+            root.Visibility = c.Prop.TipVisible != 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            Action schedule = delegate
+            {
+                if (c.Prop.TipAutoHide <= 0)
+                    return;
+                DispatcherTimer timer = new DispatcherTimer();
+                timer.Interval = TimeSpan.FromMilliseconds(Math.Max(300, c.Prop.TipAutoHide));
+                timer.Tick += delegate
+                {
+                    timer.Stop();
+                    root.Visibility = Visibility.Collapsed;
+                    c.Prop.TipVisible = 0;
+                };
+                timer.Start();
+                root.Tag = timer;
+            };
+            if (c.Prop.TipVisible != 0)
+                schedule();
+            return root;
+        }
+
         private static FrameworkElement BuildCombo(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -3361,6 +3422,9 @@ namespace ELanguageWPF
                 case Const.P_LINK_URL:        CopyString(ref c.Prop.LinkUrl, text); break;
                 case Const.P_LINK_VISITED:    c.Prop.LinkVisited = (uint)cmd.IntValue; break;
                 case Const.P_LINK_HOVER:      c.Prop.LinkHover = (uint)cmd.IntValue; break;
+                case Const.P_TIP_TEXT:        CopyString(ref c.Prop.Text, text); break;
+                case Const.P_TIP_AUTOHIDE:    c.Prop.TipAutoHide = cmd.IntValue; break;
+                case Const.P_TIP_VISIBLE:     c.Prop.TipVisible = cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

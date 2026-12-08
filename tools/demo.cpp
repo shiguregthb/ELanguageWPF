@@ -330,6 +330,11 @@ int main(int argc, char** argv)
     BOOL linkNativeMode = (lstrcmpA(mode, "linknative") == 0);
     if (linkDesignMode) { design = TRUE; linkMode = TRUE; }
     if (linkNativeMode) { nativeOnly = TRUE; linkMode = TRUE; }
+    BOOL tipMode = (lstrcmpA(mode, "tip") == 0);
+    BOOL tipDesignMode = (lstrcmpA(mode, "tipdesign") == 0);
+    BOOL tipNativeMode = (lstrcmpA(mode, "tipnative") == 0);
+    if (tipDesignMode) { design = TRUE; tipMode = TRUE; }
+    if (tipNativeMode) { nativeOnly = TRUE; tipMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -799,6 +804,32 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (tipMode)
+    {
+        // B14 提示：显示/隐藏/自动隐藏/磨砂
+        Make(0, host, 40, 40, 560, 320, 101, design);
+        Make(29, host, 70, 90, 300, 60, 2201, design);
+        Make(29, host, 70, 170, 300, 50, 2202, design);
+        Make(16, host, 70, 240, 300, 50, 2203, design);
+        Make(29, host, 90, 250, 260, 34, 2204, design);
+        if (!design && g_unitCount >= 5)
+        {
+            SetTextProp(29, g_units[1], 0, "这是一条提示气泡，2 秒后自动隐藏。");
+            SetIntProp(29, g_units[1], 1, 2000);
+            if (!nativeOnly) CallMember(29, 2201, 1, NULL); // 显示提示
+
+            SetTextProp(29, g_units[2], 0, "手动显示的提示");
+            SetIntProp(29, g_units[2], 1, 0);
+            if (!nativeOnly) CallMember(29, 2202, 1, NULL);
+
+            SetTextProp(16, g_units[3], 0, "磨砂背景 TIP 0123456789");
+            SetIntProp(16, g_units[3], 2, 20);
+            SetIntProp(16, g_units[3], 6, 1);
+            SetTextProp(29, g_units[4], 0, "磨砂提示");
+            SetBoolProp(29, g_units[4], 30, TRUE);
+            SetIntProp(29, g_units[4], 31, 12);
         }
     }
     else if (linkMode)
@@ -1539,7 +1570,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1614,6 +1645,9 @@ int main(int argc, char** argv)
                        linkMode && design ? "demo-link-design.bmp" :
                        linkMode && nativeOnly ? "demo-link-native.bmp" :
                        linkMode ? "demo-link.bmp" :
+                       tipMode && design ? "demo-tip-design.bmp" :
+                       tipMode && nativeOnly ? "demo-tip-native.bmp" :
+                       tipMode ? "demo-tip.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

@@ -301,6 +301,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_PROGRESS: lstrcpynA(out, "进度条", (int)cap); break;
     case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
+    case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
     }
 }
 
@@ -937,6 +938,19 @@ static void PaintLink(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintTip(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    RECT tr = rc;
+    tr.left += u->prop.padding;
+    tr.right -= u->prop.padding;
+    DrawTextIn(dc, tr, u->prop.text[0] ? u->prop.text : "提示", u->prop.fg, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -982,6 +996,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_PROGRESS: PaintProgress(u, dc, rc); break;
     case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_LINK: PaintLink(u, dc, rc); break;
+    case K_TIP: PaintTip(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

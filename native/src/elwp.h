@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 24
+#define ELWP_BLOB_VERSION 25
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        130
+#define ELWP_BUILD        131
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -60,7 +60,8 @@ enum ELWP_KIND
     K_SLIDER = 25,
     K_PROGRESS = 26,
     K_IMAGE = 27,
-    K_LINK = 28
+    K_LINK = 28,
+    K_TIP = 29
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -210,7 +211,10 @@ enum ELWP_PROP
     P_LINK_TEXT       = 137,
     P_LINK_URL        = 138,
     P_LINK_VISITED    = 139,
-    P_LINK_HOVER      = 140
+    P_LINK_HOVER      = 140,
+    P_TIP_TEXT        = 141,
+    P_TIP_AUTOHIDE    = 142,
+    P_TIP_VISIBLE     = 143
 };
 
 enum ELWP_EFFECT
@@ -391,6 +395,10 @@ struct UnitBlob
     char     linkUrl[520];
     COLORREF linkVisited;
     COLORREF linkHover;
+
+    // ---- v25：提示 ----
+    INT      tipAutoHide;
+    INT      tipVisible;
 };
 #pragma pack(pop)
 
@@ -433,6 +441,7 @@ struct CUnit
     HWND      progressHwnd; // 进度条：原生回退用的 PROGRESS
     HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
+    HWND      tipHwnd;      // 提示：原生回退用的 STATIC
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -587,4 +596,5 @@ PFN_INTERFACE WINAPI Interface_Slider(INT no);
 PFN_INTERFACE WINAPI Interface_Progress(INT no);
 PFN_INTERFACE WINAPI Interface_Image(INT no);
 PFN_INTERFACE WINAPI Interface_Link(INT no);
+PFN_INTERFACE WINAPI Interface_Tip(INT no);
 

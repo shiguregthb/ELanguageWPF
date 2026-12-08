@@ -573,6 +573,8 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.imageSource, sizeof(u->prop.imageSource));
     ClampText(u->prop.imageAnim, sizeof(u->prop.imageAnim));
     ClampText(u->prop.linkUrl, sizeof(u->prop.linkUrl));
+    if (u->prop.tipAutoHide < 0) u->prop.tipAutoHide = 0;
+    u->prop.tipVisible = u->prop.tipVisible ? 1 : 0;
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
@@ -921,6 +923,19 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.linkHover = RGB(20, 80, 150);
         CopyGbk(u->prop.text, sizeof(u->prop.text), "超链接");
         CopyGbk(u->prop.linkUrl, sizeof(u->prop.linkUrl), "https://");
+        break;
+    case K_TIP:
+        u->prop.bg = RGB(255, 251, 224);
+        u->prop.fg = RGB(60, 50, 20);
+        u->prop.border = RGB(210, 190, 120);
+        u->prop.radius = 6;
+        u->prop.padding = 8;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.tipAutoHide = 2000;
+        u->prop.tipVisible = 0;
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "提示");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1671,6 +1686,43 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 33: return P_FROST_BLUR;
         }
         break;
+    case K_TIP:
+        switch (idx)
+        {
+        case 0: return P_TIP_TEXT;
+        case 1: return P_TIP_AUTOHIDE;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_FONT_UNDERLINE;
+        case 7: return P_TEXT_ALIGN;
+        case 8: return P_FG;
+        case 9: return P_BG;
+        case 10: return P_BORDER;
+        case 11: return P_RADIUS;
+        case 12: return P_PADDING;
+        case 13: return P_MENU_OPACITY;
+        case 14: return P_DPI_SCALE;
+        case 15: return P_LABEL_BORDERLESS;
+        case 16: return P_BORDER_WIDTH;
+        case 17: return P_EFFECT;
+        case 18: return P_EFFECT_COLOR;
+        case 19: return P_EFFECT_BLUR;
+        case 20: return P_EFFECT_DEPTH;
+        case 21: return P_EFFECT_DIR;
+        case 22: return P_EFFECT_OPACITY;
+        case 23: return P_GRID_ROW;
+        case 24: return P_GRID_COL;
+        case 25: return P_GRID_ROWSPAN;
+        case 26: return P_GRID_COLSPAN;
+        case 27: return P_DOCK_EDGE;
+        case 28: return P_PAGE;
+        case 29: return P_TRANSPARENT_BG;
+        case 30: return P_LABEL_FROST;
+        case 31: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1924,6 +1976,9 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_LINK_URL:       v->m_szText = u->prop.linkUrl; return TRUE;
     case P_LINK_VISITED:   v->m_clr = u->prop.linkVisited; return TRUE;
     case P_LINK_HOVER:     v->m_clr = u->prop.linkHover; return TRUE;
+    case P_TIP_TEXT:       v->m_szText = u->prop.text; return TRUE;
+    case P_TIP_AUTOHIDE:   v->m_int = u->prop.tipAutoHide; return TRUE;
+    case P_TIP_VISIBLE:    v->m_bool = u->prop.tipVisible ? TRUE : FALSE; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2737,6 +2792,68 @@ static void OpenLinkUrl(CUnit* u)
     FireEvent(u, 0, 0, NULL, u->prop.linkUrl[0] ? u->prop.linkUrl : u->prop.text);
 }
 
+// 提示原生回退：STATIC 气泡；显示/隐藏由命令控制。
+static void PositionTipChild(CUnit* u)
+{
+    if (u == NULL || u->tipHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->tipHwnd, NULL, 0, 0, rc.right, rc.bottom,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void DestroyTipChild(CUnit* u)
+{
+    if (u != NULL && u->tipHwnd != NULL)
+    {
+        DestroyWindow(u->tipHwnd);
+        u->tipHwnd = NULL;
+    }
+}
+
+static void UpdateTipChild(CUnit* u);
+
+static void EnsureTipChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->tipHwnd != NULL)
+        return;
+    u->tipHwnd = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_LEFT | SS_NOPREFIX,
+                                 0, 0, 10, 10, u->hwnd, (HMENU)(UINT_PTR)9, SelfModule(), NULL);
+    if (u->tipHwnd == NULL)
+        return;
+    UpdateTipChild(u);
+}
+
+static void UpdateTipChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->tipHwnd == NULL)
+    {
+        EnsureTipChild(u);
+        return;
+    }
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    LOGFONTW lf;
+    ZeroMemory(&lf, sizeof(lf));
+    lf.lfHeight = -u->prop.fontSize;
+    lf.lfWeight = u->prop.fontBold ? FW_BOLD : FW_NORMAL;
+    lf.lfItalic = u->prop.fontItalic ? TRUE : FALSE;
+    lf.lfUnderline = u->prop.fontUnderline ? TRUE : FALSE;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lstrcpyW(lf.lfFaceName, L"Microsoft YaHei");
+    u->editFont = CreateFontIndirectW(&lf);
+    if (u->editFont != NULL)
+        SendMessageW(u->tipHwnd, WM_SETFONT, (WPARAM)u->editFont, TRUE);
+    WCHAR w[512];
+    w[0] = 0;
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.text, -1, w, 512);
+    SetWindowTextW(u->tipHwnd, w);
+    ShowWindow(u->tipHwnd, (!u->design && !u->bridgeReady && u->prop.tipVisible) ? SW_SHOW : SW_HIDE);
+    PositionTipChild(u);
+}
+
 static void UncheckRadioSiblings(CUnit* self){
     if (self == NULL || self->kind != K_RADIO)
         return;
@@ -2999,6 +3116,12 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_LINK_VISITED:   u->prop.linkVisited = v->m_clr; ival = (INT)v->m_clr; break;
     case P_LINK_HOVER:     u->prop.linkHover = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_TIP_TEXT:
+        text = v->m_szText;
+        CopyApiText(u->prop.text, sizeof(u->prop.text), text);
+        break;
+    case P_TIP_AUTOHIDE:   u->prop.tipAutoHide = v->m_int; ival = u->prop.tipAutoHide; break;
+    case P_TIP_VISIBLE:    u->prop.tipVisible = v->m_bool ? 1 : 0; ival = u->prop.tipVisible; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -3358,6 +3481,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 PositionImageChild(u);
             if (u->kind == K_LINK)
                 PositionLinkChild(u);
+            if (u->kind == K_TIP)
+                PositionTipChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -3783,6 +3908,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             DestroyProgressChild(u);
             DestroyImageChild(u);
             DestroyLinkChild(u);
+            DestroyTipChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -4327,6 +4453,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureImageChild(u);
     if (kind == K_LINK && !blInDesignMode)
         EnsureLinkChild(u);
+    if (kind == K_TIP && !blInDesignMode)
+        EnsureTipChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -4600,6 +4728,12 @@ static HUNIT WINAPI Create_Link(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle
     return CreateUnitCommon(K_LINK, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Tip(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TIP, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -4764,6 +4898,8 @@ static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Tip(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -4841,6 +4977,8 @@ PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
 { return MakeInterface(no, Create_Link, (PFN_INTERFACE)Receiver_Link); }
+PFN_INTERFACE WINAPI Interface_Tip(INT no)
+{ return MakeInterface(no, Create_Tip, (PFN_INTERFACE)Receiver_Tip); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -5885,6 +6023,50 @@ extern "C" void __cdecl Cmd_OpenLink(PMDATA_INF pRet, INT nArgCount, PMDATA_INF 
     CUnit* u = UnitFromArg(pArgInf);
     if (u != NULL && u->kind == K_LINK)
         OpenLinkUrl(u);
+}
+
+extern "C" void __cdecl Cmd_GetTipHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_TIP)
+        return;
+    u->prop.tipVisible = 1;
+    UpdateTipChild(u);
+    if (u->bridgeId) BridgeSet(u, P_TIP_VISIBLE, 1, "");
+}
+
+extern "C" void __cdecl Cmd_HideTip(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_TIP)
+        return;
+    u->prop.tipVisible = 0;
+    UpdateTipChild(u);
+    if (u->bridgeId) BridgeSet(u, P_TIP_VISIBLE, 0, "");
+}
+
+extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_TIP)
+        return;
+    const char* text = CmdTextArg(nArgCount, pArgInf);
+    CopyApiText(u->prop.text, sizeof(u->prop.text), text);
+    UpdateTipChild(u);
+    if (u->bridgeId) BridgeSet(u, P_TIP_TEXT, 0, u->prop.text);
 }
 
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
