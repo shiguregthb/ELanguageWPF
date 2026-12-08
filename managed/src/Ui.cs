@@ -2496,8 +2496,12 @@ namespace ELanguageWPF
             Image image = new Image();
             image.Stretch = c.Prop.ImageMode == 1 ? Stretch.Uniform
                           : c.Prop.ImageMode == 2 ? Stretch.None : Stretch.Fill;
-            image.HorizontalAlignment = HorizontalAlignment.Center;
-            image.VerticalAlignment = VerticalAlignment.Center;
+            // Uniform/Fill 必须让它填满可用区域，否则图片会按像素原尺寸测量，
+            // 在 200% DPI 下就只显示左上角一块。
+            image.HorizontalAlignment = c.Prop.ImageMode == 2
+                ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            image.VerticalAlignment = c.Prop.ImageMode == 2
+                ? VerticalAlignment.Center : VerticalAlignment.Stretch;
             content.Children.Add(image);
 
             System.Windows.Shapes.Rectangle tiled = new System.Windows.Shapes.Rectangle();
