@@ -345,6 +345,11 @@ int main(int argc, char** argv)
     BOOL dateNativeMode = (lstrcmpA(mode, "datenative") == 0);
     if (dateDesignMode) { design = TRUE; dateMode = TRUE; }
     if (dateNativeMode) { nativeOnly = TRUE; dateMode = TRUE; }
+    BOOL calendarMode = (lstrcmpA(mode, "calendar") == 0);
+    BOOL calendarDesignMode = (lstrcmpA(mode, "calendardesign") == 0);
+    BOOL calendarNativeMode = (lstrcmpA(mode, "calendarnative") == 0);
+    if (calendarDesignMode) { design = TRUE; calendarMode = TRUE; }
+    if (calendarNativeMode) { nativeOnly = TRUE; calendarMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -843,6 +848,39 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp10: %I64d\n", tsRet.m_int64);
+        }
+    }
+    else if (calendarMode)
+    {
+        // B17 日历：单日 / 日期范围 / 显示周数 / 显示今天
+        Make(0, host, 40, 40, 560, 360, 101, design);
+        Make(32, host, 70, 70, 260, 240, 2501, design);
+        Make(32, host, 360, 70, 200, 240, 2502, design);
+        Make(16, host, 70, 330, 480, 24, 2503, design);
+        if (!design && g_unitCount >= 4)
+        {
+            SetTextProp(32, g_units[1], 0, "2026-12-09");
+            SetTextProp(32, g_units[1], 1, "2020-01-01");
+            SetTextProp(32, g_units[1], 2, "2030-12-31");
+            SetBoolProp(32, g_units[1], 4, TRUE);       // 显示今天
+
+            SetTextProp(32, g_units[2], 0, "2026-12-20");
+            SetBoolProp(32, g_units[2], 3, TRUE);        // 显示周数
+            SetIntProp(32, g_units[2], 5, 1);            // 日期范围
+            SetIntProp(32, g_units[2], 7, (int)RGB(180, 200, 230));
+
+            SetTextProp(16, g_units[3], 0, "日历 2026-12-09");
+            PLIB_DATA_TYPE_INFO ct = &g_lib->m_pDataType[32];
+            MDATA_INF tsArgs[2];
+            ZeroMemory(tsArgs, sizeof(tsArgs));
+            tsArgs[0].m_unit.m_dwFormID = 1;
+            tsArgs[0].m_unit.m_dwUnitID = 2501;
+            tsArgs[1].m_int = 10;
+            tsArgs[1].m_dtDataType = SDT_INT;
+            MDATA_INF tsRet;
+            ZeroMemory(&tsRet, sizeof(tsRet));
+            g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[3]](&tsRet, 2, tsArgs);
+            printf("calendar timestamp10: %I64d\n", tsRet.m_int64);
         }
     }
     else if (sepMode)
@@ -1626,7 +1664,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1710,6 +1748,9 @@ int main(int argc, char** argv)
                        dateMode && design ? "demo-date-design.bmp" :
                        dateMode && nativeOnly ? "demo-date-native.bmp" :
                        dateMode ? "demo-date.bmp" :
+                       calendarMode && design ? "demo-calendar-design.bmp" :
+                       calendarMode && nativeOnly ? "demo-calendar-native.bmp" :
+                       calendarMode ? "demo-calendar.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

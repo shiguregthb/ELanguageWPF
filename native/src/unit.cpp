@@ -589,6 +589,13 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.dateMax, sizeof(u->prop.dateMax));
     u->prop.dateShowWeek = u->prop.dateShowWeek ? 1 : 0;
     u->prop.dateEditable = u->prop.dateEditable ? 1 : 0;
+    ClampText(u->prop.calDate, sizeof(u->prop.calDate));
+    ClampText(u->prop.calMin, sizeof(u->prop.calMin));
+    ClampText(u->prop.calMax, sizeof(u->prop.calMax));
+    u->prop.calShowWeek = u->prop.calShowWeek ? 1 : 0;
+    u->prop.calShowToday = u->prop.calShowToday ? 1 : 0;
+    if (u->prop.calMode < 0) u->prop.calMode = 0;
+    if (u->prop.calMode > 2) u->prop.calMode = 2;
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
@@ -975,6 +982,22 @@ static void SetDefaults(CUnit* u, INT kind)
         CopyGbk(u->prop.dateFormat, sizeof(u->prop.dateFormat), "yyyy-MM-dd");
         CopyGbk(u->prop.dateMin, sizeof(u->prop.dateMin), "1900-01-01");
         CopyGbk(u->prop.dateMax, sizeof(u->prop.dateMax), "2100-12-31");
+        break;
+    case K_CALENDAR:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.calShowWeek = 0;
+        u->prop.calShowToday = 1;
+        u->prop.calMode = 0;
+        CopyGbk(u->prop.calDate, sizeof(u->prop.calDate), "2026-12-09");
+        CopyGbk(u->prop.calMin, sizeof(u->prop.calMin), "1900-01-01");
+        CopyGbk(u->prop.calMax, sizeof(u->prop.calMax), "2100-12-31");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1807,6 +1830,31 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 19: return P_FROST_BLUR;
         }
         break;
+    case K_CALENDAR:
+        switch (idx)
+        {
+        case 0: return P_CAL_DATE;
+        case 1: return P_CAL_MIN;
+        case 2: return P_CAL_MAX;
+        case 3: return P_CAL_SHOWWEEK;
+        case 4: return P_CAL_SHOWTODAY;
+        case 5: return P_CAL_MODE;
+        case 6: return P_BG;
+        case 7: return P_BORDER;
+        case 8: return P_RADIUS;
+        case 9: return P_PADDING;
+        case 10: return P_MENU_OPACITY;
+        case 11: return P_DPI_SCALE;
+        case 12: return P_GRID_ROW;
+        case 13: return P_GRID_COL;
+        case 14: return P_GRID_ROWSPAN;
+        case 15: return P_GRID_COLSPAN;
+        case 16: return P_DOCK_EDGE;
+        case 17: return P_PAGE;
+        case 18: return P_LABEL_FROST;
+        case 19: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2072,6 +2120,12 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_DATE_MAX:       v->m_szText = u->prop.dateMax; return TRUE;
     case P_DATE_SHOWWEEK:  v->m_bool = u->prop.dateShowWeek ? TRUE : FALSE; return TRUE;
     case P_DATE_EDITABLE:  v->m_bool = u->prop.dateEditable ? TRUE : FALSE; return TRUE;
+    case P_CAL_DATE:       v->m_szText = u->prop.calDate; return TRUE;
+    case P_CAL_MIN:        v->m_szText = u->prop.calMin; return TRUE;
+    case P_CAL_MAX:        v->m_szText = u->prop.calMax; return TRUE;
+    case P_CAL_SHOWWEEK:   v->m_bool = u->prop.calShowWeek ? TRUE : FALSE; return TRUE;
+    case P_CAL_SHOWTODAY:  v->m_bool = u->prop.calShowToday ? TRUE : FALSE; return TRUE;
+    case P_CAL_MODE:       v->m_int = u->prop.calMode; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2952,6 +3006,66 @@ static void UpdateDateChild(CUnit* u)
     PositionDateChild(u);
 }
 
+// 日历：把选中日期同步到原生回退当前显示的月份（0 表示还没初始化）。
+static void SyncCalendarMonth(CUnit* u)
+{
+    if (u == NULL || u->kind != K_CALENDAR)
+        return;
+    INT y = 0, m = 0, d = 0;
+    if (DateParseYmd(u->prop.calDate, &y, &m, &d))
+    {
+        u->calYear = y;
+        u->calMonth = m;
+    }
+    else
+    {
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        u->calYear = st.wYear;
+        u->calMonth = st.wMonth;
+    }
+    if (u->hwnd != NULL)
+        InvalidateRect(u->hwnd, NULL, TRUE);
+}
+
+// 原生回退：点击月历单元格/表头箭头；不依赖托管侧。
+static void CalendarClick(CUnit* u, INT x, INT y)
+{
+    if (u == NULL || u->kind != K_CALENDAR || u->design)
+        return;
+    char date[32] = { 0 };
+    INT nav = 0;
+    if (CalendarHitTest(u, x, y, date, sizeof(date), &nav))
+    {
+        if (date[0] == 0)
+            return;
+        CopyApiText(u->prop.calDate, sizeof(u->prop.calDate), date);
+        SyncCalendarMonth(u);
+        InvalidateRect(u->hwnd, NULL, TRUE);
+        FireEvent(u, 0, 0, NULL, u->prop.calDate);
+        return;
+    }
+    if (nav != 0)
+    {
+        INT y2 = u->calYear, m2 = u->calMonth;
+        if (y2 < 1900 || m2 < 1 || m2 > 12)
+        {
+            SYSTEMTIME st;
+            GetLocalTime(&st);
+            y2 = st.wYear;
+            m2 = st.wMonth;
+        }
+        m2 += nav;
+        if (m2 < 1) { m2 = 12; y2--; }
+        if (m2 > 12) { m2 = 1; y2++; }
+        if (y2 < 1900) { y2 = 1900; m2 = 1; }
+        if (y2 > 2200) { y2 = 2200; m2 = 12; }
+        u->calYear = y2;
+        u->calMonth = m2;
+        InvalidateRect(u->hwnd, NULL, TRUE);
+    }
+}
+
 static void EnsureTipChild(CUnit* u)
 {
     if (u == NULL || u->design || u->tipHwnd != NULL)
@@ -3281,6 +3395,23 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_DATE_SHOWWEEK:  u->prop.dateShowWeek = v->m_bool ? 1 : 0; ival = u->prop.dateShowWeek; break;
     case P_DATE_EDITABLE:  u->prop.dateEditable = v->m_bool ? 1 : 0; ival = u->prop.dateEditable; break;
+    case P_CAL_DATE:
+        text = v->m_szText;
+        CopyApiText(u->prop.calDate, sizeof(u->prop.calDate), text);
+        if (u->kind == K_CALENDAR)
+            SyncCalendarMonth(u);
+        break;
+    case P_CAL_MIN:
+        text = v->m_szText;
+        CopyApiText(u->prop.calMin, sizeof(u->prop.calMin), text);
+        break;
+    case P_CAL_MAX:
+        text = v->m_szText;
+        CopyApiText(u->prop.calMax, sizeof(u->prop.calMax), text);
+        break;
+    case P_CAL_SHOWWEEK:   u->prop.calShowWeek = v->m_bool ? 1 : 0; ival = u->prop.calShowWeek; break;
+    case P_CAL_SHOWTODAY:  u->prop.calShowToday = v->m_bool ? 1 : 0; ival = u->prop.calShowToday; break;
+    case P_CAL_MODE:       u->prop.calMode = v->m_int; ival = u->prop.calMode; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -3502,6 +3633,14 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_TEXT:
+        if (u->kind == K_CALENDAR)
+        {
+            CopyApiText(u->prop.calDate, sizeof(u->prop.calDate), p->text ? p->text : "");
+            ClampProps(u);
+            SyncCalendarMonth(u);
+            FireEvent(u, 0, 0, NULL, u->prop.calDate);
+            break;
+        }
         if (u->kind == K_DATE)
         {
             CopyApiText(u->prop.dateText, sizeof(u->prop.dateText), p->text ? p->text : "");
@@ -3909,6 +4048,12 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 InvalidateRect(hwnd, NULL, TRUE);
                 if (was && u->prop.enabled && PointIn(hwnd, x, y))
                     FireEvent(u, E_CLICK, 0, NULL, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_CALENDAR && PointIn(hwnd, x, y))
+            {
+                CalendarClick(u, x, y);
                 return 0;
             }
 
@@ -4626,6 +4771,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureTipChild(u);
     if (kind == K_DATE && !blInDesignMode)
         UpdateDateChild(u);
+    if (kind == K_CALENDAR)
+        SyncCalendarMonth(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -4917,6 +5064,12 @@ static HUNIT WINAPI Create_Date(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle
     return CreateUnitCommon(K_DATE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Calendar(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_CALENDAR, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -5087,6 +5240,8 @@ static INT WINAPI Receiver_Separator(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Date(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Calendar(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 260, 240); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -5170,6 +5325,8 @@ PFN_INTERFACE WINAPI Interface_Separator(INT no)
 { return MakeInterface(no, Create_Separator, (PFN_INTERFACE)Receiver_Separator); }
 PFN_INTERFACE WINAPI Interface_Date(INT no)
 { return MakeInterface(no, Create_Date, (PFN_INTERFACE)Receiver_Date); }
+PFN_INTERFACE WINAPI Interface_Calendar(INT no)
+{ return MakeInterface(no, Create_Calendar, (PFN_INTERFACE)Receiver_Calendar); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -6466,6 +6623,43 @@ extern "C" void __cdecl Cmd_OpenDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF 
     (void)pRet; (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     if (u && u->bridgeId) BridgeSet(u, P_DATE_OPEN, 1, "");
+}
+
+extern "C" void __cdecl Cmd_GetCalendarHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetCalendarDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_pText = CloneGbkText(u && u->kind == K_CALENDAR ? u->prop.calDate : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_SetCalendarDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_CALENDAR) return;
+    CopyApiText(u->prop.calDate, sizeof(u->prop.calDate), CmdTextArg(nArgCount, pArgInf));
+    ClampProps(u);
+    SyncCalendarMonth(u);
+    if (u->bridgeId) BridgeSet(u, P_CAL_DATE, 0, u->prop.calDate);
+}
+
+extern "C" void __cdecl Cmd_GetCalendarTimestamp(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    int digits = 13;
+    if (nArgCount > 1 && pArgInf != NULL)
+        digits = pArgInf[1].m_int == 10 ? 10 : 13;
+    pRet->m_int64 = DateTextToUnix(u && u->kind == K_CALENDAR ? u->prop.calDate : "", digits);
+    pRet->m_dtDataType = SDT_INT64;
 }
 
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

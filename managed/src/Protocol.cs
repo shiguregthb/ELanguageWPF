@@ -282,6 +282,15 @@ namespace ELanguageWPF
         public byte[] DateMax;
         public int DateShowWeek;
         public int DateEditable;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] CalDate;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] CalMin;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] CalMax;
+        public int CalShowWeek;
+        public int CalShowToday;
+        public int CalMode;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -361,6 +370,7 @@ namespace ELanguageWPF
         public const int K_TIP = 29;
         public const int K_SEPARATOR = 30;
         public const int K_DATE = 31;
+        public const int K_CALENDAR = 32;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -510,6 +520,12 @@ namespace ELanguageWPF
         public const int P_DATE_SHOWWEEK = 151;
         public const int P_DATE_EDITABLE = 152;
         public const int P_DATE_OPEN = 153;
+        public const int P_CAL_DATE = 154;
+        public const int P_CAL_MIN = 155;
+        public const int P_CAL_MAX = 156;
+        public const int P_CAL_SHOWWEEK = 157;
+        public const int P_CAL_SHOWTODAY = 158;
+        public const int P_CAL_MODE = 159;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -297,6 +297,95 @@ static void TestTabPages(PLIB_INFO li, HWND parent)
     Pump(30);
     printf("  tab pages ok\n");
 }
+static void TestCalendar(PLIB_INFO li, HWND parent)
+{
+    printf("== calendar commands ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[32];
+    PFN_CREATE_UNIT           create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA     get = (PFN_GET_PROPERTY_DATA)t->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    if (!create || !notify || !get)
+    {
+        Fail("calendar interface");
+        return;
+    }
+
+    HUNIT h = create(NULL, 0, 0, parent, 950, NULL, 20, 20, 300, 260, 1, 950, NULL, TRUE);
+    if (!h) { Fail("calendar create"); return; }
+
+    MDATA_INF args[2];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    ZeroMemory(&ret, sizeof(ret));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 950;
+    args[1].m_pText = (LPTSTR)"2024-02-29";
+    args[1].m_dtDataType = SDT_TEXT;
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 2, args);   // 置日期
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);   // 取日期
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "2024-02-29") != 0)
+        Fail("calendar set/get date");
+    if (ret.m_pText) free(ret.m_pText);
+
+    ZeroMemory(args + 1, sizeof(args[1]));
+    args[1].m_int = 10;
+    args[1].m_dtDataType = SDT_INT;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 2, args);   // 取日期时间戳 10
+    if (ret.m_int64 < 1700000000LL)
+        Fail("calendar timestamp");
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_bool = TRUE;
+    notify(h, 3, &v, NULL);                                // 显示周数
+    UNIT_PROPERTY_VALUE r;
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 3, &r) || r.m_bool != TRUE) Fail("calendar week numbers");
+
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 1;
+    notify(h, 5, &v, NULL);                                // 选择模式=日期范围
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 5, &r) || r.m_int != 1) Fail("calendar select mode");
+
+    DestroyWindow((HWND)h);
+    Pump(30);
+
+    // 原生回退：点击月历单元格应更新日期并触发「日期改变」。
+    HUNIT hr = create(NULL, 0, 0, parent, 951, NULL, 20, 40, 260, 240, 2, 951, NULL, FALSE);
+    if (!hr) { Fail("calendar runtime create"); return; }
+    g_map[g_mapCount].formId = 2;
+    g_map[g_mapCount].unitId = 951;
+    g_map[g_mapCount].hUnit = hr;
+    g_mapCount++;
+    Pump(60);
+
+    HWND wnd = GetWindow(parent, GW_CHILD);
+    while (wnd && GetWindowLongPtrA(wnd, GWLP_ID) != (LONG_PTR)951)
+        wnd = GetWindow(wnd, GW_HWNDNEXT);
+    if (wnd == NULL)
+    {
+        Fail("calendar runtime window");
+    }
+    else
+    {
+        g_events = 0;
+        g_lastText[0] = 0;
+        SendMessageA(wnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(130, 130));
+        SendMessageA(wnd, WM_LBUTTONUP, 0, MAKELPARAM(130, 130));
+        if (g_events == 0 || g_lastIndex != 0 || g_lastText[0] == 0)
+            Fail("calendar click event");
+        else
+            printf("  calendar click date=%s\n", g_lastText);
+    }
+    DestroyChildren(parent);
+    Pump(30);
+    printf("  calendar commands ok\n");
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -565,7 +654,9 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     Pump(50);
 
     // ---- 运行期（ELWP_NO_WPF=1 时走原生回退路径） ----
-    HUNIT hr = create(NULL, 0, 0, parent, 300 + index, NULL, 10, 10, 200, 60,
+    INT rw = (index == 32) ? 260 : 200;
+    INT rh = (index == 32) ? 240 : 60;
+    HUNIT hr = create(NULL, 0, 0, parent, 300 + index, NULL, 10, 10, rw, rh,
                       2, 300 + index, NULL, FALSE);
     if (!hr)
     {
@@ -676,6 +767,12 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 SendMessageA(unitWnd, WM_HSCROLL, MAKEWPARAM(TB_THUMBTRACK, 70), (LPARAM)child);
             }
         }
+        else if (index == 32)
+        {
+            // B17 日历：点击月历单元格（原生回退）
+            SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(130, 130));
+            SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(130, 130));
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -712,6 +809,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("number event");
             if (index == 25 && (g_lastIndex != 0 || g_lastArgs != 1))
                 Fail("slider event");
+            if (index == 32 && (g_lastIndex != 0 || g_lastText[0] == 0))
+                Fail("calendar event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
             }
         }
@@ -769,6 +868,7 @@ int main(int argc, char** argv)
     TestV5Blob(li, parent);
     TestTabPages(li, parent);
     TestPagePersist(li, parent);
+    TestCalendar(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

@@ -70,6 +70,7 @@ namespace ELanguageWPF
             public TextBox EditBox;
             public PasswordBox PwdBox;
             public DatePicker DateBox;
+            public Calendar CalendarBox;
             public string RichRtf;
             public bool SuppressRichChanged;
 
@@ -628,6 +629,7 @@ namespace ELanguageWPF
                 case Const.K_TIP: el = WithEffect(BuildTip(c), c); break;
                 case Const.K_SEPARATOR: el = WithEffect(BuildSeparator(c), c); break;
                 case Const.K_DATE: el = WithEffect(BuildDate(c), c); break;
+                case Const.K_CALENDAR: el = WithEffect(BuildCalendar(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2710,6 +2712,163 @@ namespace ELanguageWPF
             return picker;
         }
 
+        private static FrameworkElement BuildCalendar(Comp c)
+        {
+            Grid host = new Grid();
+            bool showWeek = c.Prop.CalShowWeek != 0;
+            // 周数列按“物理像素”算，再换算成当前 DPI 下的逻辑单位，避免高 DPI 时挤掉日列。
+            double weekW = showWeek ? U(c, 30) : 0;
+            host.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = showWeek ? new GridLength(weekW) : new GridLength(0)
+            });
+            host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            Calendar cal = new Calendar();
+            cal.SelectionMode = c.Prop.CalMode == 1 ? CalendarSelectionMode.SingleRange
+                             : c.Prop.CalMode == 2 ? CalendarSelectionMode.MultipleRange
+                             : CalendarSelectionMode.SingleDate;
+            cal.IsTodayHighlighted = c.Prop.CalShowToday != 0;
+            cal.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+            cal.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
+            cal.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+
+            if (c.Prop.LabelFrost != 0)
+            {
+                // 磨砂：Calendar 自身和内部 CalendarItem 的白底都要透明，才能看到快照。
+                cal.Background = Brushes.Transparent;
+                cal.BorderBrush = Brushes.Transparent;
+                Style itemStyle = new Style(typeof(CalendarItem));
+                itemStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+                itemStyle.Setters.Add(new Setter(Control.BorderBrushProperty, Brushes.Transparent));
+                cal.Resources.Add(typeof(CalendarItem), itemStyle);
+            }
+
+            DateTime min, max, value;
+            if (DateTime.TryParse(Text.FromBytes(c.Prop.CalMin), out min))
+                cal.DisplayDateStart = min;
+            if (DateTime.TryParse(Text.FromBytes(c.Prop.CalMax), out max))
+                cal.DisplayDateEnd = max;
+            if (DateTime.TryParse(Text.FromBytes(c.Prop.CalDate), out value))
+            {
+                try
+                {
+                    cal.DisplayDate = value;
+                    cal.SelectedDate = value;
+                }
+                catch (Exception ex)
+                {
+                    Bridge.Log("calendar date: " + ex.Message);
+                }
+            }
+
+            bool suppress = true;
+            cal.SelectedDatesChanged += delegate
+            {
+                if (suppress) return;
+                string s = PrimaryCalendarDate(cal);
+                CopyString(ref c.Prop.CalDate, s);
+                Raise(c.Id, Const.EV_TEXT, 0, s);
+            };
+            suppress = false;
+
+            Canvas overlay = new Canvas();
+            overlay.IsHitTestVisible = false;
+            Grid.SetColumnSpan(overlay, 2);
+
+            // Calendar 的日按钮是固定尺寸，组件较小时会把右侧几列裁掉；用 Viewbox 等比缩放铺满。
+            Viewbox fit = new Viewbox();
+            fit.Stretch = Stretch.Uniform;
+            fit.StretchDirection = StretchDirection.Both;
+            fit.Child = cal;
+            Grid.SetColumn(fit, 1);
+            host.Children.Add(fit);
+            host.Children.Add(overlay);
+
+            if (showWeek)
+            {
+                Action updateWeek = delegate
+                {
+                    overlay.Children.Clear();
+                    if (cal.DisplayMode != CalendarMode.Month)
+                        return;
+                    FrameworkElement monthView = FindNamedChild(cal, "PART_MonthView") as FrameworkElement;
+                    if (monthView == null || monthView.ActualHeight <= 0)
+                        return;
+                    try
+                    {
+                        // Viewbox 会等比缩放并居中：monthView 的位置用 TransformToVisual 取真实值，
+                        // 行高按缩放比例换算（monthView 的布局尺寸是缩放前的）。
+                        double cw = Math.Max(1, cal.ActualWidth);
+                        double ch = Math.Max(1, cal.ActualHeight);
+                        double scale = Math.Min(fit.ActualWidth / cw, fit.ActualHeight / ch);
+                        if (scale <= 0 || scale > 4) scale = 1;
+                        Point origin = monthView.TransformToVisual(overlay).Transform(new Point(0, 0));
+                        double rowH = monthView.ActualHeight / 7.0 * scale;
+                        DateTime display = cal.DisplayDate;
+                        DateTime first = new DateTime(display.Year, display.Month, 1);
+                        int lead = ((int)first.DayOfWeek + 6) % 7;
+                        DateTime monday = first.AddDays(-lead);
+                        for (int r = 0; r < 6; r++)
+                        {
+                            TextBlock tb = new TextBlock();
+                            tb.Text = IsoWeekNumber(monday.AddDays(r * 7)).ToString();
+                            tb.FontSize = Math.Max(6, U(c, 11));
+                            tb.Foreground = new SolidColorBrush(Color.FromRgb(128, 128, 128));
+                            tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                            Canvas.SetLeft(tb, Math.Max(1, weekW / 2 - tb.DesiredSize.Width / 2));
+                            Canvas.SetTop(tb, origin.Y + (r + 1) * rowH +
+                                             (rowH - tb.DesiredSize.Height) / 2);
+                            overlay.Children.Add(tb);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Bridge.Log("calendar week numbers: " + ex.Message);
+                    }
+                };
+                cal.Loaded += delegate { updateWeek(); };
+                cal.DisplayDateChanged += delegate { updateWeek(); };
+                cal.DisplayModeChanged += delegate { updateWeek(); };
+                cal.SizeChanged += delegate { updateWeek(); };
+            }
+
+            c.CalendarBox = cal;
+            return host;
+        }
+
+        private static string PrimaryCalendarDate(Calendar cal)
+        {
+            if (cal.SelectedDate.HasValue)
+                return cal.SelectedDate.Value.ToString("yyyy-MM-dd");
+            if (cal.SelectedDates != null && cal.SelectedDates.Count > 0)
+                return cal.SelectedDates[0].ToString("yyyy-MM-dd");
+            return "";
+        }
+
+        private static int IsoWeekNumber(DateTime d)
+        {
+            DateTime thu = d.AddDays(3 - (((int)d.DayOfWeek + 6) % 7));
+            return (thu.DayOfYear - 1) / 7 + 1;
+        }
+
+        private static DependencyObject FindNamedChild(DependencyObject root, string name)
+        {
+            if (root == null)
+                return null;
+            FrameworkElement fe = root as FrameworkElement;
+            if (fe != null && fe.Name == name)
+                return fe;
+            int n = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < n; i++)
+            {
+                DependencyObject found = FindNamedChild(VisualTreeHelper.GetChild(root, i), name);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
         private static FrameworkElement BuildSeparator(Comp c)
         {
             Grid g = new Grid();
@@ -3510,6 +3669,12 @@ namespace ELanguageWPF
                 case Const.P_DATE_OPEN:
                     if (c.DateBox != null) c.DateBox.IsDropDownOpen = true;
                     return;
+                case Const.P_CAL_DATE:       CopyString(ref c.Prop.CalDate, text); break;
+                case Const.P_CAL_MIN:        CopyString(ref c.Prop.CalMin, text); break;
+                case Const.P_CAL_MAX:        CopyString(ref c.Prop.CalMax, text); break;
+                case Const.P_CAL_SHOWWEEK:   c.Prop.CalShowWeek = cmd.IntValue; break;
+                case Const.P_CAL_SHOWTODAY:  c.Prop.CalShowToday = cmd.IntValue; break;
+                case Const.P_CAL_MODE:       c.Prop.CalMode = cmd.IntValue; break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

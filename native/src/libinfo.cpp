@@ -69,6 +69,10 @@ extern "C" void __cdecl Cmd_GetDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_OpenDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetDateTimestamp(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetCalendarHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetCalendarDate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetCalendarDate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetCalendarTimestamp(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -125,6 +129,7 @@ static char s_stackPick[]  = "垂直\0" "水平\0" "\0";
 static char s_dockPick[]   = "填充\0" "左\0" "上\0" "右\0" "下\0" "\0";
 static char s_tabPosPick[] = "上方\0" "下方\0" "左侧\0" "右侧\0" "\0";
 static char s_tabTextPick[]= "横排\0" "竖排\0" "\0";
+static char s_calModePick[] = "单日\0" "日期范围\0" "多选\0" "\0";
 
 #define EFFECT_PROPS \
     { _WT("组件效果"),     _WT("windowEffect"),  _WT("0=无 1=投影 2=外发光 3=模糊"), \
@@ -751,6 +756,20 @@ static UNIT_PROPERTY s_dateProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_calendarProps[] =
+{
+    FIXED_PROPS,
+    { _WT("选中日期"), _WT("date"),      _WT("yyyy-MM-dd"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("最小日期"), _WT("minDate"),   _WT("yyyy-MM-dd"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("最大日期"), _WT("maxDate"),   _WT("yyyy-MM-dd"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示周数"), _WT("showWeek"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示今天"), _WT("showToday"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("选择模式"), _WT("selectMode"),_WT("单日/日期范围/多选"), UD_PICK_INT, _PROP_OS(OS_ALL), s_calModePick },
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -933,6 +952,11 @@ static EVENT_INFO2 s_linkEvents[] =
 static EVENT_INFO2 s_dateEvents[] =
 {
     { _WT("日期改变"), _WT("日期选择改变后触发，参数为新日期文本"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
+};
+
+static EVENT_INFO2 s_calendarEvents[] =
+{
+    { _WT("日期改变"), _WT("日历选中日期改变后触发，参数为新日期文本"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
 };
 
 static EVENT_INFO2 s_buttonEvents[] =
@@ -1118,6 +1142,10 @@ static CMD_INFO s_cmds[] =
     { _WT("置日期"), _WT("SetDate"), _WT("设置当前日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("打开日历"), _WT("OpenDate"), _WT("打开日期下拉日历"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取日期时间戳"), _WT("GetDateTimestamp"), _WT("返回日期 0 点的时间戳：10=秒，13=毫秒"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
+    { _WT("取日历句柄"), _WT("GetCalendarHandle"), _WT("返回日历窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取日期"), _WT("GetCalendarDate"), _WT("返回日历当前选中日期文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置日期"), _WT("SetCalendarDate"), _WT("设置日历选中日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取日期时间戳"), _WT("GetCalendarTimestamp"), _WT("返回日历选中日期 0 点的时间戳：10=秒，13=毫秒"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1217,6 +1245,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_SetDate,
     Cmd_OpenDate,
     Cmd_GetDateTimestamp,
+    Cmd_GetCalendarHandle,
+    Cmd_GetCalendarDate,
+    Cmd_SetCalendarDate,
+    Cmd_GetCalendarTimestamp,
 };
 
 static const char* const s_cmdNames[] =
@@ -1316,6 +1348,10 @@ static const char* const s_cmdNames[] =
     "Cmd_SetDate",
     "Cmd_OpenDate",
     "Cmd_GetDateTimestamp",
+    "Cmd_GetCalendarHandle",
+    "Cmd_GetCalendarDate",
+    "Cmd_SetCalendarDate",
+    "Cmd_GetCalendarTimestamp",
     NULL,
 };
 
@@ -1351,6 +1387,7 @@ static INT s_linkCmdIdx[] = { 80, 81, 82, 83 };
 static INT s_tipCmdIdx[] = { 84, 85, 86, 87 };
 static INT s_sepCmdIdx[] = { 89 };
 static INT s_dateCmdIdx[] = { 90, 91, 92, 93, 94 };
+static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1611,6 +1648,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_dateEvents,
         28, s_dateProps,
         Interface_Date,
+        0, NULL,
+    },
+    {
+        _WT("WPF日历"), _WT("WpfCalendar"), _WT("月历视图，支持单日/范围/多选"),
+        4, s_calendarCmdIdx, LDT_WIN_UNIT, 1033,
+        1, s_calendarEvents,
+        28, s_calendarProps,
+        Interface_Calendar,
         0, NULL,
     },
 };

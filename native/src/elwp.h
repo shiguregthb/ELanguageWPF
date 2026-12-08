@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 27
+#define ELWP_BLOB_VERSION 28
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        149
+#define ELWP_BUILD        150
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -63,7 +63,8 @@ enum ELWP_KIND
     K_LINK = 28,
     K_TIP = 29,
     K_SEPARATOR = 30,
-    K_DATE = 31
+    K_DATE = 31,
+    K_CALENDAR = 32
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -226,7 +227,14 @@ enum ELWP_PROP
     P_DATE_MAX        = 150,
     P_DATE_SHOWWEEK   = 151,
     P_DATE_EDITABLE   = 152,
-    P_DATE_OPEN       = 153
+    P_DATE_OPEN       = 153,
+    // v28：日历
+    P_CAL_DATE        = 154,
+    P_CAL_MIN         = 155,
+    P_CAL_MAX         = 156,
+    P_CAL_SHOWWEEK    = 157,
+    P_CAL_SHOWTODAY   = 158,
+    P_CAL_MODE        = 159
 };
 
 enum ELWP_EFFECT
@@ -424,6 +432,14 @@ struct UnitBlob
     char     dateMax[32];
     INT      dateShowWeek;
     INT      dateEditable;
+
+    // ---- v28：日历 ----
+    char     calDate[32];
+    char     calMin[32];
+    char     calMax[32];
+    INT      calShowWeek;
+    INT      calShowToday;
+    INT      calMode;       // 0 单日 / 1 日期范围 / 2 多选
 };
 #pragma pack(pop)
 
@@ -468,6 +484,8 @@ struct CUnit
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HWND      tipHwnd;      // 提示：原生回退用的 STATIC
     HWND      dateHwnd;     // 日期选择：原生回退用的 STATIC
+    INT       calYear;      // 日历：原生回退当前显示的年/月
+    INT       calMonth;
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -576,6 +594,13 @@ BOOL GetMenuItem(CUnit* u, INT index, char* out, size_t cap);
 BOOL HitCloseButton(CUnit* u, INT x, INT y);
 INT  HitTabHeader(CUnit* u, INT x, INT y);
 
+// 日历日期/网格工具（paint.cpp 与 unit.cpp 共用）
+BOOL DateParseYmd(const char* text, INT* y, INT* m, INT* d);
+INT  DateDaysInMonth(INT y, INT m);
+INT  DateWeekdayMon(INT y, INT m, INT d);
+// 命中测试：返回 FALSE 表示点在空白/表头但无日期；navDir = -1 上一月 / +1 下一月 / 0 无。
+BOOL CalendarHitTest(CUnit* u, INT x, INT y, char* outDate, size_t cap, INT* navDir);
+
 BOOL BridgeActive();
 HWND BridgeMessageWindow();
 extern BOOL g_utf8Mode;
@@ -625,4 +650,5 @@ PFN_INTERFACE WINAPI Interface_Link(INT no);
 PFN_INTERFACE WINAPI Interface_Tip(INT no);
 PFN_INTERFACE WINAPI Interface_Separator(INT no);
 PFN_INTERFACE WINAPI Interface_Date(INT no);
+PFN_INTERFACE WINAPI Interface_Calendar(INT no);
 

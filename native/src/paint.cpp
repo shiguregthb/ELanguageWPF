@@ -304,6 +304,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
     case K_SEPARATOR: lstrcpynA(out, "分隔线", (int)cap); break;
     case K_DATE: lstrcpynA(out, "2026-12-09", (int)cap); break;
+    case K_CALENDAR: lstrcpynA(out, u->prop.calDate[0] ? u->prop.calDate : "日历", (int)cap); break;
     }
 }
 
@@ -342,6 +343,314 @@ static void DrawSkin(HDC dc, const RECT& rc, COLORREF bg, COLORREF border, INT r
     SelectObject(dc, op);
     DeleteObject(brush);
     DeleteObject(pen);
+}
+
+// ---------------------------------------------------------------------------
+// 日历：日期工具 + 原生回退月历
+
+#define CAL_ROWS 6
+
+static INT DateDaysFromCivil(INT y, INT m, INT d)
+{
+    y -= (m <= 2) ? 1 : 0;
+    INT era = (y >= 0 ? y : y - 399) / 400;
+    INT yoe = y - era * 400;
+    INT doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    INT doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+static void DateCivilFromDays(INT z, INT* y, INT* m, INT* d)
+{
+    z += 719468;
+    INT era = (z >= 0 ? z : z - 146096) / 146097;
+    INT doe = z - era * 146097;
+    INT yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    INT yy = yoe + era * 400;
+    INT doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    INT mp = (5 * doy + 2) / 153;
+    *d = doy - (153 * mp + 2) / 5 + 1;
+    *m = mp + (mp < 10 ? 3 : -9);
+    *y = yy + ((*m <= 2) ? 1 : 0);
+}
+
+BOOL DateParseYmd(const char* text, INT* y, INT* m, INT* d)
+{
+    if (text == NULL || y == NULL || m == NULL || d == NULL)
+        return FALSE;
+    INT yy = 0, mm = 0, dd = 0;
+    if (sscanf(text, "%d-%d-%d", &yy, &mm, &dd) != 3)
+        return FALSE;
+    if (yy < 1 || yy > 9999 || mm < 1 || mm > 12 || dd < 1 || dd > 31)
+        return FALSE;
+    if (dd > DateDaysInMonth(yy, mm))
+        return FALSE;
+    *y = yy; *m = mm; *d = dd;
+    return TRUE;
+}
+
+INT DateDaysInMonth(INT y, INT m)
+{
+    static const INT days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    if (m < 1 || m > 12) return 31;
+    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0))
+        return 29;
+    return days[m - 1];
+}
+
+INT DateWeekdayMon(INT y, INT m, INT d)
+{
+    INT wd = (DateDaysFromCivil(y, m, d) + 3) % 7;   // 1970-01-01 是周四
+    return wd < 0 ? wd + 7 : wd;
+}
+
+static void CalendarMetrics(CUnit* u, INT w, INT h,
+                            INT* headerH, INT* weekH, INT* weekW, INT* dayW, INT* rowH)
+{
+    INT hh = 34;
+    if (hh > h / 3) hh = h / 3;
+    if (hh < 18) hh = 18;
+    INT wh = 22;
+    if (wh > h / 5) wh = h / 5;
+    if (wh < 14) wh = 14;
+    INT ww = (u && u->prop.calShowWeek) ? 28 : 0;
+    INT dw = (w - ww) / 7;
+    if (dw < 8) dw = 8;
+    INT rh = (h - hh - wh) / CAL_ROWS;
+    if (rh < 12) rh = 12;
+    *headerH = hh; *weekH = wh; *weekW = ww; *dayW = dw; *rowH = rh;
+}
+
+// 当前显示月份：优先用 calYear/calMonth，无效则退回选中日期/今天。
+static void CalendarMonth(CUnit* u, INT* y, INT* m)
+{
+    if (u != NULL && u->calYear >= 1900 && u->calYear <= 2200 &&
+        u->calMonth >= 1 && u->calMonth <= 12)
+    {
+        *y = u->calYear;
+        *m = u->calMonth;
+        return;
+    }
+    INT yy = 0, mm = 0, dd = 0;
+    if (u != NULL && DateParseYmd(u->prop.calDate, &yy, &mm, &dd))
+    {
+        *y = yy; *m = mm;
+        return;
+    }
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    *y = st.wYear;
+    *m = st.wMonth;
+}
+
+// 单元格 idx（0..41，从第一行周一算起）的日期。
+static void CalendarCellDate(CUnit* u, INT idx, INT* y, INT* m, INT* d)
+{
+    INT baseY = 0, baseM = 0;
+    CalendarMonth(u, &baseY, &baseM);
+    INT first = DateDaysFromCivil(baseY, baseM, 1);
+    first -= DateWeekdayMon(baseY, baseM, 1);
+    DateCivilFromDays(first + idx, y, m, d);
+}
+
+static BOOL CalendarCompareYmd(const char* text, INT y, INT m, INT d, INT* out)
+{
+    INT ay = 0, am = 0, ad = 0;
+    if (!DateParseYmd(text, &ay, &am, &ad))
+        return FALSE;
+    INT a = DateDaysFromCivil(ay, am, ad);
+    INT b = DateDaysFromCivil(y, m, d);
+    *out = (a < b) ? -1 : (a > b ? 1 : 0);
+    return TRUE;
+}
+
+BOOL CalendarHitTest(CUnit* u, INT x, INT y, char* outDate, size_t cap, INT* navDir)
+{
+    if (navDir != NULL) *navDir = 0;
+    if (outDate != NULL && cap > 0) outDate[0] = 0;
+    if (u == NULL || u->kind != K_CALENDAR)
+        return FALSE;
+
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    INT w = rc.right - rc.left;
+    INT h = rc.bottom - rc.top;
+    INT headerH, weekH, weekW, dayW, rowH;
+    CalendarMetrics(u, w, h, &headerH, &weekH, &weekW, &dayW, &rowH);
+
+    if (y < headerH)
+    {
+        if (navDir != NULL)
+        {
+            if (x < w / 3) *navDir = -1;
+            else if (x > w * 2 / 3) *navDir = 1;
+        }
+        return FALSE;
+    }
+    INT top = headerH + weekH;
+    if (y < top) return FALSE;
+    INT row = (y - top) / rowH;
+    if (row < 0 || row >= CAL_ROWS) return FALSE;
+    INT col = (x - weekW) / dayW;
+    if (col < 0 || col > 6) return FALSE;
+
+    INT cy = 0, cm = 0, cd = 0;
+    CalendarCellDate(u, row * 7 + col, &cy, &cm, &cd);
+    INT baseY = 0, baseM = 0;
+    CalendarMonth(u, &baseY, &baseM);
+    if (cy != baseY || cm != baseM)
+        return FALSE;
+
+    INT cmp = 0;
+    if (CalendarCompareYmd(u->prop.calMin, cy, cm, cd, &cmp) && cmp > 0)
+        return FALSE;
+    if (CalendarCompareYmd(u->prop.calMax, cy, cm, cd, &cmp) && cmp < 0)
+        return FALSE;
+
+    if (outDate != NULL && cap > 0)
+        sprintf_s(outDate, cap, "%04d-%02d-%02d", cy, cm, cd);
+    return TRUE;
+}
+
+static void PaintCalendar(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    INT w = rc.right - rc.left;
+    INT h = rc.bottom - rc.top;
+    INT headerH, weekH, weekW, dayW, rowH;
+    CalendarMetrics(u, w, h, &headerH, &weekH, &weekW, &dayW, &rowH);
+
+    INT y = 0, m = 0;
+    CalendarMonth(u, &y, &m);
+
+    const COLORREF accent = RGB(0, 120, 215);
+    const COLORREF muted = MixColor(u->prop.fg, RGB(255, 255, 255), 65);
+    const COLORREF line = MixColor(u->prop.border, RGB(255, 255, 255), 35);
+
+    // 表头：< 2026年12月 >
+    HPEN sep = CreatePen(PS_SOLID, 1, line);
+    HGDIOBJ oldPen = SelectObject(dc, sep);
+    MoveToEx(dc, rc.left + 1, rc.top + headerH, NULL);
+    LineTo(dc, rc.right - 1, rc.top + headerH);
+    SelectObject(dc, oldPen);
+    DeleteObject(sep);
+
+    INT headFontSize = u->prop.fontSize + 2;
+    if (headFontSize < 12) headFontSize = 12;
+    HFONT fHead = MakeFont(headFontSize, TRUE);
+    HFONT fBody = MakeFont(u->prop.fontSize, FALSE);
+    HFONT fSmall = MakeFont(u->prop.fontSize > 8 ? u->prop.fontSize - 2 : 8, FALSE);
+
+    RECT navL = { rc.left + 6, rc.top, rc.left + 30, rc.top + headerH };
+    RECT navR = { rc.right - 30, rc.top, rc.right - 6, rc.top + headerH };
+    DrawTextIn(dc, navL, "<", u->prop.fg, fHead, FALSE);
+    DrawTextIn(dc, navR, ">", u->prop.fg, fHead, FALSE);
+
+    char title[64];
+    sprintf_s(title, sizeof(title), "%d年%d月", y, m);
+    RECT tr = { rc.left + 30, rc.top, rc.right - 30, rc.top + headerH };
+    DrawTextIn(dc, tr, title, u->prop.fg, fHead, FALSE);
+
+    // 星期表头（周一起）
+    static const char* kWeek[7] = { "一", "二", "三", "四", "五", "六", "日" };
+    INT x0 = rc.left + weekW;
+    INT wy = rc.top + headerH;
+    for (INT i = 0; i < 7; i++)
+    {
+        RECT wr = { x0 + i * dayW, wy, x0 + (i + 1) * dayW, wy + weekH };
+        DrawTextIn(dc, wr, kWeek[i], muted, fSmall, FALSE);
+    }
+
+    INT todayY = 0, todayM = 0, todayD = 0;
+    {
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        todayY = st.wYear; todayM = st.wMonth; todayD = st.wDay;
+    }
+    INT selY = 0, selM = 0, selD = 0;
+    BOOL hasSel = DateParseYmd(u->prop.calDate, &selY, &selM, &selD);
+
+    INT cellTop = wy + weekH;
+    for (INT row = 0; row < CAL_ROWS; row++)
+    {
+        INT rowTop = cellTop + row * rowH;
+        INT weekNo = 0;
+        BOOL hasWeekNo = FALSE;
+        for (INT col = 0; col < 7; col++)
+        {
+            INT idx = row * 7 + col;
+            INT cy = 0, cm = 0, cd = 0;
+            CalendarCellDate(u, idx, &cy, &cm, &cd);
+            if (col == 0)
+            {
+                INT ty = 0, tm = 0, td = 0;
+                DateCivilFromDays(DateDaysFromCivil(cy, cm, cd) + (0 - DateWeekdayMon(cy, cm, cd)), &ty, &tm, &td);
+                INT wd = DateWeekdayMon(ty, tm, td);
+                INT thu = DateDaysFromCivil(ty, tm, td) + (3 - wd);
+                INT wy2 = 0, wm2 = 0, wd2 = 0;
+                DateCivilFromDays(thu, &wy2, &wm2, &wd2);
+                weekNo = (thu - DateDaysFromCivil(wy2, 1, 1)) / 7 + 1;
+                hasWeekNo = TRUE;
+            }
+
+            BOOL inMonth = (cy == y && cm == m);
+            BOOL isToday = (cy == todayY && cm == todayM && cd == todayD);
+            BOOL isSel = hasSel && cy == selY && cm == selM && cd == selD;
+
+            RECT cr = { x0 + col * dayW, rowTop, x0 + (col + 1) * dayW, rowTop + rowH };
+            if (isSel)
+            {
+                INT r = (dayW < rowH ? dayW : rowH) / 2 - 2;
+                if (r < 4) r = 4;
+                INT cx = (cr.left + cr.right) / 2;
+                INT cyc = (cr.top + cr.bottom) / 2;
+                HBRUSH br = CreateSolidBrush(accent);
+                HGDIOBJ ob = SelectObject(dc, br);
+                HPEN np = CreatePen(PS_SOLID, 1, accent);
+                HGDIOBJ op = SelectObject(dc, np);
+                Ellipse(dc, cx - r, cyc - r, cx + r, cyc + r);
+                SelectObject(dc, ob);
+                SelectObject(dc, op);
+                DeleteObject(br);
+                DeleteObject(np);
+            }
+            else if (isToday && u->prop.calShowToday)
+            {
+                INT r = (dayW < rowH ? dayW : rowH) / 2 - 2;
+                if (r < 4) r = 4;
+                INT cx = (cr.left + cr.right) / 2;
+                INT cyc = (cr.top + cr.bottom) / 2;
+                HPEN np = CreatePen(PS_SOLID, 1, accent);
+                HGDIOBJ op = SelectObject(dc, np);
+                HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+                Ellipse(dc, cx - r, cyc - r, cx + r, cyc + r);
+                SelectObject(dc, ob);
+                SelectObject(dc, op);
+                DeleteObject(np);
+            }
+
+            char num[8];
+            sprintf_s(num, sizeof(num), "%d", cd);
+            COLORREF fg = isSel ? RGB(255, 255, 255)
+                                : (inMonth ? u->prop.fg : MixColor(u->prop.fg, RGB(255, 255, 255), 78));
+            DrawTextIn(dc, cr, num, fg, fBody, FALSE);
+        }
+
+        if (hasWeekNo && weekW > 0)
+        {
+            char wn[8];
+            sprintf_s(wn, sizeof(wn), "%d", weekNo);
+            RECT wr = { rc.left, rowTop, rc.left + weekW, rowTop + rowH };
+            DrawTextIn(dc, wr, wn, muted, fSmall, FALSE);
+        }
+    }
+
+    DeleteObject(fHead);
+    DeleteObject(fBody);
+    DeleteObject(fSmall);
 }
 
 static void PaintWindow(CUnit* u, HDC dc, const RECT& rc)
@@ -1047,6 +1356,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_TIP: PaintTip(u, dc, rc); break;
     case K_SEPARATOR: PaintSeparator(u, dc, rc); break;
     case K_DATE: PaintDate(u, dc, rc); break;
+    case K_CALENDAR: PaintCalendar(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:
