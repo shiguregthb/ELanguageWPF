@@ -2675,6 +2675,20 @@ namespace ELanguageWPF
             {
                 picker.Background = Brushes.Transparent;
                 picker.BorderBrush = Brushes.Transparent;
+                // DatePicker 内部的 DatePickerTextBox 默认是不透明白底，会挡住磨砂快照。
+                Style tbStyle = new Style(typeof(DatePickerTextBox));
+                tbStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+                tbStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+                picker.Resources.Add(typeof(DatePickerTextBox), tbStyle);
+
+                // 下拉日历本身是一个 Popup，无法直接模糊主窗口；这里用半透明玻璃底色。
+                Style calStyle = new Style(typeof(Calendar));
+                calStyle.Setters.Add(new Setter(Control.BackgroundProperty,
+                    new SolidColorBrush(Color.FromArgb(205, 255, 255, 255))));
+                calStyle.Setters.Add(new Setter(Control.BorderBrushProperty,
+                    new SolidColorBrush(Color.FromArgb(160, 180, 180, 180))));
+                calStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
+                picker.CalendarStyle = calStyle;
             }
             DateTime value, min, max;
             if (DateTime.TryParse(Text.FromBytes(c.Prop.DateText), out value))
