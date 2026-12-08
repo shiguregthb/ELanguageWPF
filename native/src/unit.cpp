@@ -568,6 +568,9 @@ static void ClampProps(CUnit* u)
     u->prop.progressIndeterminate = u->prop.progressIndeterminate ? 1 : 0;
     u->prop.progressSystemStyle = u->prop.progressSystemStyle ? 1 : 0;
     u->prop.progressImageMode = u->prop.progressImageMode ? 1 : 0;
+    ClampText(u->prop.imageSource, sizeof(u->prop.imageSource));
+    if (u->prop.imageMode < 0) u->prop.imageMode = 0;
+    if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -885,6 +888,18 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.progressIndeterminate = 0;
         u->prop.progressSystemStyle = 1;
         u->prop.progressImageMode = 0;
+        break;
+    case K_IMAGE:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 6;
+        u->prop.padding = 0;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.imageMode = 0;
+        CopyGbk(u->prop.imageSource, sizeof(u->prop.imageSource), "");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1565,6 +1580,36 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 40: return P_FROST_BLUR;
         }
         break;
+    case K_IMAGE:
+        switch (idx)
+        {
+        case 0: return P_IMAGE_SOURCE;
+        case 1: return P_IMAGE_MODE;
+        case 2: return P_BG;
+        case 3: return P_BORDER;
+        case 4: return P_RADIUS;
+        case 5: return P_PADDING;
+        case 6: return P_MENU_OPACITY;
+        case 7: return P_DPI_SCALE;
+        case 8: return P_LABEL_BORDERLESS;
+        case 9: return P_BORDER_WIDTH;
+        case 10: return P_EFFECT;
+        case 11: return P_EFFECT_COLOR;
+        case 12: return P_EFFECT_BLUR;
+        case 13: return P_EFFECT_DEPTH;
+        case 14: return P_EFFECT_DIR;
+        case 15: return P_EFFECT_OPACITY;
+        case 16: return P_GRID_ROW;
+        case 17: return P_GRID_COL;
+        case 18: return P_GRID_ROWSPAN;
+        case 19: return P_GRID_COLSPAN;
+        case 20: return P_DOCK_EDGE;
+        case 21: return P_PAGE;
+        case 22: return P_TRANSPARENT_BG;
+        case 23: return P_LABEL_FROST;
+        case 24: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1812,6 +1857,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_PROGRESS_FILLIMAGE:v->m_szText = u->prop.progressFillImage; return TRUE;
     case P_PROGRESS_THUMBIMAGE:v->m_szText = u->prop.progressThumbImage; return TRUE;
     case P_PROGRESS_IMAGEMODE:v->m_int = u->prop.progressImageMode; return TRUE;
+    case P_IMAGE_SOURCE:   v->m_szText = u->prop.imageSource; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2468,6 +2514,74 @@ static void UpdateProgressChild(CUnit* u)
     PositionProgressChild(u);
 }
 
+// 图片框原生回退：STATIC + 位图；PNG/APNG/GAF 由 WPF 渲染，回退只支持 BMP。
+static void ApplyImageVisibility(CUnit* u)
+{
+    if (u == NULL || u->imageHwnd == NULL)
+        return;
+    BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
+    ShowWindow(u->imageHwnd, show ? SW_SHOW : SW_HIDE);
+}
+
+static void PositionImageChild(CUnit* u)
+{
+    if (u == NULL || u->imageHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->imageHwnd, NULL, 0, 0, rc.right, rc.bottom,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void DestroyImageChild(CUnit* u)
+{
+    if (u != NULL && u->imageHwnd != NULL)
+    {
+        DestroyWindow(u->imageHwnd);
+        u->imageHwnd = NULL;
+    }
+}
+
+static void UpdateImageChild(CUnit* u);
+
+static void EnsureImageChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->imageHwnd != NULL)
+        return;
+    u->imageHwnd = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_BITMAP | SS_CENTERIMAGE,
+                                   0, 0, 10, 10, u->hwnd, (HMENU)(UINT_PTR)7, SelfModule(), NULL);
+    if (u->imageHwnd == NULL)
+    {
+        Trace("image child create failed %lu", GetLastError());
+        return;
+    }
+    ApplyImageVisibility(u);
+    PositionImageChild(u);
+    UpdateImageChild(u);
+}
+
+static void UpdateImageChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->imageHwnd == NULL)
+    {
+        EnsureImageChild(u);
+        return;
+    }
+    HBITMAP bmp = NULL;
+    if (u->prop.imageSource[0])
+    {
+        char path[520];
+        CopyUtf8(path, sizeof(path), u->prop.imageSource);
+        if (lstrlenA(path) > 4 && lstrcmpiA(path + lstrlenA(path) - 4, ".bmp") == 0)
+            bmp = (HBITMAP)LoadImageA(NULL, path, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE);
+    }
+    SendMessageA(u->imageHwnd, STM_SETIMAGE, IMAGE_BITMAP, (LPARAM)bmp);
+    EnableWindow(u->imageHwnd, u->prop.enabled ? TRUE : FALSE);
+    PositionImageChild(u);
+}
+
 static void UncheckRadioSiblings(CUnit* self){
     if (self == NULL || self->kind != K_RADIO)
         return;
@@ -2712,6 +2826,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         CopyApiText(u->prop.progressThumbImage, sizeof(u->prop.progressThumbImage), text);
         break;
     case P_PROGRESS_IMAGEMODE:u->prop.progressImageMode = v->m_int ? 1 : 0; ival = u->prop.progressImageMode; break;
+    case P_IMAGE_SOURCE:
+        text = v->m_szText;
+        CopyApiText(u->prop.imageSource, sizeof(u->prop.imageSource), text);
+        break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2973,6 +3091,10 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
             FireEvent(u, 0, 1, &u->prop.selectedIndex, NULL);
         }
         break;
+    case EV_LOAD:
+        if (u->kind == K_IMAGE)
+            FireEvent(u, 1, 1, &p->arg, NULL);
+        break;
     }
 }
 
@@ -3063,6 +3185,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 PositionTrackChild(u);
             if (u->kind == K_PROGRESS)
                 PositionProgressChild(u);
+            if (u->kind == K_IMAGE)
+                PositionImageChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -3480,6 +3604,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             DestroyComboChild(u);
             DestroyTrackChild(u);
             DestroyProgressChild(u);
+            DestroyImageChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -4020,6 +4145,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureTrackChild(u);
     if (kind == K_PROGRESS && !blInDesignMode)
         EnsureProgressChild(u);
+    if (kind == K_IMAGE && !blInDesignMode)
+        EnsureImageChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -4281,6 +4408,12 @@ static HUNIT WINAPI Create_Progress(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_PROGRESS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_IMAGE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -4441,6 +4574,8 @@ static INT WINAPI Receiver_Slider(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Progress(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -4514,6 +4649,8 @@ PFN_INTERFACE WINAPI Interface_Slider(INT no)
 { return MakeInterface(no, Create_Slider, (PFN_INTERFACE)Receiver_Slider); }
 PFN_INTERFACE WINAPI Interface_Progress(INT no)
 { return MakeInterface(no, Create_Progress, (PFN_INTERFACE)Receiver_Progress); }
+PFN_INTERFACE WINAPI Interface_Image(INT no)
+{ return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -5482,6 +5619,45 @@ extern "C" void __cdecl Cmd_GetProgressText(PMDATA_INF pRet, INT nArgCount, PMDA
         sprintf_s(buf, sizeof(buf), "%.2f", u->prop.progressValue);
     pRet->m_pText = CloneGbkText(buf);
     pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_GetImageHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_SetImageSource(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_IMAGE)
+        return;
+    const char* text = CmdTextArg(nArgCount, pArgInf);
+    CopyApiText(u->prop.imageSource, sizeof(u->prop.imageSource), text);
+    UpdateImageChild(u);
+    if (u->bridgeId) BridgeSet(u, P_IMAGE_SOURCE, 0, u->prop.imageSource);
+}
+
+extern "C" void __cdecl Cmd_GetImageSource(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_pText = CloneGbkText(u ? u->prop.imageSource : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_ReloadImage(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_IMAGE)
+        return;
+    UpdateImageChild(u);
+    if (u->bridgeId) BridgeSet(u, P_IMAGE_SOURCE, 0, u->prop.imageSource);
 }
 
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

@@ -2,6 +2,24 @@
 
 > 总体清单与进度表：见 [status.md](status.md)（每次进度变化在那里追加记录）。
 
+## 2026-12-08 · build 125：B12 图片框
+
+- 新类型 `WPF图片框`（`kind = 27`），33 属性、2 事件、4 命令，图标 1028；
+- 图片地址支持本地路径和 `http(s)://` URL，网络图片异步下载并缓存；
+- 支持 PNG/JPEG/BMP/GIF/APNG/GAF（复用 `AnimatedImage` 解码器）；
+- 显示模式：填充/适应/居中/平铺；
+- 透明/磨砂/组件效果/圆角/边框/内边距；
+- 事件：`被单击`、`加载完成`（成功/失败）；
+- 命令：`取图片框句柄`、`置图片`、`取图片地址`、`重新加载`；
+- 属性块升到 **v22**。
+
+### 验证
+
+- `demo image`：本地 PNG、APNG、GAF、本机 HTTP URL 四图均正常；
+- `demo imagenative` / `imagedesign` 正常；
+- `fnetest`：28 类型 / 80 命令 / 图标 1001–1028 PASS；
+- `fnesim`：属性往返、运行期创建 PASS；`smoke` PASS。
+
 ## 2026-12-08 · build 124：GIF/APNG/GAF 动画解码
 
 - 新增 `AnimatedImage` 统一解码，B11/B12 共用；

@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 21
+#define ELWP_BLOB_VERSION 22
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        124
+#define ELWP_BUILD        125
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -58,7 +58,8 @@ enum ELWP_KIND
     K_COMBO = 23,
     K_NUMBER = 24,
     K_SLIDER = 25,
-    K_PROGRESS = 26
+    K_PROGRESS = 26,
+    K_IMAGE = 27
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -202,7 +203,8 @@ enum ELWP_PROP
     P_PROGRESS_BGIMAGE = 130,
     P_PROGRESS_FILLIMAGE = 131,
     P_PROGRESS_THUMBIMAGE = 132,
-    P_PROGRESS_IMAGEMODE = 133
+    P_PROGRESS_IMAGEMODE = 133,
+    P_IMAGE_SOURCE    = 134
 };
 
 enum ELWP_EFFECT
@@ -374,6 +376,9 @@ struct UnitBlob
     char     progressFillImage[260];
     char     progressThumbImage[260];
     INT      progressImageMode;
+
+    // ---- v22：图片框 ----
+    char     imageSource[520];
 };
 #pragma pack(pop)
 
@@ -414,6 +419,7 @@ struct CUnit
     HWND      comboHwnd;    // 组合框：原生回退用的 COMBOBOX
     HWND      trackHwnd;    // 滑块：原生回退用的 TRACKBAR
     HWND      progressHwnd; // 进度条：原生回退用的 PROGRESS
+    HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -481,7 +487,8 @@ enum ELWP_EVENT_ID
     EV_ENTER  = 7,   // 按下回车
     EV_CHECK  = 8,   // 复选框选中变化（arg=0/1）
     EV_SELCHANGE = 9, // 组合框选中项变化（arg=索引）
-    EV_NUMBER = 10    // 数值框数值变化（arg=0，数值在 dblArg）
+    EV_NUMBER = 10,   // 数值框/滑块/进度条数值变化（arg=0，数值在 dblArg）
+    EV_LOAD   = 11    // 图片加载完成（arg=1 成功 / 0 失败）
 };
 
 #pragma pack(push, 1)
@@ -565,4 +572,5 @@ PFN_INTERFACE WINAPI Interface_Combo(INT no);
 PFN_INTERFACE WINAPI Interface_Number(INT no);
 PFN_INTERFACE WINAPI Interface_Slider(INT no);
 PFN_INTERFACE WINAPI Interface_Progress(INT no);
+PFN_INTERFACE WINAPI Interface_Image(INT no);
 

@@ -259,6 +259,8 @@ namespace ELanguageWPF
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
         public byte[] ProgressThumbImage;
         public int ProgressImageMode;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
+        public byte[] ImageSource;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -304,6 +306,7 @@ namespace ELanguageWPF
         public const int EV_CHECK = 8;
         public const int EV_SELCHANGE = 9;
         public const int EV_NUMBER = 10;
+        public const int EV_LOAD = 11;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -332,6 +335,7 @@ namespace ELanguageWPF
         public const int K_NUMBER = 24;
         public const int K_SLIDER = 25;
         public const int K_PROGRESS = 26;
+        public const int K_IMAGE = 27;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -462,6 +466,7 @@ namespace ELanguageWPF
         public const int P_PROGRESS_FILLIMAGE = 131;
         public const int P_PROGRESS_THUMBIMAGE = 132;
         public const int P_PROGRESS_IMAGEMODE = 133;
+        public const int P_IMAGE_SOURCE = 134;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

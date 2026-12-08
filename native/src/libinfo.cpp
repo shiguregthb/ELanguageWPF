@@ -53,6 +53,10 @@ extern "C" void __cdecl Cmd_GetProgressHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetProgress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetProgress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetProgressText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetImageHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetImageSource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetImageSource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ReloadImage(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
@@ -632,6 +636,27 @@ static UNIT_PROPERTY s_progressProps[] =
     FROST_PROPS
 };
 
+static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
+
+static UNIT_PROPERTY s_imageProps[] =
+{
+    FIXED_PROPS,
+    { _WT("图片地址"), _WT("source"),   _WT("本地路径或 http(s) 网络地址"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示模式"), _WT("imageMode"),_WT("填充/适应/居中/平铺"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imageModePick },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -795,6 +820,17 @@ static EVENT_INFO2 s_numberEvents[] =
     { _WT("数值被改变"), _WT("数值框数值变化后触发"), EV_IS_VER2, 1, s_numberArgs, _SDT_NULL },
 };
 
+static EVENT_ARG_INFO2 s_boolArgs[] =
+{
+    { _WT("成功"), _WT("真=加载成功"), 0, SDT_BOOL },
+};
+
+static EVENT_INFO2 s_imageEvents[] =
+{
+    { _WT("被单击"), _WT("图片框被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+    { _WT("加载完成"), _WT("图片加载完成时触发"), EV_IS_VER2, 1, s_boolArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -954,6 +990,10 @@ static CMD_INFO s_cmds[] =
     { _WT("取进度"), _WT("GetProgress"), _WT("返回当前进度值"), -1, 0, SDT_DOUBLE, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置进度"), _WT("SetProgress"), _WT("设置当前进度值（自动限制在最小/最大值之间）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_doubleArg },
     { _WT("取进度文本"), _WT("GetProgressText"), _WT("返回进度文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取图片框句柄"), _WT("GetImageHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置图片"), _WT("SetImageSource"), _WT("设置图片地址（本地路径或 http(s)）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取图片地址"), _WT("GetImageSource"), _WT("返回当前图片地址"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("重新加载"), _WT("ReloadImage"), _WT("重新加载当前图片"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1034,6 +1074,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetProgress,
     Cmd_SetProgress,
     Cmd_GetProgressText,
+    Cmd_GetImageHandle,
+    Cmd_SetImageSource,
+    Cmd_GetImageSource,
+    Cmd_ReloadImage,
 };
 
 static const char* const s_cmdNames[] =
@@ -1114,6 +1158,10 @@ static const char* const s_cmdNames[] =
     "Cmd_GetProgress",
     "Cmd_SetProgress",
     "Cmd_GetProgressText",
+    "Cmd_GetImageHandle",
+    "Cmd_SetImageSource",
+    "Cmd_GetImageSource",
+    "Cmd_ReloadImage",
     NULL,
 };
 
@@ -1144,6 +1192,7 @@ static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 6
 static INT s_numberCmdIdx[] = { 67, 64, 65, 66 };
 static INT s_sliderCmdIdx[] = { 68, 69, 70, 71 };
 static INT s_progressCmdIdx[] = { 72, 73, 74, 75 };
+static INT s_imageBoxCmdIdx[] = { 76, 77, 78, 79 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1364,6 +1413,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_numberEvents,
         49, s_progressProps,
         Interface_Progress,
+        0, NULL,
+    },
+    {
+        _WT("WPF图片框"), _WT("WpfImage"), _WT("本地/网络图片，支持 GIF/APNG/GAF"),
+        4, s_imageBoxCmdIdx, LDT_WIN_UNIT, 1028,
+        2, s_imageEvents,
+        33, s_imageProps,
+        Interface_Image,
         0, NULL,
     },
 };

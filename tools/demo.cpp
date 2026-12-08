@@ -320,6 +320,11 @@ int main(int argc, char** argv)
     BOOL progressNativeMode = (lstrcmpA(mode, "progressnative") == 0);
     if (progressDesignMode) { design = TRUE; progressMode = TRUE; }
     if (progressNativeMode) { nativeOnly = TRUE; progressMode = TRUE; }
+    BOOL imageBoxMode = (lstrcmpA(mode, "image") == 0);
+    BOOL imageDesignMode = (lstrcmpA(mode, "imagedesign") == 0);
+    BOOL imageNativeMode = (lstrcmpA(mode, "imagenative") == 0);
+    if (imageDesignMode) { design = TRUE; imageBoxMode = TRUE; }
+    if (imageNativeMode) { nativeOnly = TRUE; imageBoxMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -789,6 +794,32 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (imageBoxMode)
+    {
+        // B12 图片框：本地 PNG / APNG / GAF / 网络 URL / 平铺
+        Make(0, host, 40, 40, 620, 430, 101, design);
+        Make(27, host, 70, 90, 220, 140, 2001, design);
+        Make(27, host, 310, 90, 220, 140, 2002, design);
+        Make(27, host, 70, 250, 220, 140, 2003, design);
+        Make(27, host, 310, 250, 220, 140, 2004, design);
+        if (!design && g_unitCount >= 5)
+        {
+            char png[260], apng[260], gaf[260], url[260];
+            GetFullPathNameA("build\\tools\\gaf-atlas.png", 260, png, NULL);
+            GetFullPathNameA("build\\tools\\progress-fill-apng.png", 260, apng, NULL);
+            GetFullPathNameA("build\\tools\\test.gaf", 260, gaf, NULL);
+            lstrcpyA(url, "http://127.0.0.1:8877/progress-thumb.png");
+            SetTextProp(27, g_units[1], 0, png);
+            SetIntProp(27, g_units[1], 1, 1);
+            SetTextProp(27, g_units[2], 0, apng);
+            SetIntProp(27, g_units[2], 1, 1);
+            SetTextProp(27, g_units[3], 0, gaf);
+            SetIntProp(27, g_units[3], 1, 1);
+            SetTextProp(27, g_units[4], 0, url);
+            SetIntProp(27, g_units[4], 1, 1);
+            Pump(2500);
         }
     }
     else if (progressMode)
@@ -1473,7 +1504,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1542,6 +1573,9 @@ int main(int argc, char** argv)
                        progressMode && design ? "demo-progress-design.bmp" :
                        progressMode && nativeOnly ? "demo-progress-native.bmp" :
                        progressMode ? "demo-progress.bmp" :
+                       imageBoxMode && design ? "demo-image-design.bmp" :
+                       imageBoxMode && nativeOnly ? "demo-image-native.bmp" :
+                       imageBoxMode ? "demo-image.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

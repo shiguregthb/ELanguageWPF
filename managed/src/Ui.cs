@@ -622,6 +622,7 @@ namespace ELanguageWPF
                 case Const.K_NUMBER: el = WithEffect(BuildNumber(c), c); break;
                 case Const.K_SLIDER: el = WithEffect(BuildSlider(c), c); break;
                 case Const.K_PROGRESS: el = WithEffect(BuildProgress(c), c); break;
+                case Const.K_IMAGE: el = WithEffect(BuildImage(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2463,6 +2464,118 @@ namespace ELanguageWPF
             return string.IsNullOrEmpty(path) ? string.Empty : path.Trim().Trim('"');
         }
 
+        private static FrameworkElement BuildImage(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.ClipToBounds = true;
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            frame.Child = content;
+
+            Image image = new Image();
+            image.Stretch = c.Prop.ImageMode == 1 ? Stretch.Uniform
+                          : c.Prop.ImageMode == 2 ? Stretch.None : Stretch.Fill;
+            image.HorizontalAlignment = HorizontalAlignment.Center;
+            image.VerticalAlignment = VerticalAlignment.Center;
+            content.Children.Add(image);
+
+            System.Windows.Shapes.Rectangle tiled = new System.Windows.Shapes.Rectangle();
+            tiled.Visibility = Visibility.Collapsed;
+            content.Children.Add(tiled);
+
+            TextBlock status = new TextBlock();
+            status.Text = "加载中…";
+            status.HorizontalAlignment = HorizontalAlignment.Center;
+            status.VerticalAlignment = VerticalAlignment.Center;
+            status.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            status.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            content.Children.Add(status);
+
+            Action<AnimatedImage> apply = delegate(AnimatedImage anim)
+            {
+                if (anim == null || anim.Frames.Count == 0)
+                {
+                    status.Text = string.IsNullOrEmpty(anim != null ? anim.Error : null)
+                        ? "无图片" : "加载失败：" + anim.Error;
+                    Raise(c.Id, Const.EV_LOAD, 0, null);
+                    return;
+                }
+                Raise(c.Id, Const.EV_LOAD, 1, null);
+                status.Visibility = Visibility.Collapsed;
+                if (c.Prop.ImageMode == 3)
+                {
+                    ImageBrush brush = new ImageBrush(anim.Frames[0]);
+                    brush.Stretch = Stretch.UniformToFill;
+                    brush.TileMode = TileMode.Tile;
+                    brush.ViewportUnits = BrushMappingMode.Absolute;
+                    brush.Viewport = new Rect(0, 0, Math.Max(8, anim.Frames[0].PixelWidth),
+                                              Math.Max(8, anim.Frames[0].PixelHeight));
+                    tiled.Fill = brush;
+                    tiled.Visibility = Visibility.Visible;
+                    if (anim.Frames.Count > 1)
+                    {
+                        int i = 0;
+                        DispatcherTimer timer = new DispatcherTimer();
+                        timer.Interval = anim.FrameDelay > TimeSpan.Zero ? anim.FrameDelay
+                                                                         : TimeSpan.FromMilliseconds(100);
+                        timer.Tick += delegate
+                        {
+                            i = (i + 1) % anim.Frames.Count;
+                            brush.ImageSource = anim.Frames[i];
+                        };
+                        timer.Start();
+                        tiled.Tag = timer;
+                    }
+                }
+                else
+                {
+                    image.Source = anim.Frames[0];
+                    if (anim.Frames.Count > 1)
+                    {
+                        int i = 0;
+                        DispatcherTimer timer = new DispatcherTimer();
+                        timer.Interval = anim.FrameDelay > TimeSpan.Zero ? anim.FrameDelay
+                                                                         : TimeSpan.FromMilliseconds(100);
+                        timer.Tick += delegate
+                        {
+                            i = (i + 1) % anim.Frames.Count;
+                            image.Source = anim.Frames[i];
+                        };
+                        timer.Start();
+                        image.Tag = timer;
+                    }
+                }
+            };
+
+            string source = TrimPath(Text.FromBytes(c.Prop.ImageSource));
+            if (source.Length == 0)
+                status.Text = "未设置图片";
+            else
+                ImageSourceLoader.Load(source, apply);
+
+            content.MouseLeftButtonUp += delegate { Raise(c.Id, Const.EV_CLICK, 0, null); };
+            return root;
+        }
+
         private static FrameworkElement BuildCombo(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -3160,6 +3273,7 @@ namespace ELanguageWPF
                 case Const.P_PROGRESS_FILLIMAGE:CopyString(ref c.Prop.ProgressFillImage, text); break;
                 case Const.P_PROGRESS_THUMBIMAGE:CopyString(ref c.Prop.ProgressThumbImage, text); break;
                 case Const.P_PROGRESS_IMAGEMODE:c.Prop.ProgressImageMode = cmd.IntValue; break;
+                case Const.P_IMAGE_SOURCE:    CopyString(ref c.Prop.ImageSource, text); break;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

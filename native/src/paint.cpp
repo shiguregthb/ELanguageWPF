@@ -299,6 +299,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_NUMBER: lstrcpynA(out, "数值框", (int)cap); break;
     case K_SLIDER: lstrcpynA(out, "滑块", (int)cap); break;
     case K_PROGRESS: lstrcpynA(out, "进度条", (int)cap); break;
+    case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     }
 }
 
@@ -887,6 +888,44 @@ static void PaintProgress(CUnit* u, HDC dc, const RECT& rc)
     }
 }
 
+static void PaintImageBox(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    bool drawn = false;
+    if (u->prop.imageSource[0])
+    {
+        char path[520];
+        lstrcpynA(path, u->prop.imageSource, sizeof(path));
+        if (lstrlenA(path) > 4 && lstrcmpiA(path + lstrlenA(path) - 4, ".bmp") == 0)
+        {
+            HBITMAP bmp = (HBITMAP)LoadImageA(NULL, path, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE);
+            if (bmp != NULL)
+            {
+                HDC mem = CreateCompatibleDC(dc);
+                HGDIOBJ old = SelectObject(mem, bmp);
+                BITMAP bm;
+                GetObject(bmp, sizeof(bm), &bm);
+                SetStretchBltMode(dc, HALFTONE);
+                StretchBlt(dc, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
+                           mem, 0, 0, bm.bmWidth, bm.bmHeight, SRCCOPY);
+                SelectObject(mem, old);
+                DeleteDC(mem);
+                DeleteObject(bmp);
+                drawn = true;
+            }
+        }
+    }
+    if (!drawn)
+    {
+        HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+        DrawTextIn(dc, rc, "图片框", RGB(140, 140, 140), f, TRUE);
+        DeleteObject(f);
+    }
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -930,6 +969,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_NUMBER: PaintNumber(u, dc, rc); break;
     case K_SLIDER: PaintSlider(u, dc, rc); break;
     case K_PROGRESS: PaintProgress(u, dc, rc); break;
+    case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:
