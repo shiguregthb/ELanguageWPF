@@ -54,7 +54,7 @@ static char s_tabPosPick[] = "上方\0" "下方\0" "左侧\0" "右侧\0" "\0";
 static char s_tabTextPick[]= "横排\0" "竖排\0" "\0";
 
 #define EFFECT_PROPS \
-    { _WT("窗口效果"),     _WT("windowEffect"),  _WT("0=无 1=投影 2=外发光 3=模糊"), \
+    { _WT("组件效果"),     _WT("windowEffect"),  _WT("0=无 1=投影 2=外发光 3=模糊"), \
       UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick }, \
     { _WT("特效颜色"),     _WT("effectColor"),   _WT("投影/发光/模糊的颜色"), \
       UD_COLOR,    _PROP_OS(OS_ALL), NULL }, \
@@ -252,6 +252,12 @@ static UNIT_PROPERTY s_labelProps[] =
     { _WT("底图模式"), _WT("imageMode"),   _WT("填充/适应/居中"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
     { _WT("磨砂"),     _WT("frost"),       _WT("底图模糊 + 半透明底色"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("模糊半径"), _WT("frostBlur"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),      _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
 };
 static UNIT_PROPERTY s_scrollProps[] =
@@ -612,7 +618,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF标签"), _WT("WpfLabel"), _WT("显示文字的标签"),
         1, s_labelCmdIdx, LDT_WIN_UNIT, 1017,
         1, s_labelEvents,
-        35, s_labelProps,
+        41, s_labelProps,
         Interface_Label,
         0, NULL,
     },

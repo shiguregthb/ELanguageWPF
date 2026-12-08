@@ -830,12 +830,18 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 18: return P_IMAGE_MODE;
         case 19: return P_LABEL_FROST;
         case 20: return P_FROST_BLUR;
-        case 21: return P_GRID_ROW;
-        case 22: return P_GRID_COL;
-        case 23: return P_GRID_ROWSPAN;
-        case 24: return P_GRID_COLSPAN;
-        case 25: return P_DOCK_EDGE;
-        case 26: return P_PAGE;
+        case 21: return P_EFFECT;
+        case 22: return P_EFFECT_COLOR;
+        case 23: return P_EFFECT_BLUR;
+        case 24: return P_EFFECT_DEPTH;
+        case 25: return P_EFFECT_DIR;
+        case 26: return P_EFFECT_OPACITY;
+        case 27: return P_GRID_ROW;
+        case 28: return P_GRID_COL;
+        case 29: return P_GRID_ROWSPAN;
+        case 30: return P_GRID_COLSPAN;
+        case 31: return P_DOCK_EDGE;
+        case 32: return P_PAGE;
         }
         break;
     case K_POPUP:
@@ -899,12 +905,18 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 18: return P_TAB_HEADER_H;
         case 19: return P_TAB_MANAGE;
         case 20: return P_TAB_NAV;
-        case 21: return P_GRID_ROW;
-        case 22: return P_GRID_COL;
-        case 23: return P_GRID_ROWSPAN;
-        case 24: return P_GRID_COLSPAN;
-        case 25: return P_DOCK_EDGE;
-        case 26: return P_PAGE;
+        case 21: return P_EFFECT;
+        case 22: return P_EFFECT_COLOR;
+        case 23: return P_EFFECT_BLUR;
+        case 24: return P_EFFECT_DEPTH;
+        case 25: return P_EFFECT_DIR;
+        case 26: return P_EFFECT_OPACITY;
+        case 27: return P_GRID_ROW;
+        case 28: return P_GRID_COL;
+        case 29: return P_GRID_ROWSPAN;
+        case 30: return P_GRID_COLSPAN;
+        case 31: return P_DOCK_EDGE;
+        case 32: return P_PAGE;
         }
         break;
     case K_EXPAND:
