@@ -1423,6 +1423,11 @@ namespace ELanguageWPF
                 case Const.P_TAB_HEADER_W:   c.Prop.TabHeaderW = cmd.IntValue; break;
                 case Const.P_TAB_HEADER_H:   c.Prop.TabHeaderH = cmd.IntValue; break;
                 case Const.P_TAB_NAV:        c.Prop.TabHeaderNav = cmd.IntValue; break;
+                case Const.P_TRANSPARENT_BG: c.Prop.LabelTransparent = cmd.IntValue; break;
+                case Const.P_LABEL_BORDERLESS: c.Prop.LabelBorderless = cmd.IntValue; break;
+                case Const.P_BORDER_WIDTH:   c.Prop.LabelBorderWidth = cmd.IntValue; break;
+                case Const.P_LABEL_FROST:    c.Prop.LabelFrost = cmd.IntValue; break;
+                case Const.P_FROST_BLUR:     c.Prop.LabelFrostBlur = cmd.IntValue; break;
                 default: return;
             }
 
