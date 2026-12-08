@@ -23,6 +23,7 @@ extern "C" void __cdecl Cmd_GetSplitHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetPopupHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetLabelHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetEditHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetPasswordHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_EditTabItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_EditMenuItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetTitle(PMDATA_INF, INT, PMDATA_INF);
@@ -317,6 +318,33 @@ static UNIT_PROPERTY s_editProps[] =
     FROST_PROPS
 };
 
+// B03 密码框：单行密码输入，掩码字符可改。
+static UNIT_PROPERTY s_passwordProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文本"),     _WT("text"),        NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("提示文字"), _WT("hint"),        _WT("文本为空时显示的提示"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),    NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),    _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),        NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),      NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("密码字符"), _WT("passwordChar"), _WT("掩码字符，默认 ●"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("只读"),     _WT("readOnly"),    NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("最大长度"), _WT("maxLength"),   _WT("字符数，0 = 不限"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),      _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), _WT("背景透明，边框保持不透明"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -501,6 +529,7 @@ static CMD_INFO s_cmds[] =
     { _WT("管理标签页"), _WT("EditTabItems"), _WT("打开标签页标题编辑器，返回标签项文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取标签句柄"), _WT("GetLabelHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取编辑框句柄"), _WT("GetEditHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取密码框句柄"), _WT("GetPasswordHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -527,6 +556,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_EditTabItems,
     Cmd_GetLabelHandle,
     Cmd_GetEditHandle,
+    Cmd_GetPasswordHandle,
 };
 
 static const char* const s_cmdNames[] =
@@ -553,6 +583,7 @@ static const char* const s_cmdNames[] =
     "Cmd_EditTabItems",
     "Cmd_GetLabelHandle",
     "Cmd_GetEditHandle",
+    "Cmd_GetPasswordHandle",
     NULL,
 };
 
@@ -574,6 +605,7 @@ static INT s_splitCmdIdx[]  = { 17 };
 static INT s_popupCmdIdx[]  = { 18 };
 static INT s_labelCmdIdx[]  = { 20 };
 static INT s_editCmdIdx[]   = { 21, 11 };   // 取编辑框句柄 / 取文本
+static INT s_passwordCmdIdx[] = { 22, 11 }; // 取密码框句柄 / 取文本
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -722,6 +754,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         2, s_editEvents,
         43, s_editProps,
         Interface_Edit,
+        0, NULL,
+    },
+    {
+        _WT("WPF密码框"), _WT("WpfPassword"), _WT("单行密码输入框"),
+        2, s_passwordCmdIdx, LDT_WIN_UNIT, 1019,
+        2, s_editEvents,
+        40, s_passwordProps,
+        Interface_Password,
         0, NULL,
     },
 };

@@ -289,6 +289,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_POPUP:  lstrcpynA(out, "弹出层", (int)cap); break;
     case K_LABEL:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "标签", (int)cap); break;
     case K_EDIT:   lstrcpynA(out, u->prop.text[0] ? u->prop.text : "编辑框", (int)cap); break;
+    case K_PASSWORD: lstrcpynA(out, "密码框", (int)cap); break;
     }
 }
 
@@ -570,6 +571,49 @@ static void PaintEdit(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintPassword(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    RECT tr = rc;
+    INT inset = u->prop.padding + (u->prop.labelBorderless ? 0 : u->prop.labelBorderWidth);
+    tr.left += inset;
+    tr.right -= inset;
+    if (tr.right < tr.left)
+        tr.right = tr.left;
+
+    const char* text = u->prop.text;
+    COLORREF color = u->prop.fg;
+    if (text[0] == 0)
+    {
+        text = u->prop.editHint[0] != 0 ? u->prop.editHint : "密码框";
+        color = RGB(160, 160, 160);
+    }
+    else
+    {
+        // 只画掩码，不画真实密码
+        static char bullets[64];
+        const char* dot = "●";
+        size_t dl = strlen(dot);
+        size_t n = strlen(text);
+        if (n > 20) n = 20;
+        size_t o = 0;
+        for (size_t i = 0; i < n && o + dl < sizeof(bullets); i++)
+        {
+            memcpy(bullets + o, dot, dl);
+            o += dl;
+        }
+        bullets[o] = 0;
+        text = bullets;
+    }
+
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    DrawTextIn(dc, tr, text, color, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -604,6 +648,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
         break;
     }
     case K_EDIT:   PaintEdit(u, dc, rc); break;
+    case K_PASSWORD: PaintPassword(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

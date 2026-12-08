@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 12
+#define ELWP_BLOB_VERSION 13
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        105
+#define ELWP_BUILD        106
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -49,7 +49,8 @@ enum ELWP_KIND
     K_SPLIT  = 14,
     K_POPUP  = 15,
     K_LABEL  = 16,
-    K_EDIT   = 17
+    K_EDIT   = 17,
+    K_PASSWORD = 18
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -144,7 +145,9 @@ enum ELWP_PROP
     P_EDIT_HINT        = 86, // 编辑框：提示文字（空文本时显示）
     P_EDIT_MULTILINE   = 87, // 编辑框：多行
     P_EDIT_READONLY    = 88, // 编辑框：只读
-    P_EDIT_MAXLEN      = 89  // 编辑框：最大字符数（0 = 不限）
+    P_EDIT_MAXLEN      = 89, // 编辑框：最大字符数（0 = 不限）
+    // v13：密码框
+    P_PWD_CHAR         = 90  // 密码框：掩码字符
 };
 
 enum ELWP_EFFECT
@@ -270,6 +273,9 @@ struct UnitBlob
     INT      editMultiline;
     INT      editReadOnly;
     INT      editMaxLength;
+
+    // ---- v13：密码框 ----
+    char     passwordChar[32];
 };
 #pragma pack(pop)
 
@@ -438,4 +444,5 @@ PFN_INTERFACE WINAPI Interface_Split(INT no);
 PFN_INTERFACE WINAPI Interface_Popup(INT no);
 PFN_INTERFACE WINAPI Interface_Label(INT no);
 PFN_INTERFACE WINAPI Interface_Edit(INT no);
+PFN_INTERFACE WINAPI Interface_Password(INT no);
 

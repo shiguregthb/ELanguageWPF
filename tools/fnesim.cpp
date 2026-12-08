@@ -588,9 +588,9 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 16));
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 16));
         }
-        else if (index == 17)
+        else if (index == 17 || index == 18)
         {
-            // B02 编辑框：回车触发「按下回车」（原生回退路径）
+            // B02 编辑框 / B03 密码框：回车触发「按下回车」（原生回退路径）
             SendMessageA(unitWnd, WM_KEYDOWN, VK_RETURN, 0);
         }
         else
@@ -611,7 +611,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("size event args");
             if (index == 3 && (g_lastArg0 != 0 || strcmp(g_lastText, "文件") != 0))
                 Fail("menu event args");
-            if (index == 17 && g_lastIndex != 1)
+            if ((index == 17 || index == 18) && g_lastIndex != 1)
                 Fail("edit enter event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }

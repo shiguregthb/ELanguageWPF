@@ -223,6 +223,8 @@ namespace ELanguageWPF
         public int EditMultiline;
         public int EditReadOnly;
         public int EditMaxLength;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] PasswordChar;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -281,6 +283,7 @@ namespace ELanguageWPF
         public const int K_POPUP = 15;
         public const int K_LABEL = 16;
         public const int K_EDIT = 17;
+        public const int K_PASSWORD = 18;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -367,6 +370,7 @@ namespace ELanguageWPF
         public const int P_EDIT_MULTILINE = 87;
         public const int P_EDIT_READONLY = 88;
         public const int P_EDIT_MAXLEN = 89;
+        public const int P_PWD_CHAR = 90;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

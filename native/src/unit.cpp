@@ -302,6 +302,11 @@ static BOOL IsLayoutKind(INT kind)
     return kind >= K_GRID && kind <= K_CANVAS;
 }
 
+static BOOL IsEditKind(INT kind)
+{
+    return kind == K_EDIT || kind == K_PASSWORD;
+}
+
 // ---------------------------------------------------------------------------
 // 默认值 / 属性映射
 
@@ -423,6 +428,7 @@ static void ClampProps(CUnit* u)
     u->prop.editReadOnly = u->prop.editReadOnly ? 1 : 0;
     if (u->prop.editMaxLength < 0) u->prop.editMaxLength = 0;
     if (u->prop.editMaxLength > 65535) u->prop.editMaxLength = 65535;
+    ClampText(u->prop.passwordChar, sizeof(u->prop.passwordChar));
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -603,6 +609,22 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.editMultiline = 0;
         u->prop.editReadOnly = 0;
         u->prop.editMaxLength = 0;
+        break;
+    case K_PASSWORD:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.textAlign = 0;
+        u->prop.textValign = 1;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.editMultiline = 0;
+        u->prop.editReadOnly = 0;
+        u->prop.editMaxLength = 0;
+        CopyGbk(u->prop.passwordChar, sizeof(u->prop.passwordChar), "●");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -926,6 +948,43 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 34: return P_FROST_BLUR;
         }
         break;
+    case K_PASSWORD:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_EDIT_HINT;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_PWD_CHAR;
+        case 7: return P_EDIT_READONLY;
+        case 8: return P_EDIT_MAXLEN;
+        case 9: return P_BG;
+        case 10: return P_BORDER;
+        case 11: return P_RADIUS;
+        case 12: return P_PADDING;
+        case 13: return P_MENU_OPACITY;
+        case 14: return P_DPI_SCALE;
+        case 15: return P_LABEL_BORDERLESS;
+        case 16: return P_BORDER_WIDTH;
+        case 17: return P_EFFECT;
+        case 18: return P_EFFECT_COLOR;
+        case 19: return P_EFFECT_BLUR;
+        case 20: return P_EFFECT_DEPTH;
+        case 21: return P_EFFECT_DIR;
+        case 22: return P_EFFECT_OPACITY;
+        case 23: return P_GRID_ROW;
+        case 24: return P_GRID_COL;
+        case 25: return P_GRID_ROWSPAN;
+        case 26: return P_GRID_COLSPAN;
+        case 27: return P_DOCK_EDGE;
+        case 28: return P_PAGE;
+        case 29: return P_TRANSPARENT_BG;
+        case 30: return P_LABEL_FROST;
+        case 31: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1144,6 +1203,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_EDIT_MULTILINE: v->m_bool = u->prop.editMultiline ? TRUE : FALSE; return TRUE;
     case P_EDIT_READONLY:  v->m_bool = u->prop.editReadOnly ? TRUE : FALSE; return TRUE;
     case P_EDIT_MAXLEN:    v->m_int = u->prop.editMaxLength; return TRUE;
+    case P_PWD_CHAR:       v->m_szText = u->prop.passwordChar; return TRUE;
     }
     return FALSE;
 }
@@ -1270,6 +1330,23 @@ static void UpdateEditHint(CUnit* u)
 
 static WNDPROC s_editOldProc = NULL;
 
+static void ApplyPasswordChar(CUnit* u)
+{
+    if (u == NULL || u->editHwnd == NULL)
+        return;
+    WCHAR w[8];
+    w[0] = 0;
+    if (u->prop.passwordChar[0] != 0)
+        MultiByteToWideChar(936, 0, u->prop.passwordChar, -1, w, 8);
+    if (w[0] == 0)
+        w[0] = 0x25CF;   // ●
+    // 标准 EDIT 在部分系统上对非 ASCII 掩码字符显示为乱码，原生回退统一用 *
+    if (w[0] < 0x20 || w[0] > 0x7E)
+        w[0] = '*';
+    SendMessageW(u->editHwnd, EM_SETPASSWORDCHAR, (WPARAM)w[0], 0);
+    InvalidateRect(u->editHwnd, NULL, TRUE);
+}
+
 // 标准 EDIT 子窗口过程：把回车转成「按下回车」事件（多行需 Ctrl+回车）。
 static LRESULT CALLBACK EditChildProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -1300,10 +1377,13 @@ static void EnsureEditChild(CUnit* u)
         return;
 
     DWORD style = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL;
-    if (u->prop.editMultiline)
+    BOOL password = (u->kind == K_PASSWORD) ? TRUE : FALSE;
+    if (!password && u->prop.editMultiline)
         style |= ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | ES_WANTRETURN;
-    if (u->prop.textAlign == 1)      style |= ES_CENTER;
-    else if (u->prop.textAlign == 2) style |= ES_RIGHT;
+    if (!password && u->prop.textAlign == 1)      style |= ES_CENTER;
+    else if (!password && u->prop.textAlign == 2) style |= ES_RIGHT;
+    if (password)
+        style |= ES_PASSWORD;
     if (u->prop.editReadOnly)
         style |= ES_READONLY;
 
@@ -1351,17 +1431,30 @@ static void UpdateEditChild(CUnit* u)
     }
 
     DWORD style = (DWORD)GetWindowLongPtrA(u->editHwnd, GWL_STYLE);
-    BOOL curMulti  = (style & ES_MULTILINE) ? TRUE : FALSE;
-    BOOL curCenter = (style & ES_CENTER) ? TRUE : FALSE;
-    BOOL curRight  = (style & ES_RIGHT) ? TRUE : FALSE;
-    BOOL wantMulti  = u->prop.editMultiline ? TRUE : FALSE;
-    BOOL wantCenter = u->prop.textAlign == 1 ? TRUE : FALSE;
-    BOOL wantRight  = u->prop.textAlign == 2 ? TRUE : FALSE;
-    if (curMulti != wantMulti || curCenter != wantCenter || curRight != wantRight)
+    BOOL password = (u->kind == K_PASSWORD) ? TRUE : FALSE;
+    if (password)
     {
-        DestroyEditChild(u);
-        EnsureEditChild(u);
-        return;
+        if (style & ES_MULTILINE)
+        {
+            DestroyEditChild(u);
+            EnsureEditChild(u);
+            return;
+        }
+    }
+    else
+    {
+        BOOL curMulti  = (style & ES_MULTILINE) ? TRUE : FALSE;
+        BOOL curCenter = (style & ES_CENTER) ? TRUE : FALSE;
+        BOOL curRight  = (style & ES_RIGHT) ? TRUE : FALSE;
+        BOOL wantMulti  = u->prop.editMultiline ? TRUE : FALSE;
+        BOOL wantCenter = u->prop.textAlign == 1 ? TRUE : FALSE;
+        BOOL wantRight  = u->prop.textAlign == 2 ? TRUE : FALSE;
+        if (curMulti != wantMulti || curCenter != wantCenter || curRight != wantRight)
+        {
+            DestroyEditChild(u);
+            EnsureEditChild(u);
+            return;
+        }
     }
 
     if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
@@ -1389,6 +1482,8 @@ static void UpdateEditChild(CUnit* u)
     u->editBrush = CreateSolidBrush(EditBackColor(u));
 
     SendMessageA(u->editHwnd, EM_SETREADONLY, u->prop.editReadOnly ? TRUE : FALSE, 0);
+    if (password)
+        ApplyPasswordChar(u);
     WPARAM limit = u->prop.editMaxLength > 0 ? (WPARAM)u->prop.editMaxLength : (WPARAM)0x7FFFFFFE;
     SendMessageA(u->editHwnd, EM_SETLIMITTEXT, limit, 0);
 
@@ -1578,13 +1673,17 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_EDIT_MULTILINE: u->prop.editMultiline = v->m_bool ? 1 : 0; ival = u->prop.editMultiline; break;
     case P_EDIT_READONLY:  u->prop.editReadOnly = v->m_bool ? 1 : 0; ival = u->prop.editReadOnly; break;
     case P_EDIT_MAXLEN:    u->prop.editMaxLength = v->m_int; ival = u->prop.editMaxLength; break;
+    case P_PWD_CHAR:
+        text = v->m_szText;
+        CopyGbk(u->prop.passwordChar, sizeof(u->prop.passwordChar), text);
+        break;
     default:
         return FALSE;
     }
 
     ClampProps(u);
 
-    if (u->kind == K_EDIT)
+    if (IsEditKind(u->kind))
         UpdateEditChild(u);
 
     if (u->bridgeId != 0)
@@ -1770,7 +1869,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_TEXT:
-        if (u->kind == K_EDIT)
+        if (IsEditKind(u->kind))
         {
             CopyGbk(u->prop.text, sizeof(u->prop.text), p->text ? p->text : "");
             if (u->editHwnd != NULL)
@@ -1787,7 +1886,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_ENTER:
-        if (u->kind == K_EDIT)
+        if (IsEditKind(u->kind))
             FireEvent(u, 1, 0, NULL, NULL);
         break;
     }
@@ -1870,7 +1969,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         {
             if (u->bridgeId)
                 BridgeGeometry(u);
-            if (u->kind == K_EDIT)
+            if (u->kind == K_EDIT || u->kind == K_PASSWORD)
                 PositionEditChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
@@ -1881,7 +1980,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         return 0;
 
     case WM_COMMAND:
-        if (u != NULL && u->kind == K_EDIT && u->editHwnd != NULL &&
+        if (u != NULL && IsEditKind(u->kind) && u->editHwnd != NULL &&
             (HWND)lParam == u->editHwnd && HIWORD(wParam) == EN_CHANGE)
         {
             if (!u->suppressEditEvent)
@@ -1898,7 +1997,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         break;
 
     case WM_CTLCOLORSTATIC:
-        if (u != NULL && u->kind == K_EDIT && u->editHintWnd != NULL &&
+        if (u != NULL && IsEditKind(u->kind) && u->editHintWnd != NULL &&
             (HWND)lParam == u->editHintWnd)
         {
             HDC dc = (HDC)wParam;
@@ -1911,7 +2010,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         break;
 
     case WM_CTLCOLOREDIT:
-        if (u != NULL && u->kind == K_EDIT && u->editHwnd != NULL &&
+        if (u != NULL && IsEditKind(u->kind) && u->editHwnd != NULL &&
             (HWND)lParam == u->editHwnd)
         {
             HDC dc = (HDC)wParam;
@@ -2118,6 +2217,11 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             return 0;
         }
         if (u && u->kind == K_EDIT && wParam == VK_RETURN)
+        {
+            FireEvent(u, 1, 0, NULL, NULL);
+            return 0;
+        }
+        if (u && u->kind == K_PASSWORD && wParam == VK_RETURN)
         {
             FireEvent(u, 1, 0, NULL, NULL);
             return 0;
@@ -2707,7 +2811,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
 
     RegisterUnit(u);
 
-    if (kind == K_EDIT && !blInDesignMode)
+    if (IsEditKind(kind) && !blInDesignMode)
         EnsureEditChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
@@ -2916,6 +3020,12 @@ static HUNIT WINAPI Create_Edit(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle
     return CreateUnitCommon(K_EDIT, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Password(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_PASSWORD, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -3058,6 +3168,8 @@ static INT WINAPI Receiver_Label(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 120, 28); }
 static INT WINAPI Receiver_Edit(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 180, 30); }
+static INT WINAPI Receiver_Password(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 180, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -3113,6 +3225,8 @@ PFN_INTERFACE WINAPI Interface_Label(INT no)
 { return MakeInterface(no, Create_Label, (PFN_INTERFACE)Receiver_Label); }
 PFN_INTERFACE WINAPI Interface_Edit(INT no)
 { return MakeInterface(no, Create_Edit, (PFN_INTERFACE)Receiver_Edit); }
+PFN_INTERFACE WINAPI Interface_Password(INT no)
+{ return MakeInterface(no, Create_Password, (PFN_INTERFACE)Receiver_Password); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -3581,6 +3695,14 @@ extern "C" void __cdecl Cmd_GetLabelHandle(PMDATA_INF pRet, INT nArgCount, PMDAT
 }
 
 extern "C" void __cdecl Cmd_GetEditHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetPasswordHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);

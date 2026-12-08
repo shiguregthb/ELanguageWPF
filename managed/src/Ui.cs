@@ -604,6 +604,7 @@ namespace ELanguageWPF
                 case Const.K_POPUP:  el = WithEffect(BuildPopup(c), c); break;
                 case Const.K_LABEL:  el = WithEffect(BuildLabel(c), c); break;
                 case Const.K_EDIT:   el = WithEffect(BuildEdit(c), c); break;
+                case Const.K_PASSWORD: el = WithEffect(BuildPassword(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -1375,6 +1376,100 @@ namespace ELanguageWPF
             return root;
         }
 
+        // B03 密码框：PasswordBox + 外层 Border；掩码字符可改，取文本返回真实密码。
+        private static FrameworkElement BuildPassword(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            bool transparentBg = c.Prop.LabelTransparent != 0;
+            bool frost = c.Prop.LabelFrost != 0;
+            if (frost)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (transparentBg)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            frame.Child = content;
+
+            PasswordBox pb = new PasswordBox();
+            pb.Password = Text.FromBytes(c.Prop.Text);
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                pb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { pb.FontFamily = UiFont; }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            pb.FontSize = size;
+            pb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            pb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            pb.Foreground = new SolidColorBrush(fg);
+            pb.Background = Brushes.Transparent;
+            pb.BorderThickness = new Thickness(0);
+            pb.Padding = new Thickness(0);
+            pb.Margin = new Thickness(0);
+            pb.MaxLength = Math.Max(0, c.Prop.EditMaxLength);
+            // WPF PasswordBox 没有 IsReadOnly：只读时取消焦点/命中测试，保留显示。
+            bool readOnly = c.Prop.EditReadOnly != 0;
+            pb.Focusable = !readOnly;
+            pb.IsHitTestVisible = !readOnly;
+            pb.VerticalContentAlignment = VerticalAlignment.Center;
+            string pwdChar = Text.FromBytes(c.Prop.PasswordChar);
+            pb.PasswordChar = string.IsNullOrEmpty(pwdChar) ? '●' : pwdChar[0];
+            content.Children.Add(pb);
+
+            TextBlock hint = null;
+            string hintText = Text.FromBytes(c.Prop.EditHint);
+            if (!string.IsNullOrEmpty(hintText))
+            {
+                hint = new TextBlock();
+                hint.Text = hintText;
+                hint.FontFamily = pb.FontFamily;
+                hint.FontSize = size;
+                hint.FontStyle = pb.FontStyle;
+                hint.Foreground = new SolidColorBrush(Color.FromRgb(150, 150, 150));
+                hint.TextTrimming = TextTrimming.CharacterEllipsis;
+                hint.VerticalAlignment = VerticalAlignment.Center;
+                hint.IsHitTestVisible = false;
+                hint.Visibility = pb.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                content.Children.Add(hint);
+            }
+
+            pb.PasswordChanged += delegate
+            {
+                CopyString(ref c.Prop.Text, pb.Password);
+                if (hint != null)
+                    hint.Visibility = pb.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                Raise(c.Id, Const.EV_TEXT, 0, pb.Password);
+            };
+            pb.KeyDown += delegate(object s, KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    Raise(c.Id, Const.EV_ENTER, 0, null);
+                    e.Handled = true;
+                }
+            };
+
+            return root;
+        }
+
         private static FrameworkElement BuildButton(Comp c)
         {
             Grid root = new Grid();
@@ -1740,6 +1835,7 @@ namespace ELanguageWPF
                 case Const.P_EDIT_MULTILINE: c.Prop.EditMultiline = cmd.IntValue; break;
                 case Const.P_EDIT_READONLY:  c.Prop.EditReadOnly = cmd.IntValue; break;
                 case Const.P_EDIT_MAXLEN:    c.Prop.EditMaxLength = cmd.IntValue; break;
+                case Const.P_PWD_CHAR:       CopyString(ref c.Prop.PasswordChar, text); break;
                 default: return;
             }
 

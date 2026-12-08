@@ -193,6 +193,11 @@ int main(int argc, char** argv)
     BOOL labelMode = (lstrcmpA(mode, "label") == 0);
     BOOL editMode = (lstrcmpA(mode, "edit") == 0);
     BOOL frostMode = (lstrcmpA(mode, "frost") == 0);
+    BOOL pwdMode = (lstrcmpA(mode, "pwd") == 0);
+    BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
+    BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
+    if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
+    if (pwdNativeMode) { nativeOnly = TRUE; pwdMode = TRUE; }
     BOOL editDesignMode = (lstrcmpA(mode, "editdesign") == 0);
     BOOL editNativeMode = (lstrcmpA(mode, "editnative") == 0);
     if (editDesignMode) { design = TRUE; editMode = TRUE; }
@@ -442,8 +447,47 @@ int main(int argc, char** argv)
             SetIntProp(17, g_units[7], 19, 2);         // 边框粗细
         }
     }
-    else if (frostMode)
+    else if (pwdMode)
     {
+        // B03 密码框：掩码 / 提示文字 / 只读 / 最大长度 / 透明背景 / 磨砂
+        Make(0, host, 40, 40, 660, 470, 101, design);
+        Make(18, host, 70, 100, 420, 36, 801, design);
+        Make(18, host, 70, 150, 420, 36, 802, design);
+        Make(18, host, 70, 200, 200, 36, 803, design);
+        Make(18, host, 290, 200, 200, 36, 804, design);
+        Make(18, host, 70, 250, 420, 36, 805, design);
+        Make(16, host, 70, 300, 420, 70, 806, design);
+        Make(18, host, 90, 315, 380, 40, 807, design);
+        if (!design && g_unitCount >= 8)
+        {
+            SetTextProp(18, g_units[1], 0, "abc123");
+            SetIntProp(18, g_units[1], 3, 16);
+
+            SetTextProp(18, g_units[2], 1, "请输入密码");
+
+            SetTextProp(18, g_units[3], 0, "不可编辑");
+            SetBoolProp(18, g_units[3], 7, TRUE);      // 只读
+            SetIntProp(18, g_units[3], 9, RGB(244, 244, 244));
+
+            SetTextProp(18, g_units[4], 1, "最多 6 位");
+            SetIntProp(18, g_units[4], 8, 6);          // 最大长度
+
+            SetTextProp(18, g_units[5], 0, "透明背景密码框");
+            SetBoolProp(18, g_units[5], 29, TRUE);     // 透明背景
+            SetIntProp(18, g_units[5], 10, RGB(30, 111, 184));
+            SetIntProp(18, g_units[5], 16, 2);         // 边框粗细
+
+            SetTextProp(16, g_units[6], 0, "磨砂背景 PASSWORD 0123456789");
+            SetIntProp(16, g_units[6], 2, 28);
+            SetIntProp(16, g_units[6], 6, 1);
+
+            SetTextProp(18, g_units[7], 0, "磨砂密码");
+            SetIntProp(18, g_units[7], 3, 18);
+            SetBoolProp(18, g_units[7], 30, TRUE);     // 磨砂
+            SetIntProp(18, g_units[7], 31, 12);
+        }
+    }
+    else if (frostMode)    {
         // 磨砂：先铺大号文字作为背景，再在文字上叠磨砂组件
         Make(0, host, 40, 40, 700, 480, 101, design);
         Make(16, host, 70, 80, 560, 90, 701, design);
@@ -738,7 +782,35 @@ int main(int argc, char** argv)
         Pump(300);
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode)
+    if (pwdMode && !design && g_unitCount >= 3)
+    {
+        RECT er;
+        GetWindowRect((HWND)g_units[2], &er);
+        SetCursorPos((er.left + er.right) / 2, (er.top + er.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(250);
+        const char* keys = "123456";
+        for (const char* k = keys; *k; k++)
+        {
+            INPUT in;
+            ZeroMemory(&in, sizeof(in));
+            in.type = INPUT_KEYBOARD;
+            in.ki.wVk = 0;
+            in.ki.wScan = (WORD)(unsigned char)*k;
+            in.ki.dwFlags = KEYEVENTF_UNICODE;
+            SendInput(1, &in, sizeof(in));
+            in.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+            SendInput(1, &in, sizeof(in));
+            Pump(40);
+        }
+        Pump(300);
+    }
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -790,6 +862,9 @@ int main(int argc, char** argv)
                        editMode && nativeOnly ? "demo-edit-native.bmp" :
                        editMode ? "demo-edit.bmp" :
                        frostMode ? "demo-frost.bmp" :
+                       pwdMode && design ? "demo-pwd-design.bmp" :
+                       pwdMode && nativeOnly ? "demo-pwd-native.bmp" :
+                       pwdMode ? "demo-pwd.bmp" :
                        scrollMode ? "demo-scroll.bmp" :
                        borderMode ? "demo-border.bmp" :
                        alignMode ? "demo-align.bmp" :
