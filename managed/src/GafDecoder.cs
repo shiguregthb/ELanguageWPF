@@ -193,6 +193,72 @@ namespace ELanguageWPF
             return result;
         }
 
+        public static List<string> GetAtlasSources(string path)
+        {
+            List<string> result = new List<string>();
+            try
+            {
+                using (BinaryReader r = new BinaryReader(File.OpenRead(path), Encoding.UTF8))
+                {
+                    if (r.ReadByte() != 'F' || r.ReadByte() != 'A' || r.ReadByte() != 'G')
+                        return result;
+                    r.ReadByte();
+                    r.ReadByte(); r.ReadByte();
+                    r.ReadInt32();
+                    ReadScale(r); ReadScale(r);
+                    while (r.BaseStream.Position + 6 <= r.BaseStream.Length)
+                    {
+                        long start = r.BaseStream.Position;
+                        short tag = r.ReadInt16();
+                        int len = r.ReadInt32();
+                        if (tag == 0) break;
+                        long end = start + 6 + len;
+                        if (end > r.BaseStream.Length) end = r.BaseStream.Length;
+                        if (tag == 13)
+                            CollectTimelineSources(r, end, result);
+                        else if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
+                            ReadAtlasPaths(r, tag, result);
+                        r.BaseStream.Position = end;
+                    }
+                }
+            }
+            catch { }
+            List<string> unique = new List<string>();
+            foreach (string s in result)
+                if (!unique.Contains(s)) unique.Add(s);
+            return unique;
+        }
+
+        private static void CollectTimelineSources(BinaryReader r, long end, List<string> sources)
+        {
+            r.ReadInt32(); r.ReadInt32();
+            r.ReadSingle(); r.ReadSingle(); r.ReadSingle(); r.ReadSingle();
+            r.ReadSingle(); r.ReadSingle();
+            if (r.ReadByte() != 0) ReadString(r);
+            while (r.BaseStream.Position + 6 <= end)
+            {
+                long start = r.BaseStream.Position;
+                short tag = r.ReadInt16();
+                int len = r.ReadInt32();
+                if (tag == 0) break;
+                long tagEnd = start + 6 + len;
+                if (tagEnd > end) tagEnd = end;
+                if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
+                    ReadAtlasPaths(r, tag, sources);
+                else if (tag == 13)
+                    CollectTimelineSources(r, tagEnd, sources);
+                r.BaseStream.Position = tagEnd;
+            }
+        }
+
+        private static void ReadAtlasPaths(BinaryReader r, short tag, List<string> paths)
+        {
+            List<AtlasSource> tmp = new List<AtlasSource>();
+            ReadAtlas(r, tag, new List<AtlasElement>(), tmp);
+            foreach (AtlasSource s in tmp)
+                if (!string.IsNullOrEmpty(s.Path)) paths.Add(s.Path);
+        }
+
         private static void ParseTimeline(BinaryReader r, long end, List<Timeline> timelines)
         {
             Timeline tl = new Timeline();

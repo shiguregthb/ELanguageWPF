@@ -810,7 +810,7 @@ int main(int argc, char** argv)
             GetFullPathNameA("build\\tools\\gaf-atlas.png", 260, png, NULL);
             GetFullPathNameA("build\\tools\\progress-fill-apng.png", 260, apng, NULL);
             GetFullPathNameA("build\\tools\\test.gaf", 260, gaf, NULL);
-            lstrcpyA(url, "http://127.0.0.1:8877/progress-thumb.png");
+            lstrcpyA(url, "http://127.0.0.1:8877/test.gaf");
             SetTextProp(27, g_units[1], 0, png);
             SetIntProp(27, g_units[1], 1, 1);
             SetTextProp(27, g_units[2], 0, apng);
