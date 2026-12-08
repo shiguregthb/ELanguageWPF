@@ -583,6 +583,12 @@ static void ClampProps(CUnit* u)
     if (u->prop.sepThickness < 1) u->prop.sepThickness = 1;
     if (u->prop.sepThickness > 64) u->prop.sepThickness = 64;
     u->prop.sepOrient = u->prop.sepOrient ? 1 : 0;
+    ClampText(u->prop.dateText, sizeof(u->prop.dateText));
+    ClampText(u->prop.dateFormat, sizeof(u->prop.dateFormat));
+    ClampText(u->prop.dateMin, sizeof(u->prop.dateMin));
+    ClampText(u->prop.dateMax, sizeof(u->prop.dateMax));
+    u->prop.dateShowWeek = u->prop.dateShowWeek ? 1 : 0;
+    u->prop.dateEditable = u->prop.dateEditable ? 1 : 0;
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
@@ -953,6 +959,22 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.sepOrient = 0;
         u->prop.sepThickness = 1;
         u->prop.sepColor = RGB(196, 196, 196);
+        break;
+    case K_DATE:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.dateShowWeek = 0;
+        u->prop.dateEditable = 1;
+        CopyGbk(u->prop.dateText, sizeof(u->prop.dateText), "2026-12-09");
+        CopyGbk(u->prop.dateFormat, sizeof(u->prop.dateFormat), "yyyy-MM-dd");
+        CopyGbk(u->prop.dateMin, sizeof(u->prop.dateMin), "1900-01-01");
+        CopyGbk(u->prop.dateMax, sizeof(u->prop.dateMax), "2100-12-31");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1760,6 +1782,29 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 14: return P_PAGE;
         }
         break;
+    case K_DATE:
+        switch (idx)
+        {
+        case 0: return P_DATE_TEXT;
+        case 1: return P_DATE_FORMAT;
+        case 2: return P_DATE_MIN;
+        case 3: return P_DATE_MAX;
+        case 4: return P_DATE_SHOWWEEK;
+        case 5: return P_DATE_EDITABLE;
+        case 6: return P_BG;
+        case 7: return P_BORDER;
+        case 8: return P_RADIUS;
+        case 9: return P_PADDING;
+        case 10: return P_MENU_OPACITY;
+        case 11: return P_DPI_SCALE;
+        case 12: return P_GRID_ROW;
+        case 13: return P_GRID_COL;
+        case 14: return P_GRID_ROWSPAN;
+        case 15: return P_GRID_COLSPAN;
+        case 16: return P_DOCK_EDGE;
+        case 17: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2019,6 +2064,12 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SEP_ORIENT:     v->m_int = u->prop.sepOrient; return TRUE;
     case P_SEP_THICKNESS:  v->m_int = u->prop.sepThickness; return TRUE;
     case P_SEP_COLOR:      v->m_clr = u->prop.sepColor; return TRUE;
+    case P_DATE_TEXT:      v->m_szText = u->prop.dateText; return TRUE;
+    case P_DATE_FORMAT:    v->m_szText = u->prop.dateFormat; return TRUE;
+    case P_DATE_MIN:       v->m_szText = u->prop.dateMin; return TRUE;
+    case P_DATE_MAX:       v->m_szText = u->prop.dateMax; return TRUE;
+    case P_DATE_SHOWWEEK:  v->m_bool = u->prop.dateShowWeek ? TRUE : FALSE; return TRUE;
+    case P_DATE_EDITABLE:  v->m_bool = u->prop.dateEditable ? TRUE : FALSE; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -2854,6 +2905,51 @@ static void DestroyTipChild(CUnit* u)
 
 static void UpdateTipChild(CUnit* u);
 
+static void PositionDateChild(CUnit* u)
+{
+    if (u == NULL || u->dateHwnd == NULL) return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->dateHwnd, NULL, 0, 0, rc.right, rc.bottom,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void DestroyDateChild(CUnit* u)
+{
+    if (u != NULL && u->dateHwnd != NULL)
+    {
+        DestroyWindow(u->dateHwnd);
+        u->dateHwnd = NULL;
+    }
+}
+
+static void UpdateDateChild(CUnit* u)
+{
+    if (u == NULL) return;
+    if (u->dateHwnd == NULL)
+    {
+        if (u->design) return;
+        u->dateHwnd = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_CENTER | SS_NOPREFIX,
+                                      0, 0, 10, 10, u->hwnd, (HMENU)(UINT_PTR)10, SelfModule(), NULL);
+    }
+    if (u->dateHwnd == NULL) return;
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    LOGFONTW lf;
+    ZeroMemory(&lf, sizeof(lf));
+    lf.lfHeight = -u->prop.fontSize;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lstrcpyW(lf.lfFaceName, L"Microsoft YaHei");
+    u->editFont = CreateFontIndirectW(&lf);
+    if (u->editFont != NULL)
+        SendMessageW(u->dateHwnd, WM_SETFONT, (WPARAM)u->editFont, TRUE);
+    WCHAR w[64];
+    w[0] = 0;
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.dateText, -1, w, 64);
+    SetWindowTextW(u->dateHwnd, w);
+    ShowWindow(u->dateHwnd, (!u->design && !u->bridgeReady) ? SW_SHOW : SW_HIDE);
+    PositionDateChild(u);
+}
+
 static void EnsureTipChild(CUnit* u)
 {
     if (u == NULL || u->design || u->tipHwnd != NULL)
@@ -3165,6 +3261,24 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SEP_ORIENT:     u->prop.sepOrient = v->m_int ? 1 : 0; ival = u->prop.sepOrient; break;
     case P_SEP_THICKNESS:  u->prop.sepThickness = v->m_int; ival = u->prop.sepThickness; break;
     case P_SEP_COLOR:      u->prop.sepColor = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_DATE_TEXT:
+        text = v->m_szText;
+        CopyApiText(u->prop.dateText, sizeof(u->prop.dateText), text);
+        break;
+    case P_DATE_FORMAT:
+        text = v->m_szText;
+        CopyApiText(u->prop.dateFormat, sizeof(u->prop.dateFormat), text);
+        break;
+    case P_DATE_MIN:
+        text = v->m_szText;
+        CopyApiText(u->prop.dateMin, sizeof(u->prop.dateMin), text);
+        break;
+    case P_DATE_MAX:
+        text = v->m_szText;
+        CopyApiText(u->prop.dateMax, sizeof(u->prop.dateMax), text);
+        break;
+    case P_DATE_SHOWWEEK:  u->prop.dateShowWeek = v->m_bool ? 1 : 0; ival = u->prop.dateShowWeek; break;
+    case P_DATE_EDITABLE:  u->prop.dateEditable = v->m_bool ? 1 : 0; ival = u->prop.dateEditable; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -3526,6 +3640,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 PositionLinkChild(u);
             if (u->kind == K_TIP)
                 PositionTipChild(u);
+            if (u->kind == K_DATE)
+                PositionDateChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -3952,6 +4068,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             DestroyImageChild(u);
             DestroyLinkChild(u);
             DestroyTipChild(u);
+            DestroyDateChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -4498,6 +4615,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureLinkChild(u);
     if (kind == K_TIP && !blInDesignMode)
         EnsureTipChild(u);
+    if (kind == K_DATE && !blInDesignMode)
+        UpdateDateChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -4783,6 +4902,12 @@ static HUNIT WINAPI Create_Separator(LPBYTE pAllData, INT nAllDataSize, DWORD dw
     return CreateUnitCommon(K_SEPARATOR, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Date(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_DATE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -4951,6 +5076,8 @@ static INT WINAPI Receiver_Tip(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Separator(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Date(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -5032,6 +5159,8 @@ PFN_INTERFACE WINAPI Interface_Tip(INT no)
 { return MakeInterface(no, Create_Tip, (PFN_INTERFACE)Receiver_Tip); }
 PFN_INTERFACE WINAPI Interface_Separator(INT no)
 { return MakeInterface(no, Create_Separator, (PFN_INTERFACE)Receiver_Separator); }
+PFN_INTERFACE WINAPI Interface_Date(INT no)
+{ return MakeInterface(no, Create_Date, (PFN_INTERFACE)Receiver_Date); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -6264,6 +6393,39 @@ extern "C" void __cdecl Cmd_GetSeparatorHandle(PMDATA_INF pRet, INT nArgCount, P
     CUnit* u = UnitFromArg(pArgInf);
     pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
     pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetDateHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_pText = CloneGbkText(u && u->kind == K_DATE ? u->prop.dateText : "");
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_SetDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_DATE) return;
+    CopyApiText(u->prop.dateText, sizeof(u->prop.dateText), CmdTextArg(nArgCount, pArgInf));
+    UpdateDateChild(u);
+    if (u->bridgeId) BridgeSet(u, P_DATE_TEXT, 0, u->prop.dateText);
+}
+
+extern "C" void __cdecl Cmd_OpenDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet; (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u && u->bridgeId) BridgeSet(u, P_DATE_OPEN, 1, "");
 }
 
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

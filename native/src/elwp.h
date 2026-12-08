@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 26
+#define ELWP_BLOB_VERSION 27
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        145
+#define ELWP_BUILD        146
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -62,7 +62,8 @@ enum ELWP_KIND
     K_IMAGE = 27,
     K_LINK = 28,
     K_TIP = 29,
-    K_SEPARATOR = 30
+    K_SEPARATOR = 30,
+    K_DATE = 31
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -218,7 +219,14 @@ enum ELWP_PROP
     P_TIP_VISIBLE     = 143,
     P_SEP_ORIENT      = 144,
     P_SEP_THICKNESS   = 145,
-    P_SEP_COLOR       = 146
+    P_SEP_COLOR       = 146,
+    P_DATE_TEXT       = 147,
+    P_DATE_FORMAT     = 148,
+    P_DATE_MIN        = 149,
+    P_DATE_MAX        = 150,
+    P_DATE_SHOWWEEK   = 151,
+    P_DATE_EDITABLE   = 152,
+    P_DATE_OPEN       = 153
 };
 
 enum ELWP_EFFECT
@@ -408,6 +416,14 @@ struct UnitBlob
     INT      sepOrient;
     INT      sepThickness;
     COLORREF sepColor;
+
+    // ---- v27：日期选择 ----
+    char     dateText[32];
+    char     dateFormat[64];
+    char     dateMin[32];
+    char     dateMax[32];
+    INT      dateShowWeek;
+    INT      dateEditable;
 };
 #pragma pack(pop)
 
@@ -451,6 +467,7 @@ struct CUnit
     HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HWND      tipHwnd;      // 提示：原生回退用的 STATIC
+    HWND      dateHwnd;     // 日期选择：原生回退用的 STATIC
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -607,4 +624,5 @@ PFN_INTERFACE WINAPI Interface_Image(INT no);
 PFN_INTERFACE WINAPI Interface_Link(INT no);
 PFN_INTERFACE WINAPI Interface_Tip(INT no);
 PFN_INTERFACE WINAPI Interface_Separator(INT no);
+PFN_INTERFACE WINAPI Interface_Date(INT no);
 

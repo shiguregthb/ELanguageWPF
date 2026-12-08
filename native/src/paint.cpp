@@ -303,6 +303,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
     case K_SEPARATOR: lstrcpynA(out, "分隔线", (int)cap); break;
+    case K_DATE: lstrcpynA(out, "2026-12-09", (int)cap); break;
     }
 }
 
@@ -982,6 +983,22 @@ static void PaintSeparator(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(line);
 }
 
+static void PaintDate(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+    HFONT f = MakeFont(u->prop.fontSize, 0);
+    RECT tr = rc;
+    tr.left += u->prop.padding;
+    tr.right -= u->prop.padding;
+    DrawTextIn(dc, tr, u->prop.dateText, u->prop.fg, f, TRUE);
+    RECT ar = rc;
+    ar.left = ar.right - 18;
+    DrawTextIn(dc, ar, "v", u->prop.fg, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -1029,6 +1046,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_LINK: PaintLink(u, dc, rc); break;
     case K_TIP: PaintTip(u, dc, rc); break;
     case K_SEPARATOR: PaintSeparator(u, dc, rc); break;
+    case K_DATE: PaintDate(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

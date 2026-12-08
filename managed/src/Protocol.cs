@@ -272,6 +272,16 @@ namespace ELanguageWPF
         public int SepOrient;
         public int SepThickness;
         public uint SepColor;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] DateText;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+        public byte[] DateFormat;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] DateMin;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] DateMax;
+        public int DateShowWeek;
+        public int DateEditable;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -350,6 +360,7 @@ namespace ELanguageWPF
         public const int K_LINK = 28;
         public const int K_TIP = 29;
         public const int K_SEPARATOR = 30;
+        public const int K_DATE = 31;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -492,6 +503,13 @@ namespace ELanguageWPF
         public const int P_SEP_ORIENT = 144;
         public const int P_SEP_THICKNESS = 145;
         public const int P_SEP_COLOR = 146;
+        public const int P_DATE_TEXT = 147;
+        public const int P_DATE_FORMAT = 148;
+        public const int P_DATE_MIN = 149;
+        public const int P_DATE_MAX = 150;
+        public const int P_DATE_SHOWWEEK = 151;
+        public const int P_DATE_EDITABLE = 152;
+        public const int P_DATE_OPEN = 153;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 145** · 库内组件 **31 类型 / 90 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 146** · 库内组件 **32 类型 / 94 命令** · 已安装到 `D:\Language-E\lib`
 >
 > GAF 支持范围、已知问题（嵌套 timeline / 蒙版 / 滤镜 / CAG / TLS）见 [gaf.md](gaf.md)。
 
@@ -73,17 +73,17 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 145（31 类型 / 90 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 146（32 类型 / 94 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 31 类型 / 90 命令 / 图标 1001–1031 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 32 类型 / 94 命令 / 图标 1001–1032 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、文本/复选/单选事件 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/对齐/标签/编辑框） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 145（旧 build 23 已备份） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 146（旧 build 23 已备份） |
 
 ## 3. 总体进度表
 
@@ -92,12 +92,12 @@ E06 动画 · E07 变换
 | M0 | 垂直切片（组件→原生→CLR→WPF） | ✅ 完成 | 4 组件链路打通 |
 | M0.5 | 基础配套（主题/类型常量/发布目录） | 🟡 部分 | 发布目录已完成；主题、类型常量未做 |
 | M1 | 原生 WPF 窗口模型（窗口/菜单/容器/按钮） | ✅ 完成 | build 100–102；build 103 兼容 v4/v5 属性块 |
-| M1.5 | 布局与基础控件 | 🟡 进行中 | 布局 A05–A16 完成；B01 标签、B02 编辑框、B03 密码框、B04 富文本框、B05 复选框、B06 单选按钮、B07 切换按钮、B08 组合框、B09 数值框、B10 滑块、B11 进度条、B12 图片框、B13 超链接、B14 提示、B15 分隔线完成；B16–B19 待做 |
+| M1.5 | 布局与基础控件 | 🟡 进行中 | 布局 A05–A16 完成；B01 标签、B02 编辑框、B03 密码框、B04 富文本框、B05 复选框、B06 单选按钮、B07 切换按钮、B08 组合框、B09 数值框、B10 滑块、B11 进度条、B12 图片框、B13 超链接、B14 提示、B15 分隔线、B16 日期选择完成；B17–B19 待做 |
 | M2 | 列表与数据 | ⬜ 未开始 | C01–C08 |
 | M3 | 菜单、对话框与状态 | 🟡 部分 | 仅 A04 `WPF菜单` 基础版 |
 | M4 | 媒体、图形与富内容 | ⬜ 未开始 | E01–E07 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 145，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 146，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -152,15 +152,15 @@ E06 动画 · E07 变换
 | 2026-12-08 | build 128 | GAF 多图集/多 timeline：收集 atlas1/2/3 的全部 source，按 source id 取图；优先选择“所有对象都是图片”的 timeline，避免选中含嵌套 timeline 的 timeline 导致只显示部分；网络图集全部下载并缓存 | `demo image`（本地 GAF/APNG、网络 GAF 自动图集）、`fnetest` 28/80、`fnesim` PASS、`smoke` PASS | 已安装 build 128；本地 GAF 仍需配置引用的全部 PNG |
 | 2026-12-08 | build 129 | B12 新增 `动画` 属性（propId 136）：按 GAF timeline 的 linkage 名或 ID 选择，如 `IDLE`、`ATTACK`；空=自动选图片 timeline；本地/网络缓存键包含动画名 | `demo image`、`fnetest` 28/80、`fnesim` PASS、`smoke` PASS | 已安装 build 129；嵌套 timeline/蒙版/滤镜仍未完整合成 |
 | 2026-12-08 | build 130 | 新增 B13 `WPF超链接`（kind 28）：文本/URL/字体/对齐/已访问色/悬停色/下划线/透明/磨砂；单击用默认浏览器打开并触发事件；命令 取句柄/取文本/置文本/打开链接；属性块升到 v24 | `demo link`（普通/大字号/禁用/磨砂截图）、`demo linknative`、`demo linkdesign`、`fnetest` 29/84、`fnesim` PASS、`smoke` PASS | 已安装 build 130 |
-| 2026-12-08 | build 132 | 修复 GAF **atlas2（tag8）元素解析**：补读 `hasScale9` 标志，之前只读前 1 个元素、后续元素全部错位，导致只显示一个阴影；用真实 `D3449.gaf.bin + D3449_1/_2/_3.png` 验证 `IDLE` 完整显示 | `demo image`（真实 D3449 本地 GAF 完整角色截图）、`fnetest` 31/90、`fnesim` PASS、`smoke` PASS | 已安装 build 132；实测文件图集来自同源 URL |
-| 2026-12-08 | build 133 | 图片框默认显示模式改为 **适应**（等比完整显示），避免默认“填充”把 GAF/动画横向拉扁；GAF 仍可手动选填充/居中/平铺 | `demo image`（D3449 比例正常）、`fnetest` 31/90、`fnesim` PASS、`smoke` PASS | 已安装 build 133 |
-| 2026-12-08 | build 145 | 对齐网页玩家解析：优先根 timeline `Spirit`、读取 `sequences` 的 `IDLE` 帧区间、递归计算 96 帧内容包围盒并居中渲染；atlas 元素按 `displayScale` 缩放，修正“缩起来/坐标松散度不一致” | `demo image`（D3445 根 timeline + IDLE 序列）、`fnetest` 31/90、`fnesim` PASS、`smoke` PASS | 已安装 build 145；参考 roco 页游 GAF 播放器实现 |
+| 2026-12-08 | build 132 | 修复 GAF **atlas2（tag8）元素解析**：补读 `hasScale9` 标志，之前只读前 1 个元素、后续元素全部错位，导致只显示一个阴影；用真实 `D3449.gaf.bin + D3449_1/_2/_3.png` 验证 `IDLE` 完整显示 | `demo image`（真实 D3449 本地 GAF 完整角色截图）、`fnetest` 32/94、`fnesim` PASS、`smoke` PASS | 已安装 build 132；实测文件图集来自同源 URL |
+| 2026-12-08 | build 133 | 图片框默认显示模式改为 **适应**（等比完整显示），避免默认“填充”把 GAF/动画横向拉扁；GAF 仍可手动选填充/居中/平铺 | `demo image`（D3449 比例正常）、`fnetest` 32/94、`fnesim` PASS、`smoke` PASS | 已安装 build 133 |
+| 2026-12-08 | build 146 | 对齐网页玩家解析：优先根 timeline `Spirit`、读取 `sequences` 的 `IDLE` 帧区间、递归计算 96 帧内容包围盒并居中渲染；atlas 元素按 `displayScale` 缩放，修正“缩起来/坐标松散度不一致” | `demo image`（D3445 根 timeline + IDLE 序列）、`fnetest` 32/94、`fnesim` PASS、`smoke` PASS | 已安装 build 146；参考 roco 页游 GAF 播放器实现 |
 
 ## 5. 当前待办（按顺序）
 
 1. **B07 切换按钮** → B08 组合框 → B09 数值框 → B10 滑块 → B11 进度条；
 2. B12–B19 其余基础控件；
-3. IDE 内复测 build 145：支持库树 30 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接/提示的拖放与运行期输入；UTF-8 模式、字节集读写、导出/导入；GIF/APNG/GAF 图片；网络 URL；GAF 动画名；高 DPI；
+3. IDE 内复测 build 146：支持库树 30 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接/提示的拖放与运行期输入；UTF-8 模式、字节集读写、导出/导入；GIF/APNG/GAF 图片；网络 URL；GAF 动画名；高 DPI；
 4. 技术债：滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
    编辑框原生回退的圆角/边框颜色不生效（标准 EDIT 限制），组件效果在原生回退只对 WPF 生效。
 

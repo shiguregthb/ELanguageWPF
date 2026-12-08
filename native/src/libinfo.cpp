@@ -63,7 +63,12 @@ extern "C" void __cdecl Cmd_GetLinkText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetLinkText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_OpenLink(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetTipHandle(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_GetSeparatorHandle(PMDATA_INF, INT, PMDATA_INF);extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetSeparatorHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetDateHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetDate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetDate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_OpenDate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
@@ -731,6 +736,19 @@ static UNIT_PROPERTY s_separatorProps[] =
     ATTACHED_LAYOUT_PROPS
 };
 
+static UNIT_PROPERTY s_dateProps[] =
+{
+    FIXED_PROPS,
+    { _WT("日期"),     _WT("date"),      _WT("yyyy-MM-dd"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("格式"),     _WT("format"),    _WT("显示格式"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("最小日期"), _WT("minDate"),   _WT("yyyy-MM-dd"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("最大日期"), _WT("maxDate"),   _WT("yyyy-MM-dd"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示周数"), _WT("showWeek"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("可编辑"),   _WT("editable"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -910,6 +928,11 @@ static EVENT_INFO2 s_linkEvents[] =
     { _WT("被单击"), _WT("超链接被单击时触发，参数=链接地址"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
 };
 
+static EVENT_INFO2 s_dateEvents[] =
+{
+    { _WT("日期改变"), _WT("日期选择改变后触发，参数为新日期文本"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -1083,6 +1106,10 @@ static CMD_INFO s_cmds[] =
     { _WT("置提示文本"), _WT("SetTipText"), _WT("设置提示文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("导出动画序列表"), _WT("GetImageSequences"), _WT("返回本地 GAF 的 sequences 表：代码块名 + TAB + 帧数"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取分隔线句柄"), _WT("GetSeparatorHandle"), _WT("返回分隔线窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取日期句柄"), _WT("GetDateHandle"), _WT("返回日期选择窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取日期"), _WT("GetDate"), _WT("返回当前日期文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置日期"), _WT("SetDate"), _WT("设置当前日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("打开日历"), _WT("OpenDate"), _WT("打开日期下拉日历"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1177,6 +1204,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_SetTipText,
     Cmd_GetImageSequences,
     Cmd_GetSeparatorHandle,
+    Cmd_GetDateHandle,
+    Cmd_GetDate,
+    Cmd_SetDate,
+    Cmd_OpenDate,
 };
 
 static const char* const s_cmdNames[] =
@@ -1271,6 +1302,10 @@ static const char* const s_cmdNames[] =
     "Cmd_SetTipText",
     "Cmd_GetImageSequences",
     "Cmd_GetSeparatorHandle",
+    "Cmd_GetDateHandle",
+    "Cmd_GetDate",
+    "Cmd_SetDate",
+    "Cmd_OpenDate",
     NULL,
 };
 
@@ -1305,6 +1340,7 @@ static INT s_imageBoxCmdIdx[] = { 76, 77, 78, 79, 88 };
 static INT s_linkCmdIdx[] = { 80, 81, 82, 83 };
 static INT s_tipCmdIdx[] = { 84, 85, 86, 87 };
 static INT s_sepCmdIdx[] = { 89 };
+static INT s_dateCmdIdx[] = { 90, 91, 92, 93 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1557,6 +1593,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
         23, s_separatorProps,
         Interface_Separator,
+        0, NULL,
+    },
+    {
+        _WT("WPF日期选择"), _WT("WpfDate"), _WT("日期选择框，支持最小/最大日期"),
+        4, s_dateCmdIdx, LDT_WIN_UNIT, 1032,
+        1, s_dateEvents,
+        26, s_dateProps,
+        Interface_Date,
         0, NULL,
     },
 };

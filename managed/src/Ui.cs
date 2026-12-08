@@ -69,6 +69,7 @@ namespace ELanguageWPF
             public TextBlock RichHint;
             public TextBox EditBox;
             public PasswordBox PwdBox;
+            public DatePicker DateBox;
             public string RichRtf;
             public bool SuppressRichChanged;
 
@@ -626,6 +627,7 @@ namespace ELanguageWPF
                 case Const.K_LINK: el = WithEffect(BuildLink(c), c); break;
                 case Const.K_TIP: el = WithEffect(BuildTip(c), c); break;
                 case Const.K_SEPARATOR: el = WithEffect(BuildSeparator(c), c); break;
+                case Const.K_DATE: el = WithEffect(BuildDate(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2664,6 +2666,31 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildDate(Comp c)
+        {
+            DatePicker picker = new DatePicker();
+            picker.SelectedDateFormat = DatePickerFormat.Short;
+            picker.IsTodayHighlighted = true;
+            DateTime value, min, max;
+            if (DateTime.TryParse(Text.FromBytes(c.Prop.DateText), out value))
+                picker.SelectedDate = value;
+            if (DateTime.TryParse(Text.FromBytes(c.Prop.DateMin), out min))
+                picker.DisplayDateStart = min;
+            if (DateTime.TryParse(Text.FromBytes(c.Prop.DateMax), out max))
+                picker.DisplayDateEnd = max;
+            bool suppress = true;
+            picker.SelectedDateChanged += delegate
+            {
+                if (suppress) return;
+                string s = picker.SelectedDate.HasValue
+                    ? picker.SelectedDate.Value.ToString("yyyy-MM-dd") : "";
+                Raise(c.Id, 0, 0, s);
+            };
+            suppress = false;
+            c.DateBox = picker;
+            return picker;
+        }
+
         private static FrameworkElement BuildSeparator(Comp c)
         {
             Grid g = new Grid();
@@ -3455,6 +3482,15 @@ namespace ELanguageWPF
                 case Const.P_SEP_ORIENT:      c.Prop.SepOrient = cmd.IntValue; break;
                 case Const.P_SEP_THICKNESS:   c.Prop.SepThickness = cmd.IntValue; break;
                 case Const.P_SEP_COLOR:       c.Prop.SepColor = (uint)cmd.IntValue; break;
+                case Const.P_DATE_TEXT:      CopyString(ref c.Prop.DateText, text); break;
+                case Const.P_DATE_FORMAT:    CopyString(ref c.Prop.DateFormat, text); break;
+                case Const.P_DATE_MIN:       CopyString(ref c.Prop.DateMin, text); break;
+                case Const.P_DATE_MAX:       CopyString(ref c.Prop.DateMax, text); break;
+                case Const.P_DATE_SHOWWEEK:  c.Prop.DateShowWeek = cmd.IntValue; break;
+                case Const.P_DATE_EDITABLE:  c.Prop.DateEditable = cmd.IntValue; break;
+                case Const.P_DATE_OPEN:
+                    if (c.DateBox != null) c.DateBox.IsDropDownOpen = true;
+                    return;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

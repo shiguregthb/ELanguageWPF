@@ -340,6 +340,11 @@ int main(int argc, char** argv)
     BOOL sepNativeMode = (lstrcmpA(mode, "separatornative") == 0);
     if (sepDesignMode) { design = TRUE; sepMode = TRUE; }
     if (sepNativeMode) { nativeOnly = TRUE; sepMode = TRUE; }
+    BOOL dateMode = (lstrcmpA(mode, "date") == 0);
+    BOOL dateDesignMode = (lstrcmpA(mode, "datedesign") == 0);
+    BOOL dateNativeMode = (lstrcmpA(mode, "datenative") == 0);
+    if (dateDesignMode) { design = TRUE; dateMode = TRUE; }
+    if (dateNativeMode) { nativeOnly = TRUE; dateMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -809,6 +814,22 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (dateMode)
+    {
+        // B16 日期选择：日期 / 最小最大日期 / 格式
+        Make(0, host, 40, 40, 520, 300, 101, design);
+        Make(31, host, 70, 90, 260, 38, 2401, design);
+        Make(31, host, 70, 150, 260, 38, 2402, design);
+        Make(16, host, 70, 220, 300, 30, 2403, design);
+        if (!design && g_unitCount >= 4)
+        {
+            SetTextProp(31, g_units[1], 0, "2026-12-09");
+            SetTextProp(31, g_units[1], 2, "2020-01-01");
+            SetTextProp(31, g_units[1], 3, "2030-12-31");
+            SetTextProp(31, g_units[2], 0, "2026-01-01");
+            SetTextProp(16, g_units[3], 0, "日期选择 2026-12-09");
         }
     }
     else if (sepMode)
@@ -1592,7 +1613,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1673,6 +1694,9 @@ int main(int argc, char** argv)
                        sepMode && design ? "demo-separator-design.bmp" :
                        sepMode && nativeOnly ? "demo-separator-native.bmp" :
                        sepMode ? "demo-separator.bmp" :
+                       dateMode && design ? "demo-date-design.bmp" :
+                       dateMode && nativeOnly ? "demo-date-native.bmp" :
+                       dateMode ? "demo-date.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
