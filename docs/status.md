@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 127** · 库内组件 **28 类型 / 80 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 128** · 库内组件 **28 类型 / 80 命令** · 已安装到 `D:\Language-E\lib`
 
 ## 1. 组件总体清单
 
@@ -71,7 +71,7 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 127（28 类型 / 80 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 128（28 类型 / 80 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
@@ -81,7 +81,7 @@ E06 动画 · E07 变换
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/对齐/标签/编辑框） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 127（旧 build 23 已备份） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 128（旧 build 23 已备份） |
 
 ## 3. 总体进度表
 
@@ -95,7 +95,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | 🟡 部分 | 仅 A04 `WPF菜单` 基础版 |
 | M4 | 媒体、图形与富内容 | ⬜ 未开始 | E01–E07 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 127，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 128，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -147,12 +147,13 @@ E06 动画 · E07 变换
 | 2026-12-08 | build 125 | 新增 B12 `WPF图片框`（kind 27）：图片地址支持本地路径与 http(s) 网络 URL、异步下载/缓存；PNG/GIF/APNG/GAF；填充/适应/居中/平铺；透明/磨砂/组件效果；事件 `被单击`/`加载完成`；命令 取句柄/置图片/取图片地址/重新加载；属性块升到 v22 | `demo image`（本地 PNG、APNG、GAF、本机 HTTP URL 四图正常）、`demo imagenative`、`demo imagedesign`、`fnetest` 28/80、`fnesim` PASS、`smoke` PASS | 已安装 build 125 |
 | 2026-12-08 | build 126 | GAF 改进：`.gaf.bin` 等任意扩展名按文件头 `FAG\0` 识别；支持 v5 嵌套 timeline（选择帧数最多且含 atlas/frames 的 timeline）；缺少图集时明确提示缺失的 PNG 路径 | `demo image` 用 `D3449.gaf.bin` 验证能进入解码并提示缺少 `D3449_1.png`；`fnetest` 28/80、`fnesim` PASS、`smoke` PASS | 已安装 build 126 |
 | 2026-12-08 | build 127 | 网络图片：启用 TLS 1.2；网络 GAF 自动解析图集相对路径并下载全部 PNG；远程 GAF/图片缓存到 `%LOCALAPPDATA%\ELanguageWPF\imagecache`，避免重复下载；网络下载改为后台线程 | `demo image` 使用本机 HTTP 的 `test.gaf` + `gaf-atlas.png` 验证自动下载图集并显示；`fnetest` 28/80、`fnesim` PASS、`smoke` PASS | 已安装 build 127；外部 HTTPS 站点若仍报 TLS 错误，属于系统 Schannel/证书环境问题 |
+| 2026-12-08 | build 128 | GAF 多图集/多 timeline：收集 atlas1/2/3 的全部 source，按 source id 取图；优先选择“所有对象都是图片”的 timeline，避免选中含嵌套 timeline 的 timeline 导致只显示部分；网络图集全部下载并缓存 | `demo image`（本地 GAF/APNG、网络 GAF 自动图集）、`fnetest` 28/80、`fnesim` PASS、`smoke` PASS | 已安装 build 128；本地 GAF 仍需配置引用的全部 PNG |
 
 ## 5. 当前待办（按顺序）
 
 1. **B07 切换按钮** → B08 组合框 → B09 数值框 → B10 滑块 → B11 进度条；
 2. B12–B19 其余基础控件；
-3. IDE 内复测 build 127：支持库树 28 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框的拖放与运行期输入；UTF-8 模式、字节集读写、导出/导入；GIF/APNG/GAF 图片；网络 URL；
+3. IDE 内复测 build 128：支持库树 28 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框的拖放与运行期输入；UTF-8 模式、字节集读写、导出/导入；GIF/APNG/GAF 图片；网络 URL；
 4. 技术债：滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
    编辑框原生回退的圆角/边框颜色不生效（标准 EDIT 限制），组件效果在原生回退只对 WPF 生效。
 

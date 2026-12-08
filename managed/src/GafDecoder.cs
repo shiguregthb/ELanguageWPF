@@ -25,7 +25,7 @@ namespace ELanguageWPF
         }
         private sealed class ObjectInfo
         {
-            public int ObjectId, RegionId;
+            public int ObjectId, RegionId, Type;
         }
         private sealed class Change
         {
@@ -101,9 +101,17 @@ namespace ELanguageWPF
 
                     Timeline chosen = null;
                     foreach (Timeline t in timelines)
-                        if (t.Elements.Count > 0 && t.Frames.Count > 0 &&
-                            (chosen == null || t.Frames.Count > chosen.Frames.Count))
+                    {
+                        if (t.Elements.Count == 0 || t.Frames.Count == 0)
+                            continue;
+                        bool onlyImages = true;
+                        foreach (ObjectInfo oi in t.Objects)
+                            if (oi.Type != 0) { onlyImages = false; break; }
+                        if (chosen == null ||
+                            (onlyImages && !AllImages(chosen)) ||
+                            (onlyImages == AllImages(chosen) && t.Frames.Count > chosen.Frames.Count))
                             chosen = t;
+                    }
 
                     List<AtlasElement> elements = chosen != null ? chosen.Elements : gElements;
                     List<AtlasSource> sources = chosen != null ? chosen.Sources : gSources;
@@ -292,6 +300,13 @@ namespace ELanguageWPF
             timelines.Add(tl);
         }
 
+        private static bool AllImages(Timeline t)
+        {
+            foreach (ObjectInfo oi in t.Objects)
+                if (oi.Type != 0) return false;
+            return true;
+        }
+
         private static void ReadScale(BinaryReader r)
         {
             int count = r.ReadInt32();
@@ -361,7 +376,7 @@ namespace ELanguageWPF
                 ObjectInfo o = new ObjectInfo();
                 o.ObjectId = r.ReadInt32();
                 o.RegionId = r.ReadInt32();
-                if (tag != 3) r.ReadInt16();
+                if (tag != 3) o.Type = r.ReadInt16();
                 objects.Add(o);
             }
         }
