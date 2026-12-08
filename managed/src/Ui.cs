@@ -2703,7 +2703,7 @@ namespace ELanguageWPF
                 if (suppress) return;
                 string s = picker.SelectedDate.HasValue
                     ? picker.SelectedDate.Value.ToString("yyyy-MM-dd") : "";
-                Raise(c.Id, 0, 0, s);
+                Raise(c.Id, Const.EV_TEXT, 0, s);
             };
             suppress = false;
             c.DateBox = picker;

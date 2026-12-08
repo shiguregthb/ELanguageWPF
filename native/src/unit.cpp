@@ -3502,6 +3502,13 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_TEXT:
+        if (u->kind == K_DATE)
+        {
+            CopyApiText(u->prop.dateText, sizeof(u->prop.dateText), p->text ? p->text : "");
+            UpdateDateChild(u);
+            FireEvent(u, 0, 0, NULL, u->prop.dateText);
+            break;
+        }
         if (IsEditKind(u->kind))
         {
             if (g_utf8Mode)
