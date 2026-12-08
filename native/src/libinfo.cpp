@@ -296,6 +296,12 @@ static UNIT_PROPERTY s_tabsProps[] =
     { _WT("表头高度"), _WT("headerHeight"), _WT("像素，0=自动"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("管理标签页"), _WT("manageTabs"), _WT("设为“真”打开标题管理窗口（自动复位）"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("显示翻页按钮"), _WT("headerNav"), _WT("表头两端显示 ◀ ▶/▲ ▼"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),      _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),   _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
 };
 
@@ -586,7 +592,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF标签页"), _WT("WpfTabs"), _WT("顶部标签栏，点击标签触发「页改变」"),
         2, s_tabsCmdIdx, LDT_WIN_UNIT, 1013,
         1, s_tabsEvents,
-        35, s_tabsProps,
+        41, s_tabsProps,
         Interface_Tabs,
         0, NULL,
     },
