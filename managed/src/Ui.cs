@@ -608,6 +608,7 @@ namespace ELanguageWPF
                 case Const.K_PASSWORD: el = WithEffect(BuildPassword(c), c); break;
                 case Const.K_RICHTEXT: el = WithEffect(BuildRichText(c), c); break;
                 case Const.K_CHECK:  el = WithEffect(BuildCheck(c), c); break;
+                case Const.K_RADIO:  el = WithEffect(BuildRadio(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -1652,6 +1653,67 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildRadio(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            bool transparentBg = c.Prop.LabelTransparent != 0;
+            bool frost = c.Prop.LabelFrost != 0;
+            if (frost)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (transparentBg)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            RadioButton rb = new RadioButton();
+            rb.Content = Text.FromBytes(c.Prop.Text);
+            rb.IsChecked = c.Prop.CheckedState != 0;
+            rb.IsEnabled = c.Prop.Enabled != 0;
+            string group = Text.FromBytes(c.Prop.RadioGroup);
+            if (!string.IsNullOrEmpty(group))
+                rb.GroupName = group;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                rb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { rb.FontFamily = UiFont; }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            rb.FontSize = size;
+            rb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            rb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            rb.Foreground = new SolidColorBrush(fg);
+            rb.Padding = new Thickness(0);
+            rb.Margin = new Thickness(0);
+            rb.VerticalContentAlignment = VerticalAlignment.Center;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: rb.HorizontalContentAlignment = HorizontalAlignment.Left; break;
+                case 2: rb.HorizontalContentAlignment = HorizontalAlignment.Right; break;
+                default: rb.HorizontalContentAlignment = HorizontalAlignment.Center; break;
+            }
+            frame.Child = rb;
+
+            rb.Checked += delegate { c.Prop.CheckedState = 1; Raise(c.Id, Const.EV_CHECK, 1, null); };
+            rb.Unchecked += delegate { c.Prop.CheckedState = 0; Raise(c.Id, Const.EV_CHECK, 0, null); };
+            return root;
+        }
+
         private static FrameworkElement BuildButton(Comp c)
         {
             Grid root = new Grid();
@@ -2019,6 +2081,7 @@ namespace ELanguageWPF
                 case Const.P_EDIT_MAXLEN:    c.Prop.EditMaxLength = cmd.IntValue; break;
                 case Const.P_PWD_CHAR:       CopyString(ref c.Prop.PasswordChar, text); break;
                 case Const.P_CHECKED:        c.Prop.CheckedState = cmd.IntValue; break;
+                case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
                 default: return;
             }
 

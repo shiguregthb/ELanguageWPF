@@ -226,6 +226,8 @@ namespace ELanguageWPF
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
         public byte[] PasswordChar;
         public int CheckedState;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] RadioGroup;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -288,6 +290,7 @@ namespace ELanguageWPF
         public const int K_PASSWORD = 18;
         public const int K_RICHTEXT = 19;
         public const int K_CHECK = 20;
+        public const int K_RADIO = 21;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -376,6 +379,7 @@ namespace ELanguageWPF
         public const int P_EDIT_MAXLEN = 89;
         public const int P_PWD_CHAR = 90;
         public const int P_CHECKED = 91;
+        public const int P_RADIO_GROUP = 92;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

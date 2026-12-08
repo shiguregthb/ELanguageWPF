@@ -204,6 +204,11 @@ int main(int argc, char** argv)
     if (richNativeMode) { nativeOnly = TRUE; richMode = TRUE; }
     if (checkDesignMode) { design = TRUE; checkMode = TRUE; }
     if (checkNativeMode) { nativeOnly = TRUE; checkMode = TRUE; }
+    BOOL radioMode = (lstrcmpA(mode, "radio") == 0);
+    BOOL radioDesignMode = (lstrcmpA(mode, "radiodesign") == 0);
+    BOOL radioNativeMode = (lstrcmpA(mode, "radionative") == 0);
+    if (radioDesignMode) { design = TRUE; radioMode = TRUE; }
+    if (radioNativeMode) { nativeOnly = TRUE; radioMode = TRUE; }
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -530,6 +535,46 @@ int main(int argc, char** argv)
             SetIntProp(19, g_units[5], 3, 18);
             SetBoolProp(19, g_units[5], 31, TRUE);
             SetIntProp(19, g_units[5], 32, 12);
+        }
+    }
+    else if (radioMode)
+    {
+        // B06 单选按钮：两组互斥 + 磨砂
+        Make(0, host, 40, 40, 620, 460, 101, design);
+        Make(21, host, 70, 100, 240, 30, 1101, design);
+        Make(21, host, 70, 140, 240, 30, 1102, design);
+        Make(21, host, 70, 180, 240, 30, 1103, design);
+        Make(21, host, 70, 240, 240, 30, 1104, design);
+        Make(21, host, 70, 280, 240, 30, 1105, design);
+        Make(16, host, 70, 330, 420, 50, 1106, design);
+        Make(21, host, 90, 340, 380, 30, 1107, design);
+        if (!design && g_unitCount >= 8)
+        {
+            SetTextProp(21, g_units[1], 0, "选项 A");
+            SetTextProp(21, g_units[1], 2, "组1");
+
+            SetTextProp(21, g_units[2], 0, "选项 B（默认选中）");
+            SetTextProp(21, g_units[2], 2, "组1");
+            SetBoolProp(21, g_units[2], 1, TRUE);
+
+            SetTextProp(21, g_units[3], 0, "选项 C");
+            SetTextProp(21, g_units[3], 2, "组1");
+
+            SetTextProp(21, g_units[4], 0, "选项 X");
+            SetTextProp(21, g_units[4], 2, "组2");
+
+            SetTextProp(21, g_units[5], 0, "选项 Y（默认选中）");
+            SetTextProp(21, g_units[5], 2, "组2");
+            SetBoolProp(21, g_units[5], 1, TRUE);
+
+            SetTextProp(16, g_units[6], 0, "磨砂背景 RADIO 0123456789");
+            SetIntProp(16, g_units[6], 2, 24);
+            SetIntProp(16, g_units[6], 6, 1);
+
+            SetTextProp(21, g_units[7], 0, "磨砂单选");
+            SetIntProp(21, g_units[7], 4, 16);
+            SetBoolProp(21, g_units[7], 32, TRUE);
+            SetIntProp(21, g_units[7], 33, 12);
         }
     }
     else if (checkMode)
@@ -933,7 +978,20 @@ int main(int argc, char** argv)
         Pump(400);
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode)
+    if (radioMode && !design && g_unitCount >= 2)
+    {
+        RECT cr;
+        GetWindowRect((HWND)g_units[1], &cr);
+        SetCursorPos(cr.left + 14, (cr.top + cr.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(400);
+    }
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -985,6 +1043,9 @@ int main(int argc, char** argv)
                        editMode && nativeOnly ? "demo-edit-native.bmp" :
                        editMode ? "demo-edit.bmp" :
                        frostMode ? "demo-frost.bmp" :
+                       radioMode && design ? "demo-radio-design.bmp" :
+                       radioMode && nativeOnly ? "demo-radio-native.bmp" :
+                       radioMode ? "demo-radio.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
                        checkMode && nativeOnly ? "demo-check-native.bmp" :
                        checkMode ? "demo-check.bmp" :
