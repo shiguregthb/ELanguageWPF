@@ -18,7 +18,7 @@
 | 易语言 5.95 IDE：支持库配置显示“32 种数据类型、95 种命令”；支持库树显示 30 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 149） |
 | IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
-**总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)。
+**总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)，新会话交接见 [docs/handoff.md](docs/handoff.md)。
 
 ## 设计要点（一句话版）
 
