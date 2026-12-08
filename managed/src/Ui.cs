@@ -617,6 +617,7 @@ namespace ELanguageWPF
                 case Const.K_RICHTEXT: el = WithEffect(BuildRichText(c), c); break;
                 case Const.K_CHECK:  el = WithEffect(BuildCheck(c), c); break;
                 case Const.K_RADIO:  el = WithEffect(BuildRadio(c), c); break;
+                case Const.K_TOGGLE: el = WithEffect(BuildToggle(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2097,6 +2098,90 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildToggle(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color checkedBg = ColorOf(c.Prop.CheckedBg);
+            Color checkedFg = ColorOf(c.Prop.CheckedFg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            ToggleButton tb = new ToggleButton();
+            tb.Content = Text.FromBytes(c.Prop.Text);
+            tb.IsChecked = c.Prop.CheckedState != 0;
+            tb.IsEnabled = c.Prop.Enabled != 0;
+            tb.Opacity = c.Prop.Enabled != 0 ? 1.0 : 0.55;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                tb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { tb.FontFamily = UiFont; }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            tb.FontSize = size;
+            tb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            tb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            tb.Background = Brushes.Transparent;
+            tb.BorderThickness = new Thickness(0);
+            tb.Padding = new Thickness(0);
+            tb.Margin = new Thickness(0);
+            // 去掉系统按钮模板：否则选中背景色会被 Aero 主题覆盖。
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty,
+                        new TemplateBindingExtension(ToggleButton.HorizontalContentAlignmentProperty));
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty,
+                        new TemplateBindingExtension(ToggleButton.VerticalContentAlignmentProperty));
+            tb.Template = new ControlTemplate(typeof(ToggleButton)) { VisualTree = cp };
+            tb.VerticalContentAlignment = VerticalAlignment.Center;
+            switch (c.Prop.TextAlign)
+            {
+                case 0: tb.HorizontalContentAlignment = HorizontalAlignment.Left; break;
+                case 2: tb.HorizontalContentAlignment = HorizontalAlignment.Right; break;
+                default: tb.HorizontalContentAlignment = HorizontalAlignment.Center; break;
+            }
+            frame.Child = tb;
+
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            Action refresh = delegate
+            {
+                bool on = c.Prop.CheckedState != 0;
+                Color fill = on ? checkedBg : bg;
+                if (c.Prop.LabelFrost != 0)
+                    frame.Background = new SolidColorBrush(Color.FromArgb(150, fill.R, fill.G, fill.B));
+                else if (c.Prop.LabelTransparent != 0)
+                    frame.Background = Brushes.Transparent;
+                else
+                    frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), fill.R, fill.G, fill.B));
+                tb.Foreground = new SolidColorBrush(on ? checkedFg : fg);
+            };
+            refresh();
+
+            tb.Checked += delegate
+            {
+                c.Prop.CheckedState = 1;
+                refresh();
+                Raise(c.Id, Const.EV_CHECK, 1, null);
+            };
+            tb.Unchecked += delegate
+            {
+                c.Prop.CheckedState = 0;
+                refresh();
+                Raise(c.Id, Const.EV_CHECK, 0, null);
+            };
+            return root;
+        }
+
         private static FrameworkElement BuildRadio(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -2563,6 +2648,8 @@ namespace ELanguageWPF
                     if (c.Kind == Const.K_RADIO && cmd.IntValue != 0)
                         UncheckRadioSiblings(c);
                     break;
+                case Const.P_CHECKED_BG:      c.Prop.CheckedBg = (uint)cmd.IntValue; break;
+                case Const.P_CHECKED_FG:      c.Prop.CheckedFg = (uint)cmd.IntValue; break;
                 case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
                 case Const.P_APPEND_TEXT:    AppendText(c, text); return;
                 case Const.P_APPEND_RTF:     AppendRtfFile(c, text); return;

@@ -228,6 +228,8 @@ namespace ELanguageWPF
         public int CheckedState;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
         public byte[] RadioGroup;
+        public uint CheckedBg;
+        public uint CheckedFg;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -292,6 +294,7 @@ namespace ELanguageWPF
         public const int K_RICHTEXT = 19;
         public const int K_CHECK = 20;
         public const int K_RADIO = 21;
+        public const int K_TOGGLE = 22;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -386,6 +389,8 @@ namespace ELanguageWPF
         public const int P_SET_RTF = 95;
         public const int P_APPEND_IMAGE = 96;
         public const int P_CLEAR = 97;
+        public const int P_CHECKED_BG = 98;
+        public const int P_CHECKED_FG = 99;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

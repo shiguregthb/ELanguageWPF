@@ -310,7 +310,7 @@ static BOOL IsEditKind(INT kind)
 
 static BOOL IsCheckKind(INT kind)
 {
-    return kind == K_CHECK || kind == K_RADIO;
+    return kind == K_CHECK || kind == K_RADIO || kind == K_TOGGLE;
 }
 
 // ---------------------------------------------------------------------------
@@ -676,6 +676,21 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.labelBorderWidth = 1;
         u->prop.checkedState = 0;
         CopyGbk(u->prop.text, sizeof(u->prop.text), "单选按钮");
+        break;
+    case K_TOGGLE:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.textAlign = 1;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.checkedState = 0;
+        u->prop.checkedBg = RGB(30, 111, 184);
+        u->prop.checkedFg = RGB(255, 255, 255);
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "切换按钮");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1151,6 +1166,45 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 33: return P_FROST_BLUR;
         }
         break;
+    case K_TOGGLE:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_CHECKED;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_FONT_UNDERLINE;
+        case 7: return P_TEXT_ALIGN;
+        case 8: return P_FG;
+        case 9: return P_CHECKED_FG;
+        case 10: return P_BG;
+        case 11: return P_BORDER;
+        case 12: return P_RADIUS;
+        case 13: return P_PADDING;
+        case 14: return P_MENU_OPACITY;
+        case 15: return P_DPI_SCALE;
+        case 16: return P_CHECKED_BG;
+        case 17: return P_LABEL_BORDERLESS;
+        case 18: return P_BORDER_WIDTH;
+        case 19: return P_EFFECT;
+        case 20: return P_EFFECT_COLOR;
+        case 21: return P_EFFECT_BLUR;
+        case 22: return P_EFFECT_DEPTH;
+        case 23: return P_EFFECT_DIR;
+        case 24: return P_EFFECT_OPACITY;
+        case 25: return P_GRID_ROW;
+        case 26: return P_GRID_COL;
+        case 27: return P_GRID_ROWSPAN;
+        case 28: return P_GRID_COLSPAN;
+        case 29: return P_DOCK_EDGE;
+        case 30: return P_PAGE;
+        case 31: return P_TRANSPARENT_BG;
+        case 32: return P_LABEL_FROST;
+        case 33: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1371,6 +1425,8 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_EDIT_MAXLEN:    v->m_int = u->prop.editMaxLength; return TRUE;
     case P_PWD_CHAR:       v->m_szText = u->prop.passwordChar; return TRUE;
     case P_CHECKED:        v->m_bool = u->prop.checkedState ? TRUE : FALSE; return TRUE;
+    case P_CHECKED_BG:     v->m_clr = u->prop.checkedBg; return TRUE;
+    case P_CHECKED_FG:     v->m_clr = u->prop.checkedFg; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -1707,7 +1763,12 @@ static void EnsureCheckChild(CUnit* u)
     if (u == NULL || u->design || u->checkHwnd != NULL)
         return;
     DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_LEFT;
-    style |= (u->kind == K_RADIO) ? BS_AUTORADIOBUTTON : BS_AUTOCHECKBOX;
+    if (u->kind == K_RADIO)
+        style |= BS_AUTORADIOBUTTON;
+    else if (u->kind == K_TOGGLE)
+        style |= BS_AUTOCHECKBOX | BS_PUSHLIKE;
+    else
+        style |= BS_AUTOCHECKBOX;
     u->checkHwnd = CreateWindowExW(0, L"BUTTON", L"", style, 0, 0, 10, 10,
                                    u->hwnd, (HMENU)(UINT_PTR)3, SelfModule(), NULL);
     if (u->checkHwnd == NULL)
@@ -1971,6 +2032,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         if (u->kind == K_RADIO && u->prop.checkedState && u->bridgeId == 0)
             UncheckRadioSiblings(u);
         break;
+    case P_CHECKED_BG:     u->prop.checkedBg = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_CHECKED_FG:     u->prop.checkedFg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyGbk(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2193,7 +2256,7 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_CHECK:
-        if (u->kind == K_CHECK || u->kind == K_RADIO)
+        if (IsCheckKind(u->kind))
         {
             INT state = p->arg ? 1 : 0;
             u->prop.checkedState = state;
@@ -2282,7 +2345,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 BridgeGeometry(u);
             if (IsEditKind(u->kind))
                 PositionEditChild(u);
-            if (u->kind == K_CHECK || u->kind == K_RADIO)
+            if (IsCheckKind(u->kind))
                 PositionCheckChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
@@ -2293,7 +2356,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         return 0;
 
     case WM_COMMAND:
-        if (u != NULL && (u->kind == K_CHECK || u->kind == K_RADIO) && u->checkHwnd != NULL &&
+        if (u != NULL && IsCheckKind(u->kind) && u->checkHwnd != NULL &&
             (HWND)lParam == u->checkHwnd && HIWORD(wParam) == BN_CLICKED)
         {
             INT state = SendMessageA(u->checkHwnd, BM_GETCHECK, 0, 0) == BST_CHECKED ? 1 : 0;
@@ -2320,7 +2383,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         break;
 
     case WM_CTLCOLORBTN:
-        if (u != NULL && (u->kind == K_CHECK || u->kind == K_RADIO) && u->checkHwnd != NULL &&
+        if (u != NULL && IsCheckKind(u->kind) && u->checkHwnd != NULL &&
             (HWND)lParam == u->checkHwnd)
         {
             HDC dc = (HDC)wParam;
@@ -3154,6 +3217,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureCheckChild(u);
     if (kind == K_RADIO && !blInDesignMode)
         EnsureCheckChild(u);
+    if (kind == K_TOGGLE && !blInDesignMode)
+        EnsureCheckChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -3385,6 +3450,12 @@ static HUNIT WINAPI Create_Radio(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_RADIO, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Toggle(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TOGGLE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -3535,6 +3606,8 @@ static INT WINAPI Receiver_Check(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Radio(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Toggle(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -3598,6 +3671,8 @@ PFN_INTERFACE WINAPI Interface_Check(INT no)
 { return MakeInterface(no, Create_Check, (PFN_INTERFACE)Receiver_Check); }
 PFN_INTERFACE WINAPI Interface_Radio(INT no)
 { return MakeInterface(no, Create_Radio, (PFN_INTERFACE)Receiver_Radio); }
+PFN_INTERFACE WINAPI Interface_Toggle(INT no)
+{ return MakeInterface(no, Create_Toggle, (PFN_INTERFACE)Receiver_Toggle); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -4106,6 +4181,14 @@ extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF pRet, INT nArgCount, PMDATA_IN
 }
 
 extern "C" void __cdecl Cmd_GetRadioHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetToggleHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);

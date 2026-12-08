@@ -623,6 +623,16 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(3, BN_CLICKED), (LPARAM)child);
             }
         }
+        else if (index == 22)
+        {
+            // B07 切换按钮
+            HWND child = GetWindow(unitWnd, GW_CHILD);
+            if (child != NULL)
+            {
+                SendMessageA(child, BM_SETCHECK, BST_CHECKED, 0);
+                SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(3, BN_CLICKED), (LPARAM)child);
+            }
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -649,6 +659,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("check event");
             if (index == 21 && (g_lastIndex != 0 || g_lastArg0 != 1))
                 Fail("radio event");
+            if (index == 22 && (g_lastIndex != 0 || g_lastArg0 != 1))
+                Fail("toggle event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }

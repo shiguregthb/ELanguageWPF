@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 15
+#define ELWP_BLOB_VERSION 16
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        113
+#define ELWP_BUILD        114
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -53,7 +53,8 @@ enum ELWP_KIND
     K_PASSWORD = 18,
     K_RICHTEXT = 19,
     K_CHECK = 20,
-    K_RADIO = 21
+    K_RADIO = 21,
+    K_TOGGLE = 22
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -161,7 +162,9 @@ enum ELWP_PROP
     P_APPEND_RTF       = 94, // 加入 RTF
     P_SET_RTF          = 95, // 置 RTF
     P_APPEND_IMAGE     = 96, // 加入图片
-    P_CLEAR            = 97  // 清空
+    P_CLEAR            = 97, // 清空
+    P_CHECKED_BG       = 98, // 切换按钮：选中背景色
+    P_CHECKED_FG       = 99  // 切换按钮：选中前景色
 };
 
 enum ELWP_EFFECT
@@ -296,6 +299,10 @@ struct UnitBlob
 
     // ---- v15：单选按钮 ----
     char     radioGroup[32];
+
+    // ---- v16：切换按钮 ----
+    COLORREF checkedBg;
+    COLORREF checkedFg;
 };
 #pragma pack(pop)
 
@@ -473,4 +480,5 @@ PFN_INTERFACE WINAPI Interface_Password(INT no);
 PFN_INTERFACE WINAPI Interface_RichText(INT no);
 PFN_INTERFACE WINAPI Interface_Check(INT no);
 PFN_INTERFACE WINAPI Interface_Radio(INT no);
+PFN_INTERFACE WINAPI Interface_Toggle(INT no);
 

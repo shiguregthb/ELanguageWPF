@@ -282,6 +282,11 @@ int main(int argc, char** argv)
     BOOL radioNativeMode = (lstrcmpA(mode, "radionative") == 0);
     if (radioDesignMode) { design = TRUE; radioMode = TRUE; }
     if (radioNativeMode) { nativeOnly = TRUE; radioMode = TRUE; }
+    BOOL toggleMode = (lstrcmpA(mode, "toggle") == 0);
+    BOOL toggleDesignMode = (lstrcmpA(mode, "toggledesign") == 0);
+    BOOL toggleNativeMode = (lstrcmpA(mode, "togglenative") == 0);
+    if (toggleDesignMode) { design = TRUE; toggleMode = TRUE; }
+    if (toggleNativeMode) { nativeOnly = TRUE; toggleMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -661,6 +666,37 @@ int main(int argc, char** argv)
         {
             SetTextProp(19, g_units[1], 0, "粘贴图片测试：");
             SetTextProp(19, g_units[1], 1, "点击这里后按 Ctrl+V 粘贴图片");
+        }
+    }
+    else if (toggleMode)
+    {
+        // B07 切换按钮：普通/选中/禁用/自定义选中色/磨砂
+        Make(0, host, 40, 40, 560, 430, 101, design);
+        Make(22, host, 70, 100, 200, 40, 1401, design);
+        Make(22, host, 70, 160, 200, 40, 1402, design);
+        Make(22, host, 70, 220, 200, 40, 1403, design);
+        Make(22, host, 70, 280, 200, 40, 1404, design);
+        Make(16, host, 320, 100, 200, 50, 1405, design);
+        Make(22, host, 330, 110, 180, 36, 1406, design);
+        if (!design && g_unitCount >= 7)
+        {
+            SetTextProp(22, g_units[1], 0, "切换按钮（点击）");
+            SetTextProp(22, g_units[2], 0, "已选中");
+            SetBoolProp(22, g_units[2], 1, TRUE);
+            SetIntProp(22, g_units[2], 16, RGB(30, 160, 90));
+            SetTextProp(22, g_units[3], 0, "禁用");
+            SetBoolProp(22, g_units[3], 6, FALSE);        // 固定属性：启用 = 假
+            SetTextProp(22, g_units[4], 0, "自定义选中色");
+            SetBoolProp(22, g_units[4], 1, TRUE);
+            SetIntProp(22, g_units[4], 9, RGB(255, 255, 255));
+            SetIntProp(22, g_units[4], 16, RGB(200, 90, 30));
+
+            SetTextProp(16, g_units[5], 0, "磨砂背景 TOGGLE 0123456789");
+            SetIntProp(16, g_units[5], 2, 20);
+            SetIntProp(16, g_units[5], 6, 1);
+            SetTextProp(22, g_units[6], 0, "磨砂切换");
+            SetBoolProp(22, g_units[6], 32, TRUE);
+            SetIntProp(22, g_units[6], 33, 12);
         }
     }
     else if (radioMode)
@@ -1112,6 +1148,19 @@ int main(int argc, char** argv)
         Pump(400);
     }
 
+    if (toggleMode && !design && g_unitCount >= 2)
+    {
+        RECT cr;
+        GetWindowRect((HWND)g_units[1], &cr);
+        SetCursorPos((cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(400);
+    }
+
     if (radioMode && !design && g_unitCount >= 3)
     {
         RECT cr;
@@ -1163,7 +1212,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1218,6 +1267,9 @@ int main(int argc, char** argv)
                        radioMode && design ? "demo-radio-design.bmp" :
                        radioMode && nativeOnly ? "demo-radio-native.bmp" :
                        radioMode ? "demo-radio.bmp" :
+                       toggleMode && design ? "demo-toggle-design.bmp" :
+                       toggleMode && nativeOnly ? "demo-toggle-native.bmp" :
+                       toggleMode ? "demo-toggle.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
                        checkMode && nativeOnly ? "demo-check-native.bmp" :
                        checkMode ? "demo-check.bmp" :

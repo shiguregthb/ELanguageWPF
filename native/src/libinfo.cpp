@@ -28,6 +28,7 @@ extern "C" void __cdecl Cmd_GetRichTextHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetCheckHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetRadioHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetToggleHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AppendText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_Clear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AppendRtf(PMDATA_INF, INT, PMDATA_INF);
@@ -440,6 +441,34 @@ static UNIT_PROPERTY s_radioProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_toggleProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文本"),     _WT("text"),      NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("选中"),     _WT("checked"),   NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),      NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),    NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("选中前景色"), _WT("checkedForeColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("选中背景色"), _WT("checkedBackColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),    _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), _WT("背景透明，边框保持不透明"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -663,6 +692,7 @@ static CMD_INFO s_cmds[] =
     { _WT("加入图片"), _WT("AppendImage"), _WT("在富文本框末尾加入图片文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_imageArg },
     { _WT("取RTF"), _WT("GetRtf"), _WT("返回富文本框的 RTF 内容"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置RTF"), _WT("SetRtf"), _WT("用 RTF 内容替换富文本框内容"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_rtfArg },
+    { _WT("取切换按钮句柄"), _WT("GetToggleHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -700,6 +730,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_AppendImage,
     Cmd_GetRtf,
     Cmd_SetRtf,
+    Cmd_GetToggleHandle,
 };
 
 static const char* const s_cmdNames[] =
@@ -737,6 +768,7 @@ static const char* const s_cmdNames[] =
     "Cmd_AppendImage",
     "Cmd_GetRtf",
     "Cmd_SetRtf",
+    "Cmd_GetToggleHandle",
     NULL,
 };
 
@@ -762,6 +794,7 @@ static INT s_passwordCmdIdx[] = { 22, 11, 27, 28 }; // 取密码框句柄 / 取�
 static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32 }; // 句柄/取文本/加入文本/清空/加入RTF/加入图片/取RTF/置RTF
 static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
+static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -942,6 +975,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_checkEvents,
         42, s_radioProps,
         Interface_Radio,
+        0, NULL,
+    },
+    {
+        _WT("WPF切换按钮"), _WT("WpfToggle"), _WT("可保持选中状态的按钮"),
+        2, s_toggleCmdIdx, LDT_WIN_UNIT, 1023,
+        1, s_checkEvents,
+        42, s_toggleProps,
+        Interface_Toggle,
         0, NULL,
     },
 };

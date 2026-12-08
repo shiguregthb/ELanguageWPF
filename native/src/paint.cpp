@@ -293,6 +293,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_RICHTEXT: lstrcpynA(out, "富文本框", (int)cap); break;
     case K_CHECK:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "复选框", (int)cap); break;
     case K_RADIO:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "单选按钮", (int)cap); break;
+    case K_TOGGLE: lstrcpynA(out, u->prop.text[0] ? u->prop.text : "切换按钮", (int)cap); break;
     }
 }
 
@@ -710,6 +711,19 @@ static void PaintRadio(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintToggle(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.checkedState ? u->prop.checkedBg : u->prop.bg;
+    COLORREF fg = u->prop.checkedState ? u->prop.checkedFg : u->prop.fg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+    INT pad = u->prop.padding;
+    RECT tr = { rc.left + pad, rc.top, rc.right - pad, rc.bottom };
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    DrawTextIn(dc, tr, u->prop.text, fg, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -748,6 +762,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_RICHTEXT: PaintRichText(u, dc, rc); break;
     case K_CHECK:  PaintCheck(u, dc, rc); break;
     case K_RADIO:  PaintRadio(u, dc, rc); break;
+    case K_TOGGLE: PaintToggle(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:
