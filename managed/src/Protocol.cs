@@ -392,6 +392,10 @@ namespace ELanguageWPF
         public const int P_CLEAR = 97;
         public const int P_CHECKED_BG = 98;
         public const int P_CHECKED_FG = 99;
+        public const int P_EXPORT_TEXT = 100;
+        public const int P_IMPORT_TEXT = 101;
+        public const int P_EXPORT_RTF = 102;
+        public const int P_IMPORT_RTF = 103;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -704,7 +704,43 @@ int main(int argc, char** argv)
             printf("utf8 rich text bytes=%d [%s]\n", r.m_pText ? (int)strlen(r.m_pText) : -1,
                    r.m_pText ? r.m_pText : "");
             if (r.m_pText) free(r.m_pText);
-            Pump(800);
+
+            // 导出/导入：编辑框纯文本、富文本框 RTF
+            CallMember(17, 1501, 4, "build\\tools\\utf8-edit.txt");
+            CallMember(19, 1502, 8, "build\\tools\\utf8-rich.txt");
+            CallMember(19, 1502, 10, "build\\tools\\utf8-rich.rtf");
+            CallMember(17, 1501, 3, NULL);
+            CallMember(17, 1501, 5, "build\\tools\\utf8-edit.txt");
+            CallMember(19, 1502, 3, NULL);
+            CallMember(19, 1502, 9, "build\\tools\\utf8-rich.txt");
+            Pump(1200);
+
+            // UTF-8 字节集 API：取文本字节集 / 用字节集设置文本
+            MDATA_INF binArg[2];
+            MDATA_INF binRet;
+            ZeroMemory(binArg, sizeof(binArg));
+            ZeroMemory(&binRet, sizeof(binRet));
+            MDATA_INF hw = CallMember(17, 1501, 0, NULL);   // 取编辑框句柄
+            binArg[0].m_int = hw.m_int;
+            binArg[0].m_dtDataType = SDT_INT;
+            g_lib->m_pCmdsFunc[38](&binRet, 1, binArg);   // 取UTF8文本字节
+            if (binRet.m_pBin)
+            {
+                int blen = *(int*)(binRet.m_pBin + 4);
+                printf("utf8 bin len=%d\n", blen);
+                const char* setText = "\xE5\xAD\x97\xE8\x8A\x82\xE9\x9B\x86 \xF0\x9F\x98\x80";
+                int setLen = (int)strlen(setText);
+                BYTE* bin = (BYTE*)malloc(8 + setLen);
+                *(int*)bin = 1;
+                *(int*)(bin + 4) = setLen;
+                memcpy(bin + 8, setText, setLen);
+                binArg[1].m_pBin = bin;
+                binArg[1].m_dtDataType = SDT_BIN;
+                ZeroMemory(&binRet, sizeof(binRet));
+                g_lib->m_pCmdsFunc[39](&binRet, 2, binArg); // 置UTF8文本字节
+                free(bin);
+                Pump(800);
+            }
         }
     }
     else if (toggleMode)

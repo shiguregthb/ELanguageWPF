@@ -2656,6 +2656,10 @@ namespace ELanguageWPF
                 case Const.P_SET_RTF:        SetRtfFile(c, text); return;
                 case Const.P_APPEND_IMAGE:   AppendImageFile(c, text); return;
                 case Const.P_CLEAR:          ClearContent(c); return;
+                case Const.P_EXPORT_TEXT:    ExportTextFile(c, text); return;
+                case Const.P_IMPORT_TEXT:    ImportTextFile(c, text); return;
+                case Const.P_EXPORT_RTF:     ExportRtfFile(c, text); return;
+                case Const.P_IMPORT_RTF:     ImportRtfFile(c, text); return;
                 default: return;
             }
 
@@ -2815,6 +2819,91 @@ namespace ELanguageWPF
             {
                 c.PwdBox.Password = string.Empty;
             }
+        }
+
+        private static void ExportTextFile(Comp c, string path)
+        {
+            try
+            {
+                string text = string.Empty;
+                if (c.Kind == Const.K_RICHTEXT && c.RichBox != null)
+                    text = RichTextOf(c.RichBox);
+                else if (c.Kind == Const.K_EDIT && c.EditBox != null)
+                    text = c.EditBox.Text;
+                else if (c.Kind == Const.K_PASSWORD && c.PwdBox != null)
+                    text = c.PwdBox.Password;
+                File.WriteAllText(path, text, new UTF8Encoding(false));
+            }
+            catch (Exception ex) { Bridge.Log("export text: " + ex.Message); }
+        }
+
+        private static void ImportTextFile(Comp c, string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                    return;
+                string text = File.ReadAllText(path, new UTF8Encoding(false)).TrimStart('\uFEFF');
+                if (c.Kind == Const.K_RICHTEXT && c.RichBox != null)
+                {
+                    CopyString(ref c.Prop.Text, text);
+                    c.RichRtf = null;
+                    c.SuppressRichChanged = true;
+                    try { c.RichBox.Document = CreateRichDocument(c, U(c, Math.Max(6, c.Prop.FontSize))); }
+                    finally { c.SuppressRichChanged = false; }
+                }
+                else if (c.Kind == Const.K_EDIT && c.EditBox != null)
+                {
+                    c.EditBox.Text = text;
+                }
+                else if (c.Kind == Const.K_PASSWORD && c.PwdBox != null)
+                {
+                    c.PwdBox.Password = text;
+                }
+            }
+            catch (Exception ex) { Bridge.Log("import text: " + ex.Message); }
+        }
+
+        private static void ExportRtfFile(Comp c, string path)
+        {
+            if (c.Kind != Const.K_RICHTEXT || c.RichBox == null)
+                return;
+            try
+            {
+                string rtf = CaptureRichRtf(c.RichBox);
+                File.WriteAllText(path, rtf ?? string.Empty, new UTF8Encoding(false));
+            }
+            catch (Exception ex) { Bridge.Log("export rtf: " + ex.Message); }
+        }
+
+        private static void ImportRtfFile(Comp c, string path)
+        {
+            if (c.Kind != Const.K_RICHTEXT || c.RichBox == null)
+                return;
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                    return;
+                string rtf = File.ReadAllText(path, new UTF8Encoding(false)).TrimStart('\uFEFF');
+                SetRtfText(c, rtf);
+            }
+            catch (Exception ex) { Bridge.Log("import rtf: " + ex.Message); }
+        }
+
+        private static void SetRtfText(Comp c, string rtf)
+        {
+            if (c.RichBox == null || string.IsNullOrEmpty(rtf))
+                return;
+            c.SuppressRichChanged = true;
+            try
+            {
+                c.RichBox.Document = new FlowDocument { PagePadding = new Thickness(0) };
+                if (!LoadRichRtf(c.RichBox, rtf))
+                    c.RichBox.Document = CreateRichDocument(c, U(c, Math.Max(6, c.Prop.FontSize)));
+                c.RichRtf = rtf;
+            }
+            finally { c.SuppressRichChanged = false; }
+            CopyString(ref c.Prop.Text, RichTextOf(c.RichBox));
         }
 
         internal static string GetRtf(int id)

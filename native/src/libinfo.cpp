@@ -33,6 +33,18 @@ extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_Utf8ToText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetUtf8TextBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetUtf8TextBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetUtf8TitleBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetUtf8TitleBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetUtf8ItemsBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetUtf8ItemsBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetUtf8TabItemsBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetUtf8TabItemsBin(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ExportText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ImportText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ExportRtf(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ImportRtf(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AppendText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_Clear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AppendRtf(PMDATA_INF, INT, PMDATA_INF);
@@ -664,6 +676,19 @@ static ARG_INFO s_boolArg[] =
 {
     { _WT("启用"), _WT("真 = 所有文本按 UTF-8 处理（Unicode）"), 0, 0, SDT_BOOL, 0, 0 },
 };
+static ARG_INFO s_handleArg[] =
+{
+    { _WT("组件句柄"), _WT("用组件的 取XXX句柄 命令取得"), 0, 0, SDT_INT, 0, 0 },
+};
+static ARG_INFO s_binArg[] =
+{
+    { _WT("UTF8字节集"), _WT("UTF-8 编码的字节集"), 0, 0, SDT_BIN, 0, 0 },
+};
+static ARG_INFO s_handleBinArgs[] =
+{
+    { _WT("组件句柄"), _WT("用组件的 取XXX句柄 命令取得"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("UTF8字节集"), _WT("UTF-8 编码的字节集"), 0, 0, SDT_BIN, 0, 0 },
+};
 
 static CMD_INFO s_cmds[] =
 {
@@ -705,6 +730,18 @@ static CMD_INFO s_cmds[] =
     { _WT("取UTF8模式"), _WT("GetUtf8Mode"), _WT("返回当前全局文本编码模式"), 1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("转换为UTF8"), _WT("TextToUtf8"), _WT("把 GBK 文本转换为 UTF-8 字节文本"), 1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("转换为GBK"), _WT("Utf8ToText"), _WT("把 UTF-8 字节文本转换为 GBK 文本"), 1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取UTF8文本字节"), _WT("GetUtf8TextBin"), _WT("返回组件文本的 UTF-8 字节集"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("置UTF8文本字节"), _WT("SetUtf8TextBin"), _WT("用 UTF-8 字节集设置组件文本"), 1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_handleBinArgs },
+    { _WT("取UTF8标题字节"), _WT("GetUtf8TitleBin"), _WT("返回组件标题的 UTF-8 字节集"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("置UTF8标题字节"), _WT("SetUtf8TitleBin"), _WT("用 UTF-8 字节集设置组件标题"), 1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_handleBinArgs },
+    { _WT("取UTF8菜单项字节"), _WT("GetUtf8ItemsBin"), _WT("返回菜单项的 UTF-8 字节集"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("置UTF8菜单项字节"), _WT("SetUtf8ItemsBin"), _WT("用 UTF-8 字节集设置菜单项"), 1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_handleBinArgs },
+    { _WT("取UTF8标签项字节"), _WT("GetUtf8TabItemsBin"), _WT("返回标签页标题项的 UTF-8 字节集"), 1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("置UTF8标签项字节"), _WT("SetUtf8TabItemsBin"), _WT("用 UTF-8 字节集设置标签页标题项"), 1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_handleBinArgs },
+    { _WT("导出文本"), _WT("ExportText"), _WT("把编辑框/富文本框内容以 UTF-8 导出到文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("导入文本"), _WT("ImportText"), _WT("从 UTF-8 文件导入文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("导出RTF"), _WT("ExportRtf"), _WT("把富文本框 RTF 导出到文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("导入RTF"), _WT("ImportRtf"), _WT("从 RTF 文件导入富文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -747,6 +784,18 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetUtf8Mode,
     Cmd_TextToUtf8,
     Cmd_Utf8ToText,
+    Cmd_GetUtf8TextBin,
+    Cmd_SetUtf8TextBin,
+    Cmd_GetUtf8TitleBin,
+    Cmd_SetUtf8TitleBin,
+    Cmd_GetUtf8ItemsBin,
+    Cmd_SetUtf8ItemsBin,
+    Cmd_GetUtf8TabItemsBin,
+    Cmd_SetUtf8TabItemsBin,
+    Cmd_ExportText,
+    Cmd_ImportText,
+    Cmd_ExportRtf,
+    Cmd_ImportRtf,
 };
 
 static const char* const s_cmdNames[] =
@@ -789,6 +838,18 @@ static const char* const s_cmdNames[] =
     "Cmd_GetUtf8Mode",
     "Cmd_TextToUtf8",
     "Cmd_Utf8ToText",
+    "Cmd_GetUtf8TextBin",
+    "Cmd_SetUtf8TextBin",
+    "Cmd_GetUtf8TitleBin",
+    "Cmd_SetUtf8TitleBin",
+    "Cmd_GetUtf8ItemsBin",
+    "Cmd_SetUtf8ItemsBin",
+    "Cmd_GetUtf8TabItemsBin",
+    "Cmd_SetUtf8TabItemsBin",
+    "Cmd_ExportText",
+    "Cmd_ImportText",
+    "Cmd_ExportRtf",
+    "Cmd_ImportRtf",
     NULL,
 };
 
@@ -809,9 +870,9 @@ static INT s_expandCmdIdx[] = { 16 };
 static INT s_splitCmdIdx[]  = { 17 };
 static INT s_popupCmdIdx[]  = { 18 };
 static INT s_labelCmdIdx[]  = { 20 };
-static INT s_editCmdIdx[]   = { 21, 11, 27, 28 };   // 取编辑框句柄 / 取文本 / 加入文本 / 清空
-static INT s_passwordCmdIdx[] = { 22, 11, 27, 28 }; // 取密码框句柄 / 取文本 / 加入文本 / 清空
-static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32 }; // 句柄/取文本/加入文本/清空/加入RTF/加入图片/取RTF/置RTF
+static INT s_editCmdIdx[]   = { 21, 11, 27, 28, 46, 47 };
+static INT s_passwordCmdIdx[] = { 22, 11, 27, 28, 46, 47 };
+static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32, 46, 47, 48, 49 };
 static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
 static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中
@@ -959,7 +1020,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF编辑框"), _WT("WpfEdit"), _WT("单行/多行文本输入框"),
-        4, s_editCmdIdx, LDT_WIN_UNIT, 1018,
+        6, s_editCmdIdx, LDT_WIN_UNIT, 1018,
         2, s_editEvents,
         43, s_editProps,
         Interface_Edit,
@@ -967,7 +1028,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF密码框"), _WT("WpfPassword"), _WT("单行密码输入框"),
-        4, s_passwordCmdIdx, LDT_WIN_UNIT, 1019,
+        6, s_passwordCmdIdx, LDT_WIN_UNIT, 1019,
         2, s_editEvents,
         40, s_passwordProps,
         Interface_Password,
@@ -975,7 +1036,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF富文本框"), _WT("WpfRichText"), _WT("多行富文本编辑框"),
-        8, s_richTextCmdIdx, LDT_WIN_UNIT, 1020,
+        12, s_richTextCmdIdx, LDT_WIN_UNIT, 1020,
         1, s_richTextEvents,
         41, s_richTextProps,
         Interface_RichText,

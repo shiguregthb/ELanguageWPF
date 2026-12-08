@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 17
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        115
+#define ELWP_BUILD        116
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -164,7 +164,11 @@ enum ELWP_PROP
     P_APPEND_IMAGE     = 96, // 加入图片
     P_CLEAR            = 97, // 清空
     P_CHECKED_BG       = 98, // 切换按钮：选中背景色
-    P_CHECKED_FG       = 99  // 切换按钮：选中前景色
+    P_CHECKED_FG       = 99, // 切换按钮：选中前景色
+    P_EXPORT_TEXT      = 100,
+    P_IMPORT_TEXT      = 101,
+    P_EXPORT_RTF       = 102,
+    P_IMPORT_RTF       = 103
 };
 
 enum ELWP_EFFECT

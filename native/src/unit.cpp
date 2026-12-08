@@ -20,6 +20,8 @@ BOOL g_utf8Mode = FALSE;
 
 static char* GbkToUtf8Alloc(const char* gbk);
 static char* Utf8ToGbkAlloc(const char* utf8);
+static const char* CmdTextArg(INT nArgCount, PMDATA_INF pArgInf);
+static char* ReadAllFile(const char* path, int* outSize);
 void CopyUtf8(char* dst, size_t cap, const char* src);
 
 static BOOL    IsBindContainer(INT kind);
@@ -4352,6 +4354,226 @@ extern "C" void __cdecl Cmd_Utf8ToText(PMDATA_INF pRet, INT nArgCount, PMDATA_IN
     pRet->m_dtDataType = SDT_TEXT;
     if (gbk)
         free(gbk);
+}
+
+static CUnit* UnitByHwndArg(INT nArgCount, PMDATA_INF pArgInf)
+{
+    if (nArgCount <= 0 || pArgInf == NULL)
+        return NULL;
+    HWND hwnd = (HWND)(INT_PTR)pArgInf[0].m_int;
+    Lock();
+    CUnit* found = NULL;
+    for (INT i = 0; i < s_count; i++)
+    {
+        if (s_units[i]->hwnd == hwnd)
+        {
+            found = s_units[i];
+            break;
+        }
+    }
+    Unlock();
+    return found;
+}
+
+static LPBYTE MakeBin(const char* data, int len)
+{
+    if (len < 0)
+        len = 0;
+    BYTE* p = (BYTE*)SysAlloc(8 + len);
+    if (p == NULL)
+        return NULL;
+    *(INT*)p = 1;
+    *(INT*)(p + 4) = len;
+    if (len > 0 && data != NULL)
+        memcpy(p + 8, data, len);
+    return p;
+}
+
+static const BYTE* BinDataArg(INT nArgCount, PMDATA_INF pArgInf, int* outLen)
+{
+    if (outLen)
+        *outLen = 0;
+    if (nArgCount < 2 || pArgInf == NULL || pArgInf[1].m_pBin == NULL)
+        return NULL;
+    const BYTE* p = pArgInf[1].m_pBin;
+    int len = *(const INT*)(p + 4);
+    if (len < 0)
+        len = 0;
+    if (outLen)
+        *outLen = len;
+    return p + 8;
+}
+
+static char* UnitFieldUtf8(CUnit* u, INT which)
+{
+    if (u == NULL)
+        return NULL;
+    const char* field = which == 0 ? u->prop.text :
+                        which == 1 ? u->prop.title :
+                        which == 2 ? u->prop.menuItems : u->prop.tabItems;
+    if (field[0] == 0)
+        return NULL;
+    return g_utf8Mode ? _strdup(field) : GbkToUtf8Alloc(field);
+}
+
+static void SetUnitFieldUtf8(CUnit* u, INT which, const BYTE* data, int len)
+{
+    if (u == NULL || data == NULL || len <= 0)
+        return;
+    char* utf8 = (char*)malloc(len + 1);
+    if (utf8 == NULL)
+        return;
+    memcpy(utf8, data, len);
+    utf8[len] = 0;
+
+    char* internal = g_utf8Mode ? _strdup(utf8) : Utf8ToGbkAlloc(utf8);
+    if (internal != NULL)
+    {
+        if (which == 0)
+        {
+            if (g_utf8Mode)
+                CopyUtf8(u->prop.text, sizeof(u->prop.text), internal);
+            else
+                CopyGbk(u->prop.text, sizeof(u->prop.text), internal);
+            BridgeSetSync(u, P_TEXT, 0, internal);
+            SetWindowTextMode(u->hwnd, u->prop.text);
+        }
+        else if (which == 1)
+        {
+            if (g_utf8Mode)
+                CopyUtf8(u->prop.title, sizeof(u->prop.title), internal);
+            else
+                CopyGbk(u->prop.title, sizeof(u->prop.title), internal);
+            BridgeSetSync(u, P_TITLE, 0, internal);
+            SetWindowTextMode(u->hwnd, u->prop.title);
+        }
+        else if (which == 2)
+        {
+            if (g_utf8Mode)
+                CopyUtf8(u->prop.menuItems, sizeof(u->prop.menuItems), internal);
+            else
+                CopyGbk(u->prop.menuItems, sizeof(u->prop.menuItems), internal);
+            BridgeSetSync(u, P_MENU_ITEMS, 0, internal);
+        }
+        else
+        {
+            if (g_utf8Mode)
+                CopyUtf8(u->prop.tabItems, sizeof(u->prop.tabItems), internal);
+            else
+                CopyGbk(u->prop.tabItems, sizeof(u->prop.tabItems), internal);
+            BridgeSetSync(u, P_TAB_ITEMS, 0, internal);
+        }
+        free(internal);
+    }
+    free(utf8);
+    if (u->hwnd)
+        InvalidateRect(u->hwnd, NULL, TRUE);
+}
+
+static void Cmd_GetUtf8Field(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf, INT which)
+{
+    CUnit* u = UnitByHwndArg(nArgCount, pArgInf);
+    char* utf8 = UnitFieldUtf8(u, which);
+    pRet->m_pBin = MakeBin(utf8, utf8 ? (int)strlen(utf8) : 0);
+    pRet->m_dtDataType = SDT_BIN;
+    if (utf8)
+        free(utf8);
+}
+
+static void Cmd_SetUtf8Field(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf, INT which)
+{
+    CUnit* u = UnitByHwndArg(nArgCount, pArgInf);
+    int len = 0;
+    const BYTE* data = BinDataArg(nArgCount, pArgInf, &len);
+    SetUnitFieldUtf8(u, which, data, len);
+    pRet->m_dtDataType = _SDT_NULL;
+}
+
+extern "C" void __cdecl Cmd_GetUtf8TextBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_GetUtf8Field(pRet, nArgCount, pArgInf, 0); }
+extern "C" void __cdecl Cmd_SetUtf8TextBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_SetUtf8Field(pRet, nArgCount, pArgInf, 0); }
+extern "C" void __cdecl Cmd_GetUtf8TitleBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_GetUtf8Field(pRet, nArgCount, pArgInf, 1); }
+extern "C" void __cdecl Cmd_SetUtf8TitleBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_SetUtf8Field(pRet, nArgCount, pArgInf, 1); }
+extern "C" void __cdecl Cmd_GetUtf8ItemsBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_GetUtf8Field(pRet, nArgCount, pArgInf, 2); }
+extern "C" void __cdecl Cmd_SetUtf8ItemsBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_SetUtf8Field(pRet, nArgCount, pArgInf, 2); }
+extern "C" void __cdecl Cmd_GetUtf8TabItemsBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_GetUtf8Field(pRet, nArgCount, pArgInf, 3); }
+extern "C" void __cdecl Cmd_SetUtf8TabItemsBin(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{ Cmd_SetUtf8Field(pRet, nArgCount, pArgInf, 3); }
+
+extern "C" void __cdecl Cmd_ExportText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* path = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || path[0] == 0)
+        return;
+    if (BridgeActive() && u->bridgeId != 0)
+    {
+        BridgeSetSync(u, P_EXPORT_TEXT, 0, path);
+        return;
+    }
+    const char* src = u->prop.text;
+    char* utf8 = g_utf8Mode ? _strdup(src) : GbkToUtf8Alloc(src);
+    if (utf8 != NULL)
+    {
+        FILE* f = fopen(path, "wb");
+        if (f) { fwrite(utf8, 1, strlen(utf8), f); fclose(f); }
+        free(utf8);
+    }
+}
+
+extern "C" void __cdecl Cmd_ImportText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* path = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || path[0] == 0)
+        return;
+    if (BridgeActive() && u->bridgeId != 0)
+    {
+        BridgeSetSync(u, P_IMPORT_TEXT, 0, path);
+        return;
+    }
+    char* utf8 = ReadAllFile(path, NULL);
+    if (utf8 == NULL)
+        return;
+    if (g_utf8Mode)
+        CopyUtf8(u->prop.text, sizeof(u->prop.text), utf8);
+    else
+    {
+        char* gbk = Utf8ToGbkAlloc(utf8);
+        CopyGbk(u->prop.text, sizeof(u->prop.text), gbk ? gbk : "");
+        if (gbk) free(gbk);
+    }
+    free(utf8);
+    if (u->editHwnd)
+        SetEditText(u, u->prop.text);
+    if (u->hwnd)
+        InvalidateRect(u->hwnd, NULL, TRUE);
+}
+
+extern "C" void __cdecl Cmd_ExportRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* path = CmdTextArg(nArgCount, pArgInf);
+    if (u != NULL && u->kind == K_RICHTEXT && u->bridgeId != 0 && BridgeActive() && path[0])
+        BridgeSetSync(u, P_EXPORT_RTF, 0, path);
+}
+
+extern "C" void __cdecl Cmd_ImportRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* path = CmdTextArg(nArgCount, pArgInf);
+    if (u != NULL && u->kind == K_RICHTEXT && u->bridgeId != 0 && BridgeActive() && path[0])
+        BridgeSetSync(u, P_IMPORT_RTF, 0, path);
 }
 
 extern "C" void __cdecl Cmd_GetPopupHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
