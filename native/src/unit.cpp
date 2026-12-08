@@ -566,6 +566,8 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.labelTransparent = 1;
         u->prop.labelBorderless = 1;
         u->prop.labelBorderWidth = 1;
+        u->prop.labelFrost = 0;
+        u->prop.labelFrostBlur = 10;
         u->prop.fg = RGB(31, 31, 31);
         u->prop.border = RGB(224, 224, 224);
         u->prop.radius = 0;
@@ -824,12 +826,16 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 14: return P_TRANSPARENT_BG;
         case 15: return P_LABEL_BORDERLESS;
         case 16: return P_BORDER_WIDTH;
-        case 17: return P_GRID_ROW;
-        case 18: return P_GRID_COL;
-        case 19: return P_GRID_ROWSPAN;
-        case 20: return P_GRID_COLSPAN;
-        case 21: return P_DOCK_EDGE;
-        case 22: return P_PAGE;
+        case 17: return P_IMAGE;
+        case 18: return P_IMAGE_MODE;
+        case 19: return P_LABEL_FROST;
+        case 20: return P_FROST_BLUR;
+        case 21: return P_GRID_ROW;
+        case 22: return P_GRID_COL;
+        case 23: return P_GRID_ROWSPAN;
+        case 24: return P_GRID_COLSPAN;
+        case 25: return P_DOCK_EDGE;
+        case 26: return P_PAGE;
         }
         break;
     case K_POPUP:
@@ -1007,6 +1013,8 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TRANSPARENT_BG: v->m_bool = u->prop.labelTransparent ? TRUE : FALSE; return TRUE;
     case P_LABEL_BORDERLESS: v->m_bool = u->prop.labelBorderless ? TRUE : FALSE; return TRUE;
     case P_BORDER_WIDTH:   v->m_int = u->prop.labelBorderWidth; return TRUE;
+    case P_LABEL_FROST:    v->m_bool = u->prop.labelFrost ? TRUE : FALSE; return TRUE;
+    case P_FROST_BLUR:     v->m_int = u->prop.labelFrostBlur; return TRUE;
     case P_EXPANDED:       v->m_bool = u->prop.expanded ? TRUE : FALSE; return TRUE;
     case P_GRID_ROW:       v->m_int = u->prop.gridRow; return TRUE;
     case P_GRID_COL:       v->m_int = u->prop.gridCol; return TRUE;
@@ -1174,6 +1182,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TRANSPARENT_BG: u->prop.labelTransparent = v->m_bool ? 1 : 0; ival = u->prop.labelTransparent; break;
     case P_LABEL_BORDERLESS: u->prop.labelBorderless = v->m_bool ? 1 : 0; ival = u->prop.labelBorderless; break;
     case P_BORDER_WIDTH:   u->prop.labelBorderWidth = v->m_int; ival = u->prop.labelBorderWidth; break;
+    case P_LABEL_FROST:    u->prop.labelFrost = v->m_bool ? 1 : 0; ival = u->prop.labelFrost; break;
+    case P_FROST_BLUR:     u->prop.labelFrostBlur = v->m_int; ival = u->prop.labelFrostBlur; break;
     case P_TAB_MANAGE:
         if (v->m_bool)
             EditTabItems(u);

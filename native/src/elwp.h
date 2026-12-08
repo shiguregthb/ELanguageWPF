@@ -21,7 +21,7 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v5），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 10
+#define ELWP_BLOB_VERSION 11
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
 #define ELWP_BUILD        103
@@ -136,7 +136,9 @@ enum ELWP_PROP
     P_TAB_NAV        = 76,   // 显示表头翻页按钮
     P_TRANSPARENT_BG = 81,   // 标签：透明背景
     P_LABEL_BORDERLESS = 82, // 标签：无边框
-    P_BORDER_WIDTH     = 83  // 标签：边框粗细
+    P_BORDER_WIDTH     = 83, // 标签：边框粗细
+    P_LABEL_FROST      = 84, // 标签：磨砂
+    P_FROST_BLUR       = 85  // 标签：磨砂模糊半径
 };
 
 enum ELWP_EFFECT
@@ -254,6 +256,8 @@ struct UnitBlob
     INT      labelTransparent;
     INT      labelBorderless;
     INT      labelBorderWidth;
+    INT      labelFrost;
+    INT      labelFrostBlur;
 };
 #pragma pack(pop)
 

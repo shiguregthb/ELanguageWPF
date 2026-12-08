@@ -1001,16 +1001,49 @@ namespace ELanguageWPF
 
         private static FrameworkElement BuildLabel(Comp c)
         {
+            Grid root = new Grid();
+            string path = Text.FromBytes(c.Prop.ImageFile);
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try
+                {
+                    BitmapImage bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.UriSource = new Uri(path, UriKind.Absolute);
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.EndInit();
+                    Image img = new Image();
+                    img.Source = bmp;
+                    img.Stretch = c.Prop.ImageMode == 1 ? Stretch.Uniform
+                                : c.Prop.ImageMode == 2 ? Stretch.UniformToFill
+                                : Stretch.Fill;
+                    if (c.Prop.LabelFrost != 0)
+                    {
+                        BlurEffect blur = new BlurEffect();
+                        blur.Radius = U(c, Math.Max(1, c.Prop.LabelFrostBlur));
+                        img.Effect = blur;
+                    }
+                    root.Children.Add(img);
+                }
+                catch { }
+            }
+
             Border b = new Border();
             Color bg = ColorOf(c.Prop.Bg);
-            b.Background = (c.Prop.LabelTransparent != 0 || bg.A == 0)
-                ? Brushes.Transparent : (Brush)new SolidColorBrush(bg);
+            bool frost = c.Prop.LabelFrost != 0 && root.Children.Count > 0;
+            if (frost)
+                b.Background = new SolidColorBrush(Color.FromArgb(140, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0 || bg.A == 0)
+                b.Background = Brushes.Transparent;
+            else
+                b.Background = new SolidColorBrush(bg);
             b.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
             b.BorderThickness = c.Prop.LabelBorderless != 0
                 ? new Thickness(0)
                 : new Thickness(U(c, Math.Max(0, c.Prop.LabelBorderWidth)));
             b.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
             b.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+
             TextBlock t = new TextBlock();
             t.Text = Text.FromBytes(c.Prop.Text);
             t.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
@@ -1031,9 +1064,9 @@ namespace ELanguageWPF
             t.TextWrapping = TextWrapping.Wrap;
             t.TextTrimming = TextTrimming.CharacterEllipsis;
             b.Child = t;
-            return b;
+            root.Children.Add(b);
+            return root;
         }
-
         private static FrameworkElement BuildButton(Comp c)
         {
             Grid root = new Grid();

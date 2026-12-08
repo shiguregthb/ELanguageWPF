@@ -216,6 +216,8 @@ namespace ELanguageWPF
         public int LabelTransparent;
         public int LabelBorderless;
         public int LabelBorderWidth;
+        public int LabelFrost;
+        public int LabelFrostBlur;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -351,6 +353,8 @@ namespace ELanguageWPF
         public const int P_TRANSPARENT_BG = 81;
         public const int P_LABEL_BORDERLESS = 82;
         public const int P_BORDER_WIDTH = 83;
+        public const int P_LABEL_FROST = 84;
+        public const int P_FROST_BLUR = 85;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

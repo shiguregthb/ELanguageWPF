@@ -248,6 +248,10 @@ static UNIT_PROPERTY s_labelProps[] =
     { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("无边框"),   _WT("borderless"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("边框粗细"), _WT("borderWidth"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("底图"),     _WT("imageFile"),   _WT("PNG/JPG 图片"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("底图模式"), _WT("imageMode"),   _WT("填充/适应/居中"), UD_PICK_INT, _PROP_OS(OS_ALL), s_imagePick },
+    { _WT("磨砂"),     _WT("frost"),       _WT("底图模糊 + 半透明底色"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("模糊半径"), _WT("frostBlur"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
 };
 static UNIT_PROPERTY s_scrollProps[] =
@@ -608,7 +612,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF标签"), _WT("WpfLabel"), _WT("显示文字的标签"),
         1, s_labelCmdIdx, LDT_WIN_UNIT, 1017,
         1, s_labelEvents,
-        31, s_labelProps,
+        35, s_labelProps,
         Interface_Label,
         0, NULL,
     },
