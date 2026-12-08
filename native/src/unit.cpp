@@ -1803,6 +1803,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 15: return P_GRID_COLSPAN;
         case 16: return P_DOCK_EDGE;
         case 17: return P_PAGE;
+        case 18: return P_LABEL_FROST;
+        case 19: return P_FROST_BLUR;
         }
         break;
     case K_POPUP:
@@ -6409,6 +6411,37 @@ extern "C" void __cdecl Cmd_GetDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF p
     CUnit* u = UnitFromArg(pArgInf);
     pRet->m_pText = CloneGbkText(u && u->kind == K_DATE ? u->prop.dateText : "");
     pRet->m_dtDataType = SDT_TEXT;
+}
+
+static INT64 DateTextToUnix(const char* text, int digits)
+{
+    if (text == NULL) return 0;
+    int y = 0, m = 0, d = 0;
+    if (sscanf(text, "%d-%d-%d", &y, &m, &d) != 3) return 0;
+    SYSTEMTIME st;
+    ZeroMemory(&st, sizeof(st));
+    st.wYear = (WORD)y; st.wMonth = (WORD)m; st.wDay = (WORD)d;
+    SYSTEMTIME utc;
+    if (!TzSpecificLocalTimeToSystemTime(NULL, &st, &utc)) return 0;
+    FILETIME ft;
+    if (!SystemTimeToFileTime(&utc, &ft)) return 0;
+    ULARGE_INTEGER v;
+    v.LowPart = ft.dwLowDateTime;
+    v.HighPart = ft.dwHighDateTime;
+    const ULONGLONG epoch = 116444736000000000ULL;
+    if (v.QuadPart < epoch) return 0;
+    INT64 seconds = (INT64)((v.QuadPart - epoch) / 10000000ULL);
+    return digits == 10 ? seconds : seconds * 1000;
+}
+
+extern "C" void __cdecl Cmd_GetDateTimestamp(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    int digits = 13;
+    if (nArgCount > 1 && pArgInf != NULL)
+        digits = pArgInf[1].m_int == 10 ? 10 : 13;
+    pRet->m_int64 = DateTextToUnix(u && u->kind == K_DATE ? u->prop.dateText : "", digits);
+    pRet->m_dtDataType = SDT_INT64;
 }
 
 extern "C" void __cdecl Cmd_SetDate(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

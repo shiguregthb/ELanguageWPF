@@ -2671,6 +2671,11 @@ namespace ELanguageWPF
             DatePicker picker = new DatePicker();
             picker.SelectedDateFormat = DatePickerFormat.Short;
             picker.IsTodayHighlighted = true;
+            if (c.Prop.LabelFrost != 0)
+            {
+                picker.Background = Brushes.Transparent;
+                picker.BorderBrush = Brushes.Transparent;
+            }
             DateTime value, min, max;
             if (DateTime.TryParse(Text.FromBytes(c.Prop.DateText), out value))
                 picker.SelectedDate = value;

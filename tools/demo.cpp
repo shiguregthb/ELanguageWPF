@@ -829,7 +829,20 @@ int main(int argc, char** argv)
             SetTextProp(31, g_units[1], 2, "2020-01-01");
             SetTextProp(31, g_units[1], 3, "2030-12-31");
             SetTextProp(31, g_units[2], 0, "2026-01-01");
+            SetBoolProp(31, g_units[2], 18, TRUE);
+            SetIntProp(31, g_units[2], 19, 10);
             SetTextProp(16, g_units[3], 0, "日期选择 2026-12-09");
+            PLIB_DATA_TYPE_INFO dt = &g_lib->m_pDataType[31];
+            MDATA_INF tsArgs[2];
+            ZeroMemory(tsArgs, sizeof(tsArgs));
+            tsArgs[0].m_unit.m_dwFormID = 1;
+            tsArgs[0].m_unit.m_dwUnitID = 2401;
+            tsArgs[1].m_int = 10;
+            tsArgs[1].m_dtDataType = SDT_INT;
+            MDATA_INF tsRet;
+            ZeroMemory(&tsRet, sizeof(tsRet));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
+            printf("date timestamp10: %I64d\n", tsRet.m_int64);
         }
     }
     else if (sepMode)

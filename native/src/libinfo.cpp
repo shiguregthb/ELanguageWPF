@@ -68,6 +68,7 @@ extern "C" void __cdecl Cmd_GetDateHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_OpenDate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetDateTimestamp(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -746,7 +747,8 @@ static UNIT_PROPERTY s_dateProps[] =
     { _WT("显示周数"), _WT("showWeek"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("可编辑"),   _WT("editable"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     LAYOUT_SKIN_PROPS,
-    ATTACHED_LAYOUT_PROPS
+    ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
 };
 
 static UNIT_PROPERTY s_groupProps[] =
@@ -999,6 +1001,11 @@ static ARG_INFO s_indexArg[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
 };
+
+static ARG_INFO s_timestampArg[] =
+{
+    { _WT("位数"), _WT("10=秒，13=毫秒"), 0, 0, SDT_INT, 0, 0 },
+};
 static ARG_INFO s_indexTextArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1110,6 +1117,7 @@ static CMD_INFO s_cmds[] =
     { _WT("取日期"), _WT("GetDate"), _WT("返回当前日期文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置日期"), _WT("SetDate"), _WT("设置当前日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("打开日历"), _WT("OpenDate"), _WT("打开日期下拉日历"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取日期时间戳"), _WT("GetDateTimestamp"), _WT("返回日期 0 点的时间戳：10=秒，13=毫秒"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1208,6 +1216,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetDate,
     Cmd_SetDate,
     Cmd_OpenDate,
+    Cmd_GetDateTimestamp,
 };
 
 static const char* const s_cmdNames[] =
@@ -1306,6 +1315,7 @@ static const char* const s_cmdNames[] =
     "Cmd_GetDate",
     "Cmd_SetDate",
     "Cmd_OpenDate",
+    "Cmd_GetDateTimestamp",
     NULL,
 };
 
@@ -1340,7 +1350,7 @@ static INT s_imageBoxCmdIdx[] = { 76, 77, 78, 79, 88 };
 static INT s_linkCmdIdx[] = { 80, 81, 82, 83 };
 static INT s_tipCmdIdx[] = { 84, 85, 86, 87 };
 static INT s_sepCmdIdx[] = { 89 };
-static INT s_dateCmdIdx[] = { 90, 91, 92, 93 };
+static INT s_dateCmdIdx[] = { 90, 91, 92, 93, 94 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1597,9 +1607,9 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF日期选择"), _WT("WpfDate"), _WT("日期选择框，支持最小/最大日期"),
-        4, s_dateCmdIdx, LDT_WIN_UNIT, 1032,
+        5, s_dateCmdIdx, LDT_WIN_UNIT, 1032,
         1, s_dateEvents,
-        26, s_dateProps,
+        28, s_dateProps,
         Interface_Date,
         0, NULL,
     },
