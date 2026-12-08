@@ -37,6 +37,33 @@ static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
     return 0;
 }
 
+static void SetTestClipboardImage()
+{
+    HDC screen = GetDC(NULL);
+    HDC mem = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateCompatibleBitmap(screen, 1200, 900);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    RECT r = { 0, 0, 1200, 900 };
+    HBRUSH blue = CreateSolidBrush(RGB(30, 111, 184));
+    FillRect(mem, &r, blue);
+    DeleteObject(blue);
+    HBRUSH yellow = CreateSolidBrush(RGB(255, 200, 40));
+    RECT r2 = { 100, 100, 1100, 800 };
+    FillRect(mem, &r2, yellow);
+    DeleteObject(yellow);
+    SelectObject(mem, old);
+    DeleteDC(mem);
+    ReleaseDC(NULL, screen);
+
+    if (OpenClipboard(NULL))
+    {
+        EmptyClipboard();
+        SetClipboardData(CF_BITMAP, bmp);   // 剪贴板接管 bitmap
+        CloseClipboard();
+        printf("clipboard image set\n");
+    }
+}
+
 static void Pump(int ms)
 {
     DWORD end = GetTickCount() + ms;
@@ -209,6 +236,7 @@ int main(int argc, char** argv)
     BOOL radioNativeMode = (lstrcmpA(mode, "radionative") == 0);
     if (radioDesignMode) { design = TRUE; radioMode = TRUE; }
     if (radioNativeMode) { nativeOnly = TRUE; radioMode = TRUE; }
+    BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -223,6 +251,11 @@ int main(int argc, char** argv)
     {
         design = TRUE;
         layoutMode = TRUE;
+    }
+
+    if (richPasteMode)
+    {
+        SetTestClipboardImage();
     }
 
     // demo 进程自己感知 DPI，保证屏幕截图坐标与窗口坐标一致。
@@ -535,6 +568,17 @@ int main(int argc, char** argv)
             SetIntProp(19, g_units[5], 3, 18);
             SetBoolProp(19, g_units[5], 31, TRUE);
             SetIntProp(19, g_units[5], 32, 12);
+        }
+    }
+    else if (richPasteMode)
+    {
+        // 复现：富文本框粘贴图片
+        Make(0, host, 40, 40, 620, 420, 101, design);
+        Make(19, host, 70, 100, 420, 200, 1201, design);
+        if (!design && g_unitCount >= 2)
+        {
+            SetTextProp(19, g_units[1], 0, "粘贴图片测试：");
+            SetTextProp(19, g_units[1], 1, "点击这里后按 Ctrl+V 粘贴图片");
         }
     }
     else if (radioMode)
@@ -1009,7 +1053,32 @@ int main(int argc, char** argv)
         Pump(400);
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode)
+    if (richPasteMode && !design && g_unitCount >= 2)
+    {
+        RECT cr;
+        GetWindowRect((HWND)g_units[1], &cr);
+        POINT pt = { (cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2 };
+        HWND hit = WindowFromPoint(pt);
+        HWND root = hit ? GetAncestor(hit, GA_ROOT) : NULL;
+        if (root)
+            SetForegroundWindow(root);
+        SetCursorPos(pt.x, pt.y);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+        Pump(300);
+        printf("waiting for Ctrl+V paste\n");
+        keybd_event(VK_CONTROL, 0, 0, 0);
+        keybd_event('V', 0, 0, 0);
+        keybd_event('V', 0, KEYEVENTF_KEYUP, 0);
+        keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0);
+        Pump(4000);
+        printf("paste pump done\n");
+    }
+
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1070,6 +1139,7 @@ int main(int argc, char** argv)
                        richMode && design ? "demo-rich-design.bmp" :
                        richMode && nativeOnly ? "demo-rich-native.bmp" :
                        richMode ? "demo-rich.bmp" :
+                       richPasteMode ? "demo-richpaste.bmp" :
                        pwdMode && design ? "demo-pwd-design.bmp" :
                        pwdMode && nativeOnly ? "demo-pwd-native.bmp" :
                        pwdMode ? "demo-pwd.bmp" :

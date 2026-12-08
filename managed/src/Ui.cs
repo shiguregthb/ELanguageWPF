@@ -1523,7 +1523,8 @@ namespace ELanguageWPF
                 case 2: rtb.VerticalContentAlignment = VerticalAlignment.Bottom; break;
                 default: rtb.VerticalContentAlignment = VerticalAlignment.Center; break;
             }
-            try { rtb.SpellCheck.IsEnabled = false; } catch { }
+            rtb.SpellCheck.IsEnabled = false;
+            rtb.AllowDrop = false;   // 拖入图片同样会走 WPF 图片负载路径，直接禁用拖放
             content.Children.Add(rtb);
 
             TextBlock hint = null;
@@ -1550,8 +1551,134 @@ namespace ELanguageWPF
                     hint.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 Raise(c.Id, Const.EV_TEXT, 0, text);
             };
+            // WPF RichTextBox 粘贴图片会走 WpfPayload/IsolatedStorage，在部分环境直接卡死；
+            // 本组件只同步纯文本，图片粘贴没有持久化意义，直接安全忽略。
+            DataObject.AddPastingHandler(rtb, RichTextPasting);
+            CommandManager.AddPreviewExecutedHandler(rtb, RichTextPreviewExecuted);
+            rtb.Loaded += delegate
+            {
+                // TextEditor 的 Paste 命令在模板应用后才挂上，必须在 Loaded 之后再替换，
+                // 否则它会把粘贴重新接回 WPF 的图片/IsolatedStorage 路径。
+                for (int i = rtb.CommandBindings.Count - 1; i >= 0; i--)
+                {
+                    if (rtb.CommandBindings[i].Command == ApplicationCommands.Paste)
+                        rtb.CommandBindings.RemoveAt(i);
+                }
+                rtb.CommandBindings.Add(new CommandBinding(ApplicationCommands.Paste,
+                                                           RichTextPasteExecuted,
+                                                           RichTextPasteCanExecute));
+
+                Window win = Window.GetWindow(rtb);
+                if (win != null)
+                {
+                    KeyEventHandler keyHandler = delegate(object s, KeyEventArgs e)
+                    {
+                        if (!rtb.IsKeyboardFocusWithin)
+                            return;
+                        bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                        bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                        if ((ctrl && e.Key == Key.V) || (shift && e.Key == Key.Insert))
+                        {
+                            e.Handled = true;
+                            PasteRichPlainText(rtb);
+                        }
+                    };
+                    win.PreviewKeyDown += keyHandler;
+                    rtb.Unloaded += delegate { win.PreviewKeyDown -= keyHandler; };
+                }
+            };
+            rtb.PreviewKeyDown += delegate(object s, KeyEventArgs e)
+            {
+                bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+                bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                bool pasteKey = (ctrl && e.Key == Key.V) || (shift && e.Key == Key.Insert);
+                if (pasteKey)
+                {
+                    e.Handled = true;
+                    PasteRichPlainText(rtb);
+                }
+            };
+            // 去掉默认右键菜单里的「粘贴」，避免走 WPF 图片粘贴路径。
+            rtb.ContextMenu = null;
 
             return root;
+        }
+        private static void RichTextPasting(object sender, DataObjectPastingEventArgs e)
+        {
+            try
+            {
+                IDataObject data = e.DataObject;
+                if (data != null &&
+                    (data.GetDataPresent(DataFormats.Bitmap) ||
+                     data.GetDataPresent(DataFormats.FileDrop)))
+                {
+                    e.CancelCommand();
+                }
+            }
+            catch
+            {
+                e.CancelCommand();
+            }
+        }
+
+        private static void RichTextPreviewExecuted(object sender, ExecutedRoutedEventArgs e)
+        {
+            if (e.Command == ApplicationCommands.Paste && ClipboardHasImage())
+                e.Handled = true;
+        }
+
+        private static bool ClipboardHasImage()
+        {
+            try
+            {
+                IDataObject data = Clipboard.GetDataObject();
+                return data != null &&
+                       (data.GetDataPresent(DataFormats.Bitmap) ||
+                        data.GetDataPresent(DataFormats.FileDrop));
+            }
+            catch
+            {
+                // 剪贴板被占用时宁可忽略粘贴，也不要让 WPF 走进图片粘贴的死路。
+                return true;
+            }
+        }
+
+        private static void RichTextPasteCanExecute(object sender, CanExecuteRoutedEventArgs e)
+        {
+            e.CanExecute = true;
+            e.Handled = true;
+        }
+
+        // 自己处理粘贴：只接受纯文本，图片/文件直接忽略，避免 WPF 图片粘贴路径卡死。
+        private static void RichTextPasteExecuted(object sender, ExecutedRoutedEventArgs e)
+        {
+            e.Handled = true;
+            PasteRichPlainText(sender as RichTextBox);
+        }
+
+        private static void PasteRichPlainText(RichTextBox rtb)
+        {
+            if (rtb == null)
+                return;
+            try
+            {
+                IDataObject data = Clipboard.GetDataObject();
+                if (data == null)
+                    return;
+                if (data.GetDataPresent(DataFormats.Bitmap) ||
+                    data.GetDataPresent(DataFormats.FileDrop))
+                    return;
+                if (data.GetDataPresent(DataFormats.UnicodeText))
+                {
+                    string text = data.GetData(DataFormats.UnicodeText) as string;
+                    if (!string.IsNullOrEmpty(text))
+                        rtb.Selection.Text = text;
+                }
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("richext paste: " + ex.Message);
+            }
         }
 
         private static FlowDocument CreateRichDocument(Comp c, double size)

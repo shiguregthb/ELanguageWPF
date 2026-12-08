@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 110** · 库内组件 **22 类型 / 27 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 111** · 库内组件 **22 类型 / 27 命令** · 已安装到 `D:\Language-E\lib`
 
 ## 1. 组件总体清单
 
@@ -65,7 +65,7 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 110（22 类型 / 27 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 111（22 类型 / 27 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
@@ -75,7 +75,7 @@ E06 动画 · E07 变换
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/对齐/标签/编辑框） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 110（旧 build 23 已备份） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 111（旧 build 23 已备份） |
 
 ## 3. 总体进度表
 
@@ -89,7 +89,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | 🟡 部分 | 仅 A04 `WPF菜单` 基础版 |
 | M4 | 媒体、图形与富内容 | ⬜ 未开始 | E01–E07 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 110，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 111，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -124,12 +124,13 @@ E06 动画 · E07 变换
 | 2026-12-08 | build 108 | 新增 B05 `WPF复选框`（kind 20）：选中状态、文本/字体/对齐、启用、背景边框、透明背景、磨砂、组件效果；WPF 用 `CheckBox`，原生回退用 `BS_AUTOCHECKBOX` 标准 BUTTON；「选中被改变」事件；`取选中` 命令；属性块升到 v14（`checkedState`） | `demo check`（点击切换事件 1→0、禁用/背景边框/磨砂截图）、`demo checknative`、`demo checkdesign`、`fnetest` 21/26、`fnesim` PASS、`smoke` PASS | 已安装 build 108 |
 | 2026-12-08 | build 109 | 新增 B06 `WPF单选按钮`（kind 21）：组名、选中、文本/字体/对齐、启用、背景边框、透明/磨砂/组件效果；WPF 用 `RadioButton` + `GroupName`，原生回退用 `BS_AUTORADIOBUTTON`；「选中被改变」事件；属性块升到 v15（`radioGroup[32]`） | `demo radio`（组内互斥、点击事件 0/1、磨砂截图）、`demo radionative`、`demo radiodesign`、`fnetest` 22/27、`fnesim` PASS、`smoke` PASS | 已安装 build 109 |
 | 2026-12-08 | build 110 | 修复单选按钮互斥：按**同路径**（同一窗体 + 同一直接容器 + 同一页）判断，选中一个时路径内其他单选按钮的选中状态强制为假；WPF 遍历组件取消其他 RadioButton，原生回退遍历 `CUnit` 取消其他 BUTTON；新增无分组框（同窗口）的单选按钮测试 | `demo radio`（分组框内互斥 + 同路径直连互斥，事件 0/1 两组）、`demo radionative`、`fnetest` 22/27、`fnesim` PASS、`smoke` PASS | 已安装 build 110 |
+| 2026-12-08 | build 111 | 修复富文本框粘贴图片卡死：WPF `RichTextBox` 的默认 Paste 会走 `WpfPayload/IsolatedStorage` 图片路径，在部分环境挂起；改为在 `Loaded` 后替换 TextEditor 的 Paste 命令、窗口级 Ctrl+V/Shift+Insert 拦截、禁用右键菜单与拖放，粘贴只保留纯文本，图片/文件安全忽略 | `demo rich`（文字输入正常）、`demo richpaste`（剪贴板图片 + Ctrl+V 不卡死、不插入图片）、`fnetest` 22/27、`fnesim` PASS、`smoke` PASS | 已安装 build 111；富文本框粘贴仅支持纯文本 |
 
 ## 5. 当前待办（按顺序）
 
 1. **B07 切换按钮** → B08 组合框 → B09 数值框 → B10 滑块 → B11 进度条；
 2. B12–B19 其余基础控件；
-3. IDE 内复测 build 110：支持库树 22 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮的拖放与运行期输入；
+3. IDE 内复测 build 111：支持库树 22 组件、属性面板、编辑框/密码框/富文本框/复选框/单选按钮的拖放与运行期输入；
 4. 技术债：滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
    编辑框原生回退的圆角/边框颜色不生效（标准 EDIT 限制），组件效果在原生回退只对 WPF 生效。
 

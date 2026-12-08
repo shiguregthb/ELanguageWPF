@@ -2,6 +2,36 @@
 
 > 总体清单与进度表：见 [status.md](status.md)（每次进度变化在那里追加记录）。
 
+## 2026-12-08 · build 111：富文本框粘贴图片卡死修复
+
+用户反馈：富文本框粘贴图片时程序直接卡死。
+
+### 根因
+
+- WPF `RichTextBox` 的默认 Paste 命令会把图片写入 `WpfPayload`（`BitmapEncoder` +
+  `IsolatedStorage`），体积大的图片在部分环境会长时间阻塞/挂起；
+- 我们原来只处理 `TextChanged`，没有接管粘贴路径。
+
+### 修复
+
+- 在 `RichTextBox.Loaded` 后移除 TextEditor 自带的 Paste 命令绑定，换成纯文本粘贴命令；
+- 窗口级 `PreviewKeyDown` 拦截 Ctrl+V / Shift+Insert，直接调用纯文本粘贴；
+- 设置 `ContextMenu = null`，避免右键菜单走 WPF 默认图片粘贴；
+- `AllowDrop = false`，避免拖入图片走同一路径；
+- 纯文本粘贴仅接受 `DataFormats.UnicodeText`，图片/文件直接忽略。
+
+### 验证
+
+- `demo rich`：输入 `HelloRich` 事件仍逐字回传，富文本/只读/磨砂正常；
+- `demo richpaste`：剪贴板放大图（1200×900）+ Ctrl+V，不再抛 `IsolatedStorageException`，
+  也不会插入图片；程序正常退出；
+- `fnetest` 22/27、`fnesim` PASS、`smoke` PASS；旧组件 demo 回归正常。
+
+### 限制
+
+- 富文本框粘贴只保留纯文本，**不支持图片和富格式粘贴**；
+- 右键菜单被禁用（复制/剪切快捷键仍可用）。
+
 ## 2026-12-08 · build 110：单选按钮按路径互斥修复
 
 用户反馈：单选按钮被选中时，同路径下其他单选按钮的选中状态必须为假，同一路径只能选中一个。
