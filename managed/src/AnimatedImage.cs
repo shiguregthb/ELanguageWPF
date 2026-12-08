@@ -31,6 +31,18 @@ namespace ELanguageWPF
                     return result;
                 }
                 string ext = Path.GetExtension(path).ToLowerInvariant();
+                byte[] head = new byte[4];
+                using (FileStream fs = File.OpenRead(path))
+                    fs.Read(head, 0, head.Length);
+                bool isGaf = head[0] == (byte)'F' && head[1] == (byte)'A' && head[2] == (byte)'G';
+                bool isGafCompressed = head[0] == (byte)'C' && head[1] == (byte)'A' && head[2] == (byte)'G';
+                if (isGafCompressed)
+                {
+                    result.Error = "压缩 GAF（CAG）暂不支持，请用 GAF Converter 导出未压缩 .gaf";
+                    return result;
+                }
+                if (isGaf)
+                    return GafDecoder.Decode(path);
                 if (ext == ".gif")
                 {
                     GifBitmapDecoder dec = new GifBitmapDecoder(new Uri(path, UriKind.Absolute),

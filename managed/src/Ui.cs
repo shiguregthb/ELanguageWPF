@@ -2506,6 +2506,9 @@ namespace ELanguageWPF
             status.Text = "加载中…";
             status.HorizontalAlignment = HorizontalAlignment.Center;
             status.VerticalAlignment = VerticalAlignment.Center;
+            status.TextWrapping = TextWrapping.Wrap;
+            status.TextAlignment = TextAlignment.Center;
+            status.Margin = new Thickness(4);
             status.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
             status.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
             content.Children.Add(status);

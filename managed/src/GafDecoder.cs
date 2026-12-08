@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -10,17 +9,14 @@ using System.Windows.Media.Imaging;
 namespace ELanguageWPF
 {
     // GAF（gafmedia）基础解码：贴图集 + 帧变化 + 叠加矩阵/透明度。
-    // 支持 v4/v5 的 atlas/atlas2/atlas3、stage/timeline、objects、frames；
-    // 蒙版、滤镜、嵌套 timeline 不渲染（后续可扩展）。
+    // 支持 v4/v5 的 atlas/atlas2/atlas3、stage、objects、frames、嵌套 timeline（取帧数最多的可渲染 timeline）。
+    // 蒙版、滤镜、嵌套 timeline 的完整组合暂不渲染。
     internal static class GafDecoder
     {
         private sealed class AtlasElement
         {
-            public double PivotX, PivotY;
-            public double TopLeftX, TopLeftY;
-            public double Width, Height;
-            public int AtlasId;
-            public int ElementId;
+            public double TopLeftX, TopLeftY, Width, Height;
+            public int AtlasId, ElementId;
         }
         private sealed class AtlasSource
         {
@@ -29,19 +25,26 @@ namespace ELanguageWPF
         }
         private sealed class ObjectInfo
         {
-            public int ObjectId;
-            public int RegionId;
+            public int ObjectId, RegionId;
         }
         private sealed class Change
         {
-            public int ObjectId;
-            public int ZIndex;
+            public int ObjectId, ZIndex;
             public double Alpha;
             public double A, B, C, D, Tx, Ty;
         }
         private sealed class GafFrame
         {
             public List<Change> Changes = new List<Change>();
+        }
+        private sealed class Timeline
+        {
+            public int Id, FrameCount;
+            public double X, Y, W, H;
+            public List<AtlasElement> Elements = new List<AtlasElement>();
+            public List<AtlasSource> Sources = new List<AtlasSource>();
+            public List<ObjectInfo> Objects = new List<ObjectInfo>();
+            public List<GafFrame> Frames = new List<GafFrame>();
         }
 
         public static AnimatedImage Decode(string path)
@@ -54,21 +57,21 @@ namespace ELanguageWPF
                     byte[] sig = r.ReadBytes(4);
                     if (sig.Length != 4 || sig[0] != 'F' || sig[1] != 'A' || sig[2] != 'G')
                     {
-                        result.Error = "not a GAF file";
+                        result.Error = "不是 GAF 文件";
                         return result;
                     }
-                    int verMinor = r.ReadByte();
-                    int verMajor = r.ReadByte();
-                    r.ReadInt32(); // length
+                    r.ReadByte(); // version minor
+                    r.ReadByte(); // version major
+                    r.ReadInt32();
                     ReadScale(r);
                     ReadScale(r);
 
-                    List<AtlasElement> elements = new List<AtlasElement>();
-                    List<AtlasSource> sources = new List<AtlasSource>();
-                    List<ObjectInfo> objects = new List<ObjectInfo>();
-                    List<GafFrame> frames = new List<GafFrame>();
+                    List<AtlasElement> gElements = new List<AtlasElement>();
+                    List<AtlasSource> gSources = new List<AtlasSource>();
+                    List<ObjectInfo> gObjects = new List<ObjectInfo>();
+                    List<GafFrame> gFrames = new List<GafFrame>();
+                    List<Timeline> timelines = new List<Timeline>();
                     int stageW = 0, stageH = 0, fps = 24;
-                    double timelineW = 0, timelineH = 0;
 
                     while (r.BaseStream.Position + 6 <= r.BaseStream.Length)
                     {
@@ -78,9 +81,7 @@ namespace ELanguageWPF
                         if (tag == 0) break;
                         long end = tagStart + 6 + length;
                         if (end > r.BaseStream.Length) end = r.BaseStream.Length;
-                        if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
-                            ReadAtlas(r, tag, elements, sources);
-                        else if (tag == 9)
+                        if (tag == 9)
                         {
                             fps = r.ReadByte();
                             r.ReadInt32();
@@ -88,29 +89,45 @@ namespace ELanguageWPF
                             stageH = r.ReadUInt16();
                         }
                         else if (tag == 13)
-                        {
-                            r.ReadInt32(); // id
-                            r.ReadInt32(); // frameCount
-                            timelineW = r.ReadSingle();
-                            timelineH = r.ReadSingle();
-                            r.ReadSingle(); r.ReadSingle(); // pivot
-                        }
+                            ParseTimeline(r, end, timelines);
+                        else if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
+                            ReadAtlas(r, tag, gElements, gSources);
                         else if (tag == 3 || tag == 10)
-                            ReadObjects(r, tag, objects);
+                            ReadObjects(r, tag, gObjects);
                         else if (tag == 4 || tag == 12)
-                            ReadFrames(r, tag, frames);
+                            ReadFrames(r, tag, gFrames);
                         r.BaseStream.Position = end;
                     }
 
-                    int width = (int)Math.Max(timelineW, stageW);
-                    int height = (int)Math.Max(timelineH, stageH);
+                    Timeline chosen = null;
+                    foreach (Timeline t in timelines)
+                        if (t.Elements.Count > 0 && t.Frames.Count > 0 &&
+                            (chosen == null || t.Frames.Count > chosen.Frames.Count))
+                            chosen = t;
+
+                    List<AtlasElement> elements = chosen != null ? chosen.Elements : gElements;
+                    List<AtlasSource> sources = chosen != null ? chosen.Sources : gSources;
+                    List<ObjectInfo> objects = chosen != null ? chosen.Objects : gObjects;
+                    List<GafFrame> frames = chosen != null ? chosen.Frames : gFrames;
+
+                    int width = chosen != null ? (int)Math.Ceiling(chosen.W) : stageW;
+                    int height = chosen != null ? (int)Math.Ceiling(chosen.H) : stageH;
+                    double offX = chosen != null ? -chosen.X : 0;
+                    double offY = chosen != null ? -chosen.Y : 0;
                     if (width <= 0 || height <= 0)
                     {
-                        result.Error = "GAF stage size missing";
+                        result.Error = "GAF 缺少舞台尺寸";
+                        return result;
+                    }
+                    if (elements.Count == 0 || frames.Count == 0)
+                    {
+                        result.Error = "GAF 没有可渲染的 timeline/atlas/frames";
                         return result;
                     }
 
                     Dictionary<int, Change> state = new Dictionary<int, Change>();
+                    string missingAtlas = null;
+                    bool drewAny = false;
                     foreach (GafFrame f in frames)
                     {
                         foreach (Change c in f.Changes)
@@ -127,18 +144,26 @@ namespace ELanguageWPF
                                 AtlasElement el = elements.Find(x => x.ElementId == elId);
                                 if (el == null || el.Width <= 0 || el.Height <= 0)
                                     continue;
-                                BitmapSource img = LoadAtlas(Path.GetDirectoryName(path),
-                                                             sources, el);
+                                BitmapSource img = LoadAtlas(Path.GetDirectoryName(path), sources, el,
+                                                             out missingAtlas);
                                 if (img == null)
                                     continue;
-                                Rect src = new Rect(el.TopLeftX, el.TopLeftY, el.Width, el.Height);
-                                CroppedBitmap crop = new CroppedBitmap(img,
-                                    new Int32Rect((int)Math.Round(src.X), (int)Math.Round(src.Y),
-                                                  (int)Math.Round(src.Width), (int)Math.Round(src.Height)));
-                                Matrix m = new Matrix(c.A, c.B, c.C, c.D, c.Tx, c.Ty);
+                                drewAny = true;
+                                int sx = (int)Math.Round(el.TopLeftX);
+                                int sy = (int)Math.Round(el.TopLeftY);
+                                int sw = (int)Math.Round(el.Width);
+                                int sh = (int)Math.Round(el.Height);
+                                if (sx < 0) sx = 0;
+                                if (sy < 0) sy = 0;
+                                if (sx + sw > img.PixelWidth) sw = img.PixelWidth - sx;
+                                if (sy + sh > img.PixelHeight) sh = img.PixelHeight - sy;
+                                if (sw <= 0 || sh <= 0)
+                                    continue;
+                                CroppedBitmap crop = new CroppedBitmap(img, new Int32Rect(sx, sy, sw, sh));
+                                Matrix m = new Matrix(c.A, c.B, c.C, c.D, c.Tx + offX, c.Ty + offY);
                                 dc.PushTransform(new MatrixTransform(m));
                                 dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
-                                dc.DrawImage(crop, new Rect(0, 0, crop.PixelWidth, crop.PixelHeight));
+                                dc.DrawImage(crop, new Rect(0, 0, sw, sh));
                                 dc.Pop();
                                 dc.Pop();
                             }
@@ -150,7 +175,14 @@ namespace ELanguageWPF
                         result.Frames.Add(rtb);
                     }
                     if (result.Frames.Count == 0)
-                        result.Error = "GAF has no renderable frames";
+                        result.Error = missingAtlas != null
+                            ? "缺少 GAF 图集：" + missingAtlas
+                            : "GAF 没有可渲染的帧";
+                    else if (!drewAny && missingAtlas != null)
+                    {
+                        result.Frames.Clear();
+                        result.Error = "缺少 GAF 图集：" + missingAtlas;
+                    }
                     result.FrameDelay = TimeSpan.FromMilliseconds(fps > 0 ? 1000.0 / fps : 100);
                 }
             }
@@ -159,6 +191,39 @@ namespace ELanguageWPF
                 result.Error = ex.Message;
             }
             return result;
+        }
+
+        private static void ParseTimeline(BinaryReader r, long end, List<Timeline> timelines)
+        {
+            Timeline tl = new Timeline();
+            tl.Id = r.ReadInt32();
+            tl.FrameCount = r.ReadInt32();
+            tl.X = r.ReadSingle();
+            tl.Y = r.ReadSingle();
+            tl.W = r.ReadSingle();
+            tl.H = r.ReadSingle();
+            r.ReadSingle(); r.ReadSingle(); // pivot
+            bool hasLinkage = r.ReadByte() != 0;
+            if (hasLinkage) ReadString(r);
+            while (r.BaseStream.Position + 6 <= end)
+            {
+                long tagStart = r.BaseStream.Position;
+                short tag = r.ReadInt16();
+                int length = r.ReadInt32();
+                if (tag == 0) break;
+                long tagEnd = tagStart + 6 + length;
+                if (tagEnd > end) tagEnd = end;
+                if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
+                    ReadAtlas(r, tag, tl.Elements, tl.Sources);
+                else if (tag == 3 || tag == 10)
+                    ReadObjects(r, tag, tl.Objects);
+                else if (tag == 4 || tag == 12)
+                    ReadFrames(r, tag, tl.Frames);
+                else if (tag == 13)
+                    ParseTimeline(r, tagEnd, timelines);
+                r.BaseStream.Position = tagEnd;
+            }
+            timelines.Add(tl);
         }
 
         private static void ReadScale(BinaryReader r)
@@ -197,11 +262,10 @@ namespace ELanguageWPF
             for (int i = 0; i < elCount; i++)
             {
                 AtlasElement e = new AtlasElement();
-                e.PivotX = r.ReadSingle();
-                e.PivotY = r.ReadSingle();
+                r.ReadSingle(); r.ReadSingle(); // pivot
                 e.TopLeftX = r.ReadSingle();
                 e.TopLeftY = r.ReadSingle();
-                if (tag == 1 || tag == 2) r.ReadSingle(); // elScale
+                if (tag == 1 || tag == 2 || tag == 8) r.ReadSingle();
                 e.Width = r.ReadSingle();
                 e.Height = r.ReadSingle();
                 e.AtlasId = r.ReadInt32();
@@ -215,10 +279,9 @@ namespace ELanguageWPF
                 {
                     bool hasScale9 = r.ReadByte() != 0;
                     if (hasScale9) { r.ReadSingle(); r.ReadSingle(); r.ReadSingle(); r.ReadSingle(); }
-                    r.ReadSingle(); // elScaleX
-                    r.ReadSingle(); // elScaleY
-                    r.ReadByte();   // rotation
-                    ReadString(r);  // linkage
+                    r.ReadSingle(); r.ReadSingle();
+                    r.ReadByte();
+                    ReadString(r);
                 }
                 elements.Add(e);
             }
@@ -241,9 +304,11 @@ namespace ELanguageWPF
         {
             int n = r.ReadInt32();
             bool hasFlags = tag != 4;
+            try
+            {
             for (int i = 0; i < n; i++)
             {
-                r.ReadInt32(); // frame number
+                r.ReadInt32();
                 bool hasChanges = true, hasActions = false;
                 if (hasFlags)
                 {
@@ -294,19 +359,22 @@ namespace ELanguageWPF
                     int actionCount = r.ReadInt32();
                     for (int j = 0; j < actionCount; j++)
                     {
-                        r.ReadInt32(); // type
-                        ReadString(r); // scope
+                        r.ReadInt32();
+                        ReadString(r);
                         int pcount = r.ReadInt32();
                         for (int k = 0; k < pcount; k++) ReadString(r);
                     }
                 }
                 frames.Add(f);
             }
+            }
+            catch (EndOfStreamException) { }
         }
 
         private static BitmapSource LoadAtlas(string sourceDir, List<AtlasSource> sources,
-                                               AtlasElement el)
+                                               AtlasElement el, out string missing)
         {
+            missing = null;
             AtlasSource s = sources.Find(x => x.Id == el.AtlasId) ?? (sources.Count > 0 ? sources[0] : null);
             if (s == null || string.IsNullOrEmpty(s.Path))
                 return null;
@@ -314,7 +382,10 @@ namespace ELanguageWPF
             if (!Path.IsPathRooted(p))
                 p = Path.Combine(sourceDir ?? string.Empty, p);
             if (!File.Exists(p))
+            {
+                missing = p;
                 return null;
+            }
             BitmapImage bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.UriSource = new Uri(p, UriKind.Absolute);
