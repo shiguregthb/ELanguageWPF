@@ -42,7 +42,9 @@ namespace ELanguageWPF
         {
             public int Id, FrameCount;
             public string Linkage;
+            public double DisplayScale = 1.0;
             public double X, Y, W, H;
+            public Dictionary<string, int[]> Sequences = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
             public List<AtlasElement> Elements = new List<AtlasElement>();
             public List<AtlasSource> Sources = new List<AtlasSource>();
             public List<ObjectInfo> Objects = new List<ObjectInfo>();
@@ -79,6 +81,7 @@ namespace ELanguageWPF
                     List<GafFrame> gFrames = new List<GafFrame>();
                     List<Timeline> timelines = new List<Timeline>();
                     int stageW = 0, stageH = 0, fps = 24;
+                    double gDisplayScale = 1.0;
 
                     while (r.BaseStream.Position + 6 <= r.BaseStream.Length)
                     {
@@ -98,7 +101,7 @@ namespace ELanguageWPF
                         else if (tag == 13)
                             ParseTimeline(r, end, timelines);
                         else if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
-                            ReadAtlas(r, tag, gElements, gSources);
+                            ReadAtlas(r, tag, gElements, gSources, ref gDisplayScale);
                         else if (tag == 3 || tag == 10)
                             ReadObjects(r, tag, gObjects);
                         else if (tag == 4 || tag == 12)
@@ -107,7 +110,11 @@ namespace ELanguageWPF
                     }
 
                     Timeline chosen = null;
-                    if (!string.IsNullOrEmpty(animName))
+                    Timeline root = timelines.Find(t => string.Equals(t.Linkage, "Spirit",
+                                                                     StringComparison.OrdinalIgnoreCase));
+                    if (root != null && root.Frames.Count > 0)
+                        chosen = root;
+                    if (chosen == null && !string.IsNullOrEmpty(animName))
                     {
                         foreach (Timeline t in timelines)
                         {
@@ -147,10 +154,29 @@ namespace ELanguageWPF
                     List<ObjectInfo> objects = chosen != null ? chosen.Objects : gObjects;
                     List<GafFrame> frames = chosen != null ? chosen.Frames : gFrames;
 
-                    int width = chosen != null ? (int)Math.Ceiling(chosen.W) : stageW;
-                    int height = chosen != null ? (int)Math.Ceiling(chosen.H) : stageH;
-                    double offX = chosen != null ? -chosen.X : 0;
-                    double offY = chosen != null ? -chosen.Y : 0;
+                    int playStart = 0;
+                    int playEnd = chosen != null ? chosen.Frames.Count - 1 : -1;
+                    if (chosen != null && chosen.Sequences.Count > 0)
+                    {
+                        string seqName = string.IsNullOrEmpty(animName) ? "IDLE" : animName;
+                        int[] seq;
+                        if (chosen.Sequences.TryGetValue(seqName, out seq))
+                        {
+                            playStart = Math.Max(0, seq[0] - 1);
+                            playEnd = Math.Min(chosen.Frames.Count - 1, seq[1] - 1);
+                        }
+                    }
+                    Bounds content = chosen != null
+                        ? ComputeBounds(chosen, timelines, playStart, playEnd)
+                        : null;
+                    int width = chosen != null
+                        ? (int)Math.Ceiling(content.Width)
+                        : stageW;
+                    int height = chosen != null
+                        ? (int)Math.Ceiling(content.Height)
+                        : stageH;
+                    double offX = chosen != null ? -content.X : 0;
+                    double offY = chosen != null ? -content.Y : 0;
                     if (width <= 0 || height <= 0)
                     {
                         result.Error = "GAF 缺少舞台尺寸";
@@ -165,9 +191,12 @@ namespace ELanguageWPF
                     Dictionary<int, Change> state = new Dictionary<int, Change>();
                     string missingAtlas = null;
                     bool drewAny = false;
-                    int frameIndex = 0;
-                    foreach (GafFrame f in frames)
+                    int frameIndex = playStart;
+                    int totalFrames = chosen != null ? Math.Max(1, playEnd - playStart + 1)
+                                                     : frames.Count;
+                    for (int n = 0; n < totalFrames; n++)
                     {
+                        GafFrame f = chosen != null ? frames[playStart + n] : frames[n];
                         DrawingVisual visual = new DrawingVisual();
                         using (DrawingContext dc = visual.RenderOpen())
                         {
@@ -185,7 +214,7 @@ namespace ELanguageWPF
                                 list.Sort(delegate(Change a, Change b) { return a.ZIndex.CompareTo(b.ZIndex); });
                                 DrawChanges(dc, list, objects, elements, sources,
                                             Path.GetDirectoryName(path), offX, offY,
-                                            ref drewAny, ref missingAtlas);
+                                            1.0, ref drewAny, ref missingAtlas);
                             }
                         }
                         frameIndex++;
@@ -275,9 +304,84 @@ namespace ELanguageWPF
         private static void ReadAtlasPaths(BinaryReader r, short tag, List<string> paths)
         {
             List<AtlasSource> tmp = new List<AtlasSource>();
-            ReadAtlas(r, tag, new List<AtlasElement>(), tmp);
+            double dummy = 1.0;
+            ReadAtlas(r, tag, new List<AtlasElement>(), tmp, ref dummy);
             foreach (AtlasSource s in tmp)
                 if (!string.IsNullOrEmpty(s.Path)) paths.Add(s.Path);
+        }
+
+        private sealed class Bounds
+        {
+            public double X, Y, Width, Height;
+        }
+
+        private static Bounds ComputeBounds(Timeline root, List<Timeline> all, int start, int end)
+        {
+            double minX = double.MaxValue, minY = double.MaxValue;
+            double maxX = double.MinValue, maxY = double.MinValue;
+            bool any = false;
+            int count = Math.Max(1, end - start + 1);
+            for (int k = 0; k < count; k++)
+            {
+                int fi = start + k;
+                AccumulateBounds(root, fi, Matrix.Identity, all,
+                                 ref minX, ref minY, ref maxX, ref maxY, ref any, 0);
+            }
+            if (!any)
+                return new Bounds { X = root.X, Y = root.Y, Width = root.W, Height = root.H };
+            return new Bounds { X = minX, Y = minY, Width = maxX - minX, Height = maxY - minY };
+        }
+
+        private static void AccumulateBounds(Timeline tl, int frameIndex, Matrix parent,
+                                             List<Timeline> all,
+                                             ref double minX, ref double minY,
+                                             ref double maxX, ref double maxY,
+                                             ref bool any, int depth)
+        {
+            if (tl == null || tl.Frames.Count == 0 || depth > 5) return;
+            if (frameIndex < 0) frameIndex = 0;
+            if (frameIndex >= tl.Frames.Count) frameIndex = tl.Frames.Count - 1;
+
+            Dictionary<int, Change> state = new Dictionary<int, Change>();
+            for (int i = 0; i <= frameIndex; i++)
+                foreach (Change c in tl.Frames[i].Changes)
+                    state[c.ObjectId] = c;
+
+            double ds = tl.DisplayScale > 0.01 ? tl.DisplayScale : 1.0;
+            foreach (Change c in state.Values)
+            {
+                if (c.Alpha <= 0) continue;
+                ObjectInfo oi = tl.Objects.Find(x => x.ObjectId == c.ObjectId);
+                Matrix cm = new Matrix(c.A, c.B, c.C, c.D, c.Tx, c.Ty);
+                Matrix world = Matrix.Multiply(cm, parent);
+                if (oi != null && oi.Type == 2)
+                {
+                    Timeline child = all.Find(x => x.Id == oi.RegionId);
+                    if (child != null)
+                        AccumulateBounds(child, frameIndex, world, all,
+                                         ref minX, ref minY, ref maxX, ref maxY, ref any, depth + 1);
+                    continue;
+                }
+                int elId = oi != null ? oi.RegionId : c.ObjectId;
+                AtlasElement el = tl.Elements.Find(x => x.ElementId == elId);
+                if (el == null || el.Width <= 0 || el.Height <= 0) continue;
+                double x0 = -el.PivotX / ds, y0 = -el.PivotY / ds;
+                double x1 = (el.Width - el.PivotX) / ds, y1 = (el.Height - el.PivotY) / ds;
+                double[,] pts = { { x0, y0 }, { x1, y0 }, { x0, y1 }, { x1, y1 } };
+                for (int i = 0; i < 4; i++)
+                {
+                    Point p = world.Transform(new Point(pts[i, 0], pts[i, 1]));
+                    if (!any)
+                    {
+                        minX = maxX = p.X; minY = maxY = p.Y; any = true;
+                    }
+                    else
+                    {
+                        minX = Math.Min(minX, p.X); minY = Math.Min(minY, p.Y);
+                        maxX = Math.Max(maxX, p.X); maxY = Math.Max(maxY, p.Y);
+                    }
+                }
+            }
         }
 
         private static void DrawTimeline(DrawingContext dc, Timeline tl, int frameIndex,
@@ -323,14 +427,16 @@ namespace ELanguageWPF
                 images.Add(c);
             }
             DrawChanges(dc, images, tl.Objects, tl.Elements, tl.Sources, dir,
-                        offX, offY, ref drew, ref missing);
+                        offX, offY, tl.DisplayScale, ref drew, ref missing);
         }
 
         private static void DrawChanges(DrawingContext dc, List<Change> list,
                                         List<ObjectInfo> objects, List<AtlasElement> elements,
                                         List<AtlasSource> sources, string dir,
-                                        double offX, double offY, ref bool drew, ref string missing)
+                                        double offX, double offY, double displayScale,
+                                        ref bool drew, ref string missing)
         {
+            if (displayScale <= 0.01) displayScale = 1.0;
             foreach (Change c in list)
             {
                 ObjectInfo oi = objects.Find(x => x.ObjectId == c.ObjectId);
@@ -356,9 +462,24 @@ namespace ELanguageWPF
                 Matrix m = new Matrix(c.A, c.B, c.C, c.D, c.Tx + offX, c.Ty + offY);
                 dc.PushTransform(new MatrixTransform(m));
                 dc.PushOpacity(Math.Max(0, Math.Min(1, c.Alpha)));
-                dc.DrawImage(crop, new Rect(-el.PivotX, -el.PivotY, sw, sh));
+                dc.DrawImage(crop, new Rect(-el.PivotX / displayScale,
+                                            -el.PivotY / displayScale,
+                                            sw / displayScale, sh / displayScale));
                 dc.Pop();
                 dc.Pop();
+            }
+        }
+
+        private static void ReadSequences(BinaryReader r, Dictionary<string, int[]> sequences)
+        {
+            int n = r.ReadInt32();
+            for (int i = 0; i < n; i++)
+            {
+                string name = ReadString(r);
+                int start = r.ReadUInt16();
+                int end = r.ReadUInt16();
+                if (!string.IsNullOrEmpty(name))
+                    sequences[name] = new int[] { start, end };
             }
         }
 
@@ -383,11 +504,13 @@ namespace ELanguageWPF
                 long tagEnd = tagStart + 6 + length;
                 if (tagEnd > end) tagEnd = end;
                 if (tag == 1 || tag == 2 || tag == 8 || tag == 15)
-                    ReadAtlas(r, tag, tl.Elements, tl.Sources);
+                    ReadAtlas(r, tag, tl.Elements, tl.Sources, ref tl.DisplayScale);
                 else if (tag == 3 || tag == 10)
                     ReadObjects(r, tag, tl.Objects);
                 else if (tag == 4 || tag == 12)
                     ReadFrames(r, tag, tl.Frames);
+                else if (tag == 6)
+                    ReadSequences(r, tl.Sequences);
                 else if (tag == 13)
                     ParseTimeline(r, tagEnd, timelines);
                 r.BaseStream.Position = tagEnd;
@@ -417,9 +540,9 @@ namespace ELanguageWPF
         }
 
         private static void ReadAtlas(BinaryReader r, short tag, List<AtlasElement> elements,
-                                      List<AtlasSource> sources)
+                                      List<AtlasSource> sources, ref double displayScale)
         {
-            r.ReadSingle(); // display scale
+            displayScale = r.ReadSingle();
             int alCount = r.ReadByte();
             for (int i = 0; i < alCount; i++)
             {
