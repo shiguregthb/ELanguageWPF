@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 16
+#define ELWP_BLOB_VERSION 17
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        114
+#define ELWP_BUILD        115
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -422,6 +422,7 @@ struct BridgeCommand
     INT      propId;
     INT      intValue;
     char     text[512];
+    INT      utf8Mode;      // 文本字段是否 UTF-8（0=GBK 兼容模式）
 };
 #pragma pack(pop)
 
@@ -445,6 +446,7 @@ INT  HitTabHeader(CUnit* u, INT x, INT y);
 
 BOOL BridgeActive();
 HWND BridgeMessageWindow();
+extern BOOL g_utf8Mode;
 BOOL BridgeStart();
 void BridgeCreate(CUnit* u, INT ownerBridge);
 void BridgeAttach(CUnit* u, INT ownerBridge);

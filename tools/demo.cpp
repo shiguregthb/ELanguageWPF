@@ -290,6 +290,7 @@ int main(int argc, char** argv)
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
+    BOOL utf8Mode = (lstrcmpA(mode, "utf8") == 0);
     BOOL pwdDesignMode = (lstrcmpA(mode, "pwdesign") == 0);
     BOOL pwdNativeMode = (lstrcmpA(mode, "pwdnative") == 0);
     if (pwdDesignMode) { design = TRUE; pwdMode = TRUE; }
@@ -340,6 +341,17 @@ int main(int argc, char** argv)
     if (!fn) return 4;
     g_lib = fn();
     if (!g_lib) return 5;
+
+    if (utf8Mode)
+    {
+        MDATA_INF ret, arg;
+        ZeroMemory(&ret, sizeof(ret));
+        ZeroMemory(&arg, sizeof(arg));
+        arg.m_bool = TRUE;
+        arg.m_dtDataType = SDT_BOOL;
+        g_lib->m_pCmdsFunc[34](&ret, 1, &arg);   // 置UTF8模式
+        printf("utf8 mode enabled\n");
+    }
     if ((layoutMode || layout2Mode) && g_lib->m_nDataTypeCount < 9)
     {
         printf("layout components are not built into this library (types=%d)\n",
@@ -666,6 +678,33 @@ int main(int argc, char** argv)
         {
             SetTextProp(19, g_units[1], 0, "粘贴图片测试：");
             SetTextProp(19, g_units[1], 1, "点击这里后按 Ctrl+V 粘贴图片");
+        }
+    }
+    else if (utf8Mode)
+    {
+        // 全局 UTF-8 模式：编辑框/富文本框直接使用 UTF-8 文本（emoji/生僻字）
+        Make(0, host, 40, 40, 620, 420, 101, design);
+        Make(17, host, 70, 100, 480, 40, 1501, design);
+        Make(19, host, 70, 160, 480, 200, 1502, design);
+        Make(2, host, 70, 380, 220, 40, 1503, design);
+        Make(16, host, 320, 380, 220, 40, 1504, design);
+        if (!design && g_unitCount >= 5)
+        {
+            const char* u8 = "UTF8: \xF0\x9F\x98\x80 \xE4\xB8\xAD\xE6\x96\x87 \xF0\xA0\x80\x80";
+            SetTextProp(17, g_units[1], 0, u8);
+            SetTextProp(19, g_units[2], 0, u8);
+            SetTextProp(2, g_units[3], 0, "\xE6\x8C\x89\xE9\x92\xAE \xF0\x9F\x98\x80 \xE4\xB8\xAD\xE6\x96\x87");
+            SetTextProp(16, g_units[4], 0, "\xE6\xA0\x87\xE7\xAD\xBE \xF0\xA0\x80\x80");
+            Pump(1200);
+            MDATA_INF t = CallMember(17, 1501, 1, NULL);
+            printf("utf8 edit text bytes=%d [%s]\n", t.m_pText ? (int)strlen(t.m_pText) : -1,
+                   t.m_pText ? t.m_pText : "");
+            if (t.m_pText) free(t.m_pText);
+            MDATA_INF r = CallMember(19, 1502, 1, NULL);
+            printf("utf8 rich text bytes=%d [%s]\n", r.m_pText ? (int)strlen(r.m_pText) : -1,
+                   r.m_pText ? r.m_pText : "");
+            if (r.m_pText) free(r.m_pText);
+            Pump(800);
         }
     }
     else if (toggleMode)
@@ -1212,7 +1251,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1270,6 +1309,7 @@ int main(int argc, char** argv)
                        toggleMode && design ? "demo-toggle-design.bmp" :
                        toggleMode && nativeOnly ? "demo-toggle-native.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
+                       utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
                        checkMode && nativeOnly ? "demo-check-native.bmp" :
                        checkMode ? "demo-check.bmp" :

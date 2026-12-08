@@ -29,6 +29,10 @@ extern "C" void __cdecl Cmd_GetCheckHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetRadioHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetToggleHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_Utf8ToText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AppendText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_Clear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_AppendRtf(PMDATA_INF, INT, PMDATA_INF);
@@ -656,6 +660,10 @@ static ARG_INFO s_imageArg[] =
 {
     { _WT("图片文件"), _WT("要加入的图片文件路径（png/jpg/bmp/gif/tif）"), 0, 0, SDT_TEXT, 0, 0 },
 };
+static ARG_INFO s_boolArg[] =
+{
+    { _WT("启用"), _WT("真 = 所有文本按 UTF-8 处理（Unicode）"), 0, 0, SDT_BOOL, 0, 0 },
+};
 
 static CMD_INFO s_cmds[] =
 {
@@ -693,6 +701,10 @@ static CMD_INFO s_cmds[] =
     { _WT("取RTF"), _WT("GetRtf"), _WT("返回富文本框的 RTF 内容"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置RTF"), _WT("SetRtf"), _WT("用 RTF 内容替换富文本框内容"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_rtfArg },
     { _WT("取切换按钮句柄"), _WT("GetToggleHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置UTF8模式"), _WT("SetUtf8Mode"), _WT("全局文本编码：真=UTF-8/Unicode，假=GBK 兼容模式（需在创建窗口前调用）"), 1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_boolArg },
+    { _WT("取UTF8模式"), _WT("GetUtf8Mode"), _WT("返回当前全局文本编码模式"), 1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("转换为UTF8"), _WT("TextToUtf8"), _WT("把 GBK 文本转换为 UTF-8 字节文本"), 1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("转换为GBK"), _WT("Utf8ToText"), _WT("把 UTF-8 字节文本转换为 GBK 文本"), 1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -731,6 +743,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetRtf,
     Cmd_SetRtf,
     Cmd_GetToggleHandle,
+    Cmd_SetUtf8Mode,
+    Cmd_GetUtf8Mode,
+    Cmd_TextToUtf8,
+    Cmd_Utf8ToText,
 };
 
 static const char* const s_cmdNames[] =
@@ -769,6 +785,10 @@ static const char* const s_cmdNames[] =
     "Cmd_GetRtf",
     "Cmd_SetRtf",
     "Cmd_GetToggleHandle",
+    "Cmd_SetUtf8Mode",
+    "Cmd_GetUtf8Mode",
+    "Cmd_TextToUtf8",
+    "Cmd_Utf8ToText",
     NULL,
 };
 
@@ -1013,8 +1033,8 @@ static LIB_INFO s_libInfo =
     _WT(""),
     sizeof(s_dataTypes) / sizeof(s_dataTypes[0]),
     s_dataTypes,
-    0,
-    _WT("\0"),
+    1,
+    _WT("Unicode\0UTF-8 / Unicode 文本模式\0\0"),
     sizeof(s_cmds) / sizeof(s_cmds[0]),
     s_cmds,
     s_cmdFuncs,

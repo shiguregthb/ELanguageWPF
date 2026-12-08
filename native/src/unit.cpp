@@ -16,6 +16,12 @@
 
 static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+BOOL g_utf8Mode = FALSE;
+
+static char* GbkToUtf8Alloc(const char* gbk);
+static char* Utf8ToGbkAlloc(const char* utf8);
+void CopyUtf8(char* dst, size_t cap, const char* src);
+
 static BOOL    IsBindContainer(INT kind);
 static CUnit*  FindBindParent(CUnit* child, CUnit* box, const RECT& boxOld);
 static CUnit*  FindBindParentAt(CUnit* child);
@@ -123,6 +129,17 @@ void CopyGbk(char* dst, size_t cap, const char* src)
     if (src == NULL)
         return;
 
+    if (g_utf8Mode)
+    {
+        char* utf8 = GbkToUtf8Alloc(src);
+        if (utf8 != NULL)
+        {
+            CopyUtf8(dst, cap, utf8);
+            free(utf8);
+            return;
+        }
+    }
+
     size_t n = strlen(src);
     BOOL truncated = FALSE;
     if (n >= cap)
@@ -156,6 +173,74 @@ void CopyGbk(char* dst, size_t cap, const char* src)
 
     memcpy(dst, src, n);
     dst[n] = 0;
+}
+
+// 内部 UTF-8 文本拷贝（不转换编码），截断时不会切到多字节序列中间。
+void CopyUtf8(char* dst, size_t cap, const char* src)
+{
+    if (dst == NULL || cap == 0)
+        return;
+    dst[0] = 0;
+    if (src == NULL)
+        return;
+    size_t n = strlen(src);
+    if (n >= cap)
+    {
+        n = cap - 1;
+        while (n > 0 && (((unsigned char)src[n]) & 0xC0) == 0x80)
+            n--;
+    }
+    memcpy(dst, src, n);
+    dst[n] = 0;
+}
+
+// API 输入：UTF-8 模式按原字节保存，GBK 模式按 GBK 保存。
+void CopyApiText(char* dst, size_t cap, const char* src)
+{
+    if (g_utf8Mode)
+        CopyUtf8(dst, cap, src);
+    else
+        CopyGbk(dst, cap, src);
+}
+
+static void SetWindowTextMode(HWND hwnd, const char* text)
+{
+    if (hwnd == NULL)
+        return;
+    WCHAR w[1024];
+    w[0] = 0;
+    if (text != NULL && text[0] != 0)
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, text, -1, w, 1024);
+    SetWindowTextW(hwnd, w);
+}
+
+static void GetWindowTextMode(HWND hwnd, char* out, int cap)
+{
+    if (out == NULL || cap <= 0)
+        return;
+    out[0] = 0;
+    if (hwnd == NULL)
+        return;
+    WCHAR w[2048];
+    w[0] = 0;
+    GetWindowTextW(hwnd, w, 2048);
+    WideCharToMultiByte(g_utf8Mode ? CP_UTF8 : 936, 0, w, -1, out, cap, NULL, NULL);
+}
+
+static BOOL FileExistsMode(const char* path)
+{
+    if (path == NULL || path[0] == 0)
+        return FALSE;
+    if (g_utf8Mode)
+    {
+        WCHAR w[MAX_PATH];
+        w[0] = 0;
+        MultiByteToWideChar(CP_UTF8, 0, path, -1, w, MAX_PATH);
+        DWORD a = GetFileAttributesW(w);
+        return a != INVALID_FILE_ATTRIBUTES;
+    }
+    DWORD a = GetFileAttributesA(path);
+    return a != INVALID_FILE_ATTRIBUTES;
 }
 
 char* CloneGbkText(const char* text)
@@ -1515,7 +1600,7 @@ static void GetEditText(CUnit* u, char* out, int cap)
     WCHAR w[256];
     w[0] = 0;
     GetWindowTextW(u->editHwnd, w, 256);
-    WideCharToMultiByte(936, 0, w, -1, out, cap, NULL, NULL);
+    WideCharToMultiByte(g_utf8Mode ? CP_UTF8 : 936, 0, w, -1, out, cap, NULL, NULL);
 }
 
 static void SetEditText(CUnit* u, const char* gbk)
@@ -1524,7 +1609,7 @@ static void SetEditText(CUnit* u, const char* gbk)
         return;
     WCHAR w[256];
     w[0] = 0;
-    MultiByteToWideChar(936, 0, gbk ? gbk : "", -1, w, 256);
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, gbk ? gbk : "", -1, w, 256);
     u->suppressEditEvent = TRUE;
     SendMessageW(u->editHwnd, WM_SETTEXT, 0, (LPARAM)w);
     u->suppressEditEvent = FALSE;
@@ -1538,7 +1623,7 @@ static void UpdateEditHint(CUnit* u)
     WCHAR hint[128];
     hint[0] = 0;
     if (u->prop.editHint[0] != 0)
-        MultiByteToWideChar(936, 0, u->prop.editHint, -1, hint, 128);
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.editHint, -1, hint, 128);
     SetWindowTextW(u->editHintWnd, hint);
 
     char cur[256];
@@ -1561,7 +1646,7 @@ static void ApplyPasswordChar(CUnit* u)
     WCHAR w[8];
     w[0] = 0;
     if (u->prop.passwordChar[0] != 0)
-        MultiByteToWideChar(936, 0, u->prop.passwordChar, -1, w, 8);
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.passwordChar, -1, w, 8);
     if (w[0] == 0)
         w[0] = 0x25CF;   // ●
     // 标准 EDIT 在部分系统上对非 ASCII 掩码字符显示为乱码，原生回退统一用 *
@@ -1622,7 +1707,7 @@ static void EnsureEditChild(CUnit* u)
     {
         WCHAR wtext[256];
         wtext[0] = 0;
-        MultiByteToWideChar(936, 0, u->prop.text, -1, wtext, 256);
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.text, -1, wtext, 256);
         SendMessageW(u->editHwnd, WM_SETTEXT, 0, (LPARAM)wtext);
     }
     u->suppressEditEvent = FALSE;
@@ -1810,7 +1895,7 @@ static void UpdateCheckChild(CUnit* u)
 
     WCHAR wtext[256];
     wtext[0] = 0;
-    MultiByteToWideChar(936, 0, u->prop.text, -1, wtext, 256);
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.text, -1, wtext, 256);
     SetWindowTextW(u->checkHwnd, wtext);
 
     SendMessageA(u->checkHwnd, BM_SETCHECK,
@@ -1863,17 +1948,17 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     {
     case P_TITLE:
         text = v->m_szText;
-        CopyGbk(u->prop.title, sizeof(u->prop.title), text);
-        SetWindowTextA(u->hwnd, u->prop.title);
+        CopyApiText(u->prop.title, sizeof(u->prop.title), text);
+        SetWindowTextMode(u->hwnd, u->prop.title);
         break;
     case P_TEXT:
         text = v->m_szText;
-        CopyGbk(u->prop.text, sizeof(u->prop.text), text);
-        SetWindowTextA(u->hwnd, u->prop.text);
+        CopyApiText(u->prop.text, sizeof(u->prop.text), text);
+        SetWindowTextMode(u->hwnd, u->prop.text);
         break;
     case P_MENU_ITEMS:
         text = v->m_szText;
-        CopyGbk(u->prop.menuItems, sizeof(u->prop.menuItems), text);
+        CopyApiText(u->prop.menuItems, sizeof(u->prop.menuItems), text);
         break;
     case P_BG:             u->prop.bg = v->m_clr;            ival = (INT)v->m_clr; break;
     case P_FG:             u->prop.fg = v->m_clr;            ival = (INT)v->m_clr; break;
@@ -1905,7 +1990,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_IMAGE:
         text = v->m_szText;
-        CopyGbk(u->prop.imageFile, sizeof(u->prop.imageFile), text);
+        CopyApiText(u->prop.imageFile, sizeof(u->prop.imageFile), text);
         // 有底图时关闭窗口效果，避免阴影/发光/模糊叠在图片上
         if (u->prop.imageFile[0] != 0)
         {
@@ -1923,7 +2008,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_ORIENT:    u->prop.menuOrient = (u->prop.menuOrient & ~1) | (v->m_int ? 1 : 0); ival = u->prop.menuOrient; break;
     case P_MENU_IMAGE:
         text = v->m_szText;
-        CopyGbk(u->prop.menuImage, sizeof(u->prop.menuImage), text);
+        CopyApiText(u->prop.menuImage, sizeof(u->prop.menuImage), text);
         break;
     case P_MENU_IMAGE_MODE: u->prop.menuImageMode = v->m_int; ival = u->prop.menuImageMode; break;
     case P_MENU_OPACITY:    u->prop.menuOpacity = v->m_int; ival = u->prop.menuOpacity; break;
@@ -1933,7 +2018,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;
-        CopyGbk(u->prop.fontName, sizeof(u->prop.fontName), text);
+        CopyApiText(u->prop.fontName, sizeof(u->prop.fontName), text);
         break;
     case P_FONT_BOLD:      u->prop.fontBold = v->m_bool ? 1 : 0; ival = u->prop.fontBold; break;
     case P_FONT_ITALIC:    u->prop.fontItalic = v->m_bool ? 1 : 0; ival = u->prop.fontItalic; break;
@@ -1942,11 +2027,11 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TEXT_VALIGN:    u->prop.textValign = v->m_int; ival = u->prop.textValign; break;
     case P_GRID_COLS:
         text = v->m_szText;
-        CopyGbk(u->prop.gridCols, sizeof(u->prop.gridCols), text);
+        CopyApiText(u->prop.gridCols, sizeof(u->prop.gridCols), text);
         break;
     case P_GRID_ROWS:
         text = v->m_szText;
-        CopyGbk(u->prop.gridRows, sizeof(u->prop.gridRows), text);
+        CopyApiText(u->prop.gridRows, sizeof(u->prop.gridRows), text);
         break;
     case P_GRID_GAP_X:     u->prop.gridGapX = v->m_int; ival = u->prop.gridGapX; break;
     case P_GRID_GAP_Y:     u->prop.gridGapY = v->m_int; ival = u->prop.gridGapY; break;
@@ -1964,7 +2049,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         if (u->kind == K_TABS)
             ApplyTabPageChildren(u);
         break;
-    case P_TAB_ITEMS:      text = v->m_szText; CopyGbk(u->prop.tabItems, sizeof(u->prop.tabItems), text); break;
+    case P_TAB_ITEMS:      text = v->m_szText; CopyApiText(u->prop.tabItems, sizeof(u->prop.tabItems), text); break;
     case P_PAGE:
     {
         INT known = RecallPage(u->formId, u->unitId);
@@ -1996,7 +2081,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TAB_HEADER_BG:  u->prop.tabHeaderBg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_TAB_HEADER_SEL: u->prop.tabHeaderSel = v->m_clr; ival = (INT)v->m_clr; break;
     case P_TAB_HEADER_FG:  u->prop.tabHeaderFg = v->m_clr; ival = (INT)v->m_clr; break;
-    case P_TAB_HEADER_IMG: text = v->m_szText; CopyGbk(u->prop.tabImageFile, sizeof(u->prop.tabImageFile), text); break;
+    case P_TAB_HEADER_IMG: text = v->m_szText; CopyApiText(u->prop.tabImageFile, sizeof(u->prop.tabImageFile), text); break;
     case P_TAB_PAGE_BG:    u->prop.tabPageBg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_TAB_DEF_COLORS: u->prop.tabDefaultColors = v->m_bool ? 1 : 0; ival = u->prop.tabDefaultColors; break;
     case P_TAB_HEADER_W:   u->prop.tabHeaderW = v->m_int; ival = u->prop.tabHeaderW; break;
@@ -2019,14 +2104,14 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_GRID_COLSPAN:   u->prop.gridColSpan = v->m_int; ival = u->prop.gridColSpan; break;
     case P_EDIT_HINT:
         text = v->m_szText;
-        CopyGbk(u->prop.editHint, sizeof(u->prop.editHint), text);
+        CopyApiText(u->prop.editHint, sizeof(u->prop.editHint), text);
         break;
     case P_EDIT_MULTILINE: u->prop.editMultiline = v->m_bool ? 1 : 0; ival = u->prop.editMultiline; break;
     case P_EDIT_READONLY:  u->prop.editReadOnly = v->m_bool ? 1 : 0; ival = u->prop.editReadOnly; break;
     case P_EDIT_MAXLEN:    u->prop.editMaxLength = v->m_int; ival = u->prop.editMaxLength; break;
     case P_PWD_CHAR:
         text = v->m_szText;
-        CopyGbk(u->prop.passwordChar, sizeof(u->prop.passwordChar), text);
+        CopyApiText(u->prop.passwordChar, sizeof(u->prop.passwordChar), text);
         break;
     case P_CHECKED:        u->prop.checkedState = v->m_bool ? 1 : 0; ival = u->prop.checkedState;
         if (u->kind == K_RADIO && u->prop.checkedState && u->bridgeId == 0)
@@ -2036,7 +2121,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_CHECKED_FG:     u->prop.checkedFg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
-        CopyGbk(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
+        CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
         break;
     default:
         return FALSE;
@@ -2236,7 +2321,10 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
     case EV_TEXT:
         if (IsEditKind(u->kind))
         {
-            CopyGbk(u->prop.text, sizeof(u->prop.text), p->text ? p->text : "");
+            if (g_utf8Mode)
+                CopyUtf8(u->prop.text, sizeof(u->prop.text), p->text ? p->text : "");
+            else
+                CopyGbk(u->prop.text, sizeof(u->prop.text), p->text ? p->text : "");
             if (u->editHwnd != NULL)
             {
                 char cur[256];
@@ -2374,7 +2462,10 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 char buf[256];
                 buf[0] = 0;
                 GetEditText(u, buf, sizeof(buf));
-                CopyGbk(u->prop.text, sizeof(u->prop.text), buf);
+                if (g_utf8Mode)
+                    CopyUtf8(u->prop.text, sizeof(u->prop.text), buf);
+                else
+                    CopyGbk(u->prop.text, sizeof(u->prop.text), buf);
                 UpdateEditHint(u);
                 FireEvent(u, 0, 0, NULL, u->prop.text);
             }
@@ -3085,6 +3176,36 @@ static void MoveBoundChildren(CUnit* box, const RECT& oldRc, const RECT& newRc)
     }
     box->movingChildren = FALSE;
 }
+static void BlobFieldGbkToUtf8(char* field, size_t cap)
+{
+    if (field == NULL || field[0] == 0)
+        return;
+    char* utf8 = GbkToUtf8Alloc(field);
+    if (utf8 != NULL)
+    {
+        CopyUtf8(field, cap, utf8);
+        free(utf8);
+    }
+}
+
+static void MigrateBlobToUtf8(UnitBlob* p)
+{
+    if (p == NULL)
+        return;
+    BlobFieldGbkToUtf8(p->title, sizeof(p->title));
+    BlobFieldGbkToUtf8(p->text, sizeof(p->text));
+    BlobFieldGbkToUtf8(p->menuItems, sizeof(p->menuItems));
+    BlobFieldGbkToUtf8(p->imageFile, sizeof(p->imageFile));
+    BlobFieldGbkToUtf8(p->fontName, sizeof(p->fontName));
+    BlobFieldGbkToUtf8(p->gridCols, sizeof(p->gridCols));
+    BlobFieldGbkToUtf8(p->gridRows, sizeof(p->gridRows));
+    BlobFieldGbkToUtf8(p->tabItems, sizeof(p->tabItems));
+    BlobFieldGbkToUtf8(p->tabImageFile, sizeof(p->tabImageFile));
+    BlobFieldGbkToUtf8(p->editHint, sizeof(p->editHint));
+    BlobFieldGbkToUtf8(p->passwordChar, sizeof(p->passwordChar));
+    BlobFieldGbkToUtf8(p->radioGroup, sizeof(p->radioGroup));
+}
+
 static void LoadBlob(CUnit* u, const BYTE* data, INT size)
 {
     if (u == NULL || data == NULL || size < (INT)(sizeof(DWORD) + 2 * sizeof(INT)))
@@ -3102,6 +3223,8 @@ static void LoadBlob(CUnit* u, const BYTE* data, INT size)
     if (n > (INT)sizeof(UnitBlob))
         n = (INT)sizeof(UnitBlob);
     memcpy(&u->prop, b, n);
+    if (g_utf8Mode && b->version < 17)
+        MigrateBlobToUtf8(&u->prop);
     u->prop.magic = ELWP_MAGIC;
     u->prop.version = ELWP_BLOB_VERSION;
     u->prop.kind = u->kind;
@@ -3159,7 +3282,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         return NULL;
     }
 
-    SetWindowTextA(u->hwnd, kind == K_BUTTON ? u->prop.text
+    SetWindowTextMode(u->hwnd, kind == K_BUTTON ? u->prop.text
                          : kind == K_WINDOW ? u->prop.title : "");
     // 窗口组件永远垫在同库其它组件下面；菜单/容器/按钮浮在窗口上方。
     SetWindowPos(u->hwnd, kind == K_WINDOW ? HWND_BOTTOM : HWND_TOP,
@@ -3732,7 +3855,7 @@ static LRESULT CALLBACK MenuEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                     ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL,
                                     12, 38, 520, 310, hwnd, (HMENU)100, g_hInst, NULL);
         SendMessageA(ctx->edit, WM_SETFONT, (WPARAM)font, TRUE);
-        SetWindowTextA(ctx->edit, ctx->unit ? ctx->unit->prop.menuItems : "");
+        SetWindowTextMode(ctx->edit, ctx->unit ? ctx->unit->prop.menuItems : "");
 
         struct { const char* text; INT id; INT x; INT w; } buttons[] =
         {
@@ -3766,7 +3889,7 @@ static LRESULT CALLBACK MenuEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             char* text = (char*)malloc(len + 1);
             if (text)
             {
-                GetWindowTextA(ctx->edit, text, len + 1);
+                GetWindowTextMode(ctx->edit, text, len + 1);
                 if (ctx->unit)
                 {
                     UNIT_PROPERTY_VALUE v;
@@ -3877,7 +4000,7 @@ static LRESULT CALLBACK TabEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                                     ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL,
                                     12, 36, 460, 260, hwnd, (HMENU)100, g_hInst, NULL);
         SendMessageA(ctx->edit, WM_SETFONT, (WPARAM)font, TRUE);
-        SetWindowTextA(ctx->edit, ctx->unit ? ctx->unit->prop.tabItems : "");
+        SetWindowTextMode(ctx->edit, ctx->unit ? ctx->unit->prop.tabItems : "");
 
         struct { const char* text; INT id; INT x; INT w; } buttons[] =
         {
@@ -3908,7 +4031,7 @@ static LRESULT CALLBACK TabEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             char* text = (char*)malloc(len + 1);
             if (text)
             {
-                GetWindowTextA(ctx->edit, text, len + 1);
+                GetWindowTextMode(ctx->edit, text, len + 1);
                 if (ctx->unit)
                 {
                     UNIT_PROPERTY_VALUE v;
@@ -4196,6 +4319,41 @@ extern "C" void __cdecl Cmd_GetToggleHandle(PMDATA_INF pRet, INT nArgCount, PMDA
     pRet->m_dtDataType = SDT_INT;
 }
 
+extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    if (nArgCount > 0 && pArgInf != NULL)
+        g_utf8Mode = pArgInf[0].m_bool ? TRUE : FALSE;
+    pRet->m_dtDataType = _SDT_NULL;
+}
+
+extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    (void)pArgInf;
+    pRet->m_bool = g_utf8Mode ? TRUE : FALSE;
+    pRet->m_dtDataType = SDT_BOOL;
+}
+
+extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    const char* gbk = (nArgCount > 0 && pArgInf && pArgInf[0].m_pText) ? pArgInf[0].m_pText : "";
+    char* utf8 = GbkToUtf8Alloc(gbk);
+    pRet->m_pText = CloneGbkText(utf8 ? utf8 : "");
+    pRet->m_dtDataType = SDT_TEXT;
+    if (utf8)
+        free(utf8);
+}
+
+extern "C" void __cdecl Cmd_Utf8ToText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    const char* utf8 = (nArgCount > 0 && pArgInf && pArgInf[0].m_pText) ? pArgInf[0].m_pText : "";
+    char* gbk = Utf8ToGbkAlloc(utf8);
+    pRet->m_pText = CloneGbkText(gbk ? gbk : "");
+    pRet->m_dtDataType = SDT_TEXT;
+    if (gbk)
+        free(gbk);
+}
+
 extern "C" void __cdecl Cmd_GetPopupHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)nArgCount;
@@ -4308,6 +4466,11 @@ static BOOL WriteTempRtf(const char* gbkRtf, char* path, DWORD cap)
         GetTempFileNameA(tmp, "elw", 0, path) == 0)
         return FALSE;
     char* utf8 = GbkToUtf8Alloc(gbkRtf ? gbkRtf : "");
+    if (g_utf8Mode)
+    {
+        free(utf8);
+        utf8 = _strdup(gbkRtf ? gbkRtf : "");
+    }
     if (utf8 == NULL)
         return FALSE;
     FILE* f = fopen(path, "wb");
@@ -4355,7 +4518,10 @@ extern "C" void __cdecl Cmd_AppendText(PMDATA_INF pRet, INT nArgCount, PMDATA_IN
     {
         memcpy(cur + a, text, b + 1);
         SetEditText(u, cur);
-        CopyGbk(u->prop.text, sizeof(u->prop.text), cur);
+        if (g_utf8Mode)
+            CopyUtf8(u->prop.text, sizeof(u->prop.text), cur);
+        else
+            CopyGbk(u->prop.text, sizeof(u->prop.text), cur);
     }
 }
 
@@ -4410,7 +4576,7 @@ extern "C" void __cdecl Cmd_AppendImage(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     CUnit* u = UnitFromArg(pArgInf);
     const char* path = CmdTextArg(nArgCount, pArgInf);
     if (u == NULL || u->kind != K_RICHTEXT || u->bridgeId == 0 ||
-        !BridgeActive() || path[0] == 0 || GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+        !BridgeActive() || path[0] == 0 || !FileExistsMode(path))
         return;
     BridgeSetSync(u, P_APPEND_IMAGE, 0, path);
 }
@@ -4437,11 +4603,18 @@ extern "C" void __cdecl Cmd_GetRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pA
         char* utf8 = ReadAllFile(path, NULL);
         if (utf8 != NULL)
         {
-            char* gbk = Utf8ToGbkAlloc(utf8);
-            if (gbk != NULL)
+            if (g_utf8Mode)
             {
-                pRet->m_pText = CloneGbkText(gbk);
-                free(gbk);
+                pRet->m_pText = CloneGbkText(utf8);
+            }
+            else
+            {
+                char* gbk = Utf8ToGbkAlloc(utf8);
+                if (gbk != NULL)
+                {
+                    pRet->m_pText = CloneGbkText(gbk);
+                    free(gbk);
+                }
             }
             free(utf8);
         }

@@ -247,6 +247,7 @@ namespace ELanguageWPF
         public int IntValue;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
         public byte[] Text;
+        public int Utf8Mode;
     }
 
     internal static class Const
@@ -401,6 +402,8 @@ namespace ELanguageWPF
     internal static class Text
     {
         private static readonly Encoding Gbk = Encoding.GetEncoding(936);
+        private static readonly Encoding Utf8 = new UTF8Encoding(false);
+        internal static bool Utf8Mode;
 
         public static string FromBytes(byte[] bytes)
         {
@@ -411,7 +414,7 @@ namespace ELanguageWPF
                 n = bytes.Length;
             if (n == 0)
                 return string.Empty;
-            return Gbk.GetString(bytes, 0, n);
+            return (Utf8Mode ? Utf8 : Gbk).GetString(bytes, 0, n);
         }
 
         public static string FromUtf8(IntPtr p)

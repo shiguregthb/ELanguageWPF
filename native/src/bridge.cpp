@@ -29,6 +29,8 @@ static volatile LONG    g_nextBridge = 0;
 // ---------------------------------------------------------------------------
 // 日志
 
+extern void CopyUtf8(char* dst, size_t cap, const char* src);
+
 static void BLog(const char* fmt, ...)
 {
     char buf[768];
@@ -158,9 +160,10 @@ BOOL BridgeStart()
     }
 
     WCHAR arg[128];
-    wsprintfW(arg, L"%u|%u",
+    wsprintfW(arg, L"%u|%u|%d",
               (unsigned)(UINT_PTR)&OnManagedEvent,
-              (unsigned)HostAwarenessContext());
+              (unsigned)HostAwarenessContext(),
+              g_utf8Mode ? 1 : 0);
 
     DWORD ret = 0;
     hr = g_clr->ExecuteInDefaultAppDomain(g_asmPath, L"ELanguageWPF.Bridge", L"Start", arg, &ret);
@@ -252,6 +255,7 @@ void BridgeCreate(CUnit* u, INT ownerBridge)
     c->prop.magic = ELWP_MAGIC;
     c->prop.version = ELWP_BLOB_VERSION;
     c->prop.kind = u->kind;
+    c->utf8Mode = g_utf8Mode ? 1 : 0;
     c->intValue = u->visible ? 1 : 0;
     GetWindowRect(u->hwnd, &c->rect);
     u->lastRect = c->rect;
@@ -273,6 +277,29 @@ void BridgeAttach(CUnit* u, INT ownerBridge)
     PostCommand(c);
 }
 
+static char* GbkToUtf8Dup(const char* gbk)
+{
+    if (gbk == NULL || gbk[0] == 0)
+        return NULL;
+    int wlen = MultiByteToWideChar(936, 0, gbk, -1, NULL, 0);
+    if (wlen <= 0)
+        return NULL;
+    WCHAR* w = (WCHAR*)malloc(sizeof(WCHAR) * wlen);
+    if (w == NULL)
+        return NULL;
+    MultiByteToWideChar(936, 0, gbk, -1, w, wlen);
+    int ulen = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char* utf8 = NULL;
+    if (ulen > 0)
+    {
+        utf8 = (char*)malloc(ulen);
+        if (utf8)
+            WideCharToMultiByte(CP_UTF8, 0, w, -1, utf8, ulen, NULL, NULL);
+    }
+    free(w);
+    return utf8;
+}
+
 void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText)
 {
     if (u == NULL || u->bridgeId == 0)
@@ -282,8 +309,14 @@ void BridgeSet(CUnit* u, INT propId, INT intValue, const char* gbkText)
         return;
     c->propId = propId;
     c->intValue = intValue;
+    c->utf8Mode = g_utf8Mode ? 1 : 0;
     if (gbkText)
-        CopyGbk(c->text, sizeof(c->text), gbkText);
+    {
+        if (g_utf8Mode)
+            CopyUtf8(c->text, sizeof(c->text), gbkText);
+        else
+            CopyGbk(c->text, sizeof(c->text), gbkText);
+    }
     PostCommand(c);
 }
 
@@ -297,8 +330,14 @@ void BridgeSetSync(CUnit* u, INT propId, INT intValue, const char* gbkText)
         return;
     c->propId = propId;
     c->intValue = intValue;
+    c->utf8Mode = g_utf8Mode ? 1 : 0;
     if (gbkText)
-        CopyGbk(c->text, sizeof(c->text), gbkText);
+    {
+        if (g_utf8Mode)
+            CopyUtf8(c->text, sizeof(c->text), gbkText);
+        else
+            CopyGbk(c->text, sizeof(c->text), gbkText);
+    }
     SendMessageA(g_msgWnd, ELWP_MSG_COMMAND, 0, (LPARAM)c);
 }
 
@@ -389,7 +428,12 @@ static void __stdcall OnManagedEvent(INT bridgeId, INT eventId, INT arg, LPCSTR 
         return;
     p->eventId = eventId;
     p->arg = arg;
-    p->text = Utf8ToGbk(utf8Text);
+    if (utf8Text == NULL)
+        p->text = NULL;
+    else if (g_utf8Mode)
+        p->text = _strdup(utf8Text);
+    else
+        p->text = Utf8ToGbk(utf8Text);
 
     if (!PostMessageA(hwnd, ELWP_MSG_EVENT, 0, (LPARAM)p))
     {

@@ -4587,7 +4587,8 @@ namespace ELanguageWPF
 
         private static void CopyString(ref byte[] field, string text)
         {
-            byte[] b = System.Text.Encoding.GetEncoding(936).GetBytes(text ?? string.Empty);
+            byte[] b = (Text.Utf8Mode ? new UTF8Encoding(false) : System.Text.Encoding.GetEncoding(936))
+                       .GetBytes(text ?? string.Empty);
             int n = Math.Min(b.Length, field.Length - 1);
             Array.Clear(field, 0, field.Length);
             Array.Copy(b, 0, field, 0, n);

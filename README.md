@@ -3,19 +3,19 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 当前实现：**build 114，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
-- 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮`（23 类型 / 34 命令）
+- 当前实现：**build 115，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮`（23 类型 / 38 命令）
 
 ## 现在是什么状态
 
 | 项 | 状态 |
 | --- | --- |
-| 原生支持库 `.fne`（23 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 114：4 基础组件 + A05–A16 + B01–B07；字体/对齐/效果/统一磨砂） |
+| 原生支持库 `.fne`（23 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 115：4 基础组件 + A05–A16 + B01–B07；字体/对齐/效果/统一磨砂；UTF-8/Unicode 模式） |
 | C# WPF 桥（`ELanguageWPF.Core.dll`，net48 x86） | 完成（异步协议 + 窗口/元素/特效/动画 + 字体/对齐 + 布局排版） |
 | 原生回退（没有 Core.dll / WPF 初始化失败） | 完成，组件仍可显示和交互 |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | `fnetest` 结构校验、`fnesim` 协议模拟、`smoke` 冒烟、`demo` 可视化 | 全部通过（含 build 102 v4/v5 旧属性块兼容测试） |
-| 易语言 5.95 IDE：支持库配置显示“23 种数据类型、34 种命令”；支持库树显示 23 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 114） |
+| 易语言 5.95 IDE：支持库配置显示“23 种数据类型、38 种命令”；支持库树显示 23 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 115） |
 | IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
 **总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)。
@@ -25,6 +25,39 @@
 组件库是**原生优先**的：`.fne` 自己就是完整可用的窗口组件库，设计期用 GDI 自绘，运行期在 WPF 不可用时也能显示；WPF 就绪后，`WPF窗口` 变成真正的 WPF `Window`，菜单/容器/按钮变成窗口 `Canvas` 上的元素。原生与托管之间用**异步 `PostMessage` 命令 + 回调事件**，任何一侧都不等待另一侧，避免死锁和 IDE 卡死。
 
 完整说明见 [docs/architecture.md](docs/architecture.md)，窗口模型见 [docs/wpf-native-plan.md](docs/wpf-native-plan.md)，组件规格见 [docs/components.md](docs/components.md)。
+
+## UTF-8 / Unicode 模式
+
+默认是 **GBK 兼容模式**，和旧工程、旧易语言源码完全兼容。需要完整 Unicode（emoji、生僻字、补充平面字符）时，在**创建任何窗口之前**调用：
+
+```text
+置UTF8模式 (真)
+```
+
+之后所有组件（现有的窗口/按钮/标签/菜单/标签页/编辑框/富文本框/复选框/单选按钮/切换按钮，以及后续新增组件）的：
+
+- 文本、标题、菜单项、标签项、提示文字等属性；
+- `文本被改变` 等事件参数；
+- `加入文本`、`加入RTF`、`取RTF`、`置RTF` 等命令；
+
+全部按 **UTF-8 字节**收发。`取文本` 返回的也是 UTF-8 字节。
+
+因为易语言 5.95 的文本常量本身是 GBK，建议用库自带的转换命令：
+
+```text
+置UTF8模式 (真)
+utf8文本 = 转换为UTF8 ("中文 😀")
+组件.标题 = utf8文本
+' 需要显示回 GBK 时：
+gbk文本 = 转换为GBK (utf8文本)
+```
+
+注意：
+
+- `置UTF8模式` 必须在第一次创建窗口/组件前调用；运行期切换只影响之后新建的组件；
+- UTF-8 模式下，源码里的中文常量仍是 GBK，直接赋给属性会变成乱码，请先 `转换为UTF8`；
+- 原生回退（没有 WPF）的 EDIT/按钮使用宽字符 API，文本可显示 Unicode，但 GDI 设计期绘制和部分系统控件仍可能有字体限制；
+- 富文本框的 RTF/图片粘贴在 UTF-8 模式下同样按 UTF-8 收发。
 
 ## 目录
 
@@ -122,6 +155,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne richpaste
 build\tools\demo.exe build\fne\ELanguageWPF.fne richrtf
 :: 成员命令：加入文本/RTF/图片、取RTF/置RTF
 build\tools\demo.exe build\fne\ELanguageWPF.fne richcmd
+:: UTF-8/Unicode 模式（编辑框/富文本框/按钮/标签）
+build\tools\demo.exe build\fne\ELanguageWPF.fne utf8
 :: 复选框（选中/禁用/背景边框/磨砂）
 build\tools\demo.exe build\fne\ELanguageWPF.fne check
 build\tools\demo.exe build\fne\ELanguageWPF.fne checknative

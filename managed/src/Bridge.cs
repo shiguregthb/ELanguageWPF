@@ -51,6 +51,12 @@ namespace ELanguageWPF
                         dpiCtx = unchecked((int)ctx);
                 }
                 s_hostAwareness = dpiCtx;
+                if (parts.Length > 2)
+                {
+                    int mode;
+                    if (int.TryParse(parts[2], out mode))
+                        Text.Utf8Mode = mode != 0;
+                }
 
                 s_callback = (EventCallback)Marshal.GetDelegateForFunctionPointer(
                     callbackPtr, typeof(EventCallback));
@@ -152,6 +158,7 @@ namespace ELanguageWPF
                 BridgeCommand cmd = (BridgeCommand)Marshal.PtrToStructure(lParam, typeof(BridgeCommand));
                 NativeMethods.GlobalFree(lParam);
                 freed = true;
+                Text.Utf8Mode = cmd.Utf8Mode != 0;
                 Ui.Handle(cmd);
             }
             catch (Exception ex)

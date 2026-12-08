@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 114）
+# IDE 实测清单（易语言 5.95，build 115）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -55,6 +55,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne rich
 build\tools\demo.exe build\fne\ELanguageWPF.fne richpaste
 build\tools\demo.exe build\fne\ELanguageWPF.fne richrtf
 build\tools\demo.exe build\fne\ELanguageWPF.fne richcmd
+build\tools\demo.exe build\fne\ELanguageWPF.fne utf8
 build\tools\demo.exe build\fne\ELanguageWPF.fne check
 build\tools\demo.exe build\fne\ELanguageWPF.fne radio
 build\tools\demo.exe build\fne\ELanguageWPF.fne toggle
@@ -64,7 +65,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne toggle
 
 | # | 检查 | 预期 | 实际 |
 | --- | --- | --- | --- |
-| 1 | 支持库配置出现「易语言WPF组件库」 | 版本 1.0；详情显示“23 种数据类型，34 种命令，0 个常量” | 待复测 |
+| 1 | 支持库配置出现「易语言WPF组件库」 | 版本 1.0；详情显示“23 种数据类型，38 种命令，0 个常量” | 待复测 |
 | 2 | 支持库树展开「数据类型」 | 出现窗口/容器/按钮/菜单/网格/堆叠/停靠/换行/画布/边框/滚动视图/分组框/标签页/展开面板/分割条/弹出层/标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮 共 23 个 | 待复测 |
 | 3 | 新工程拖入 4 个基础组件 | 出现圆角占位框；菜单显示 `文件 \| 编辑 \| 帮助` | 待新工程复测 |
 | 4 | 拖入布局组件 | 网格显示列参考虚线，其余显示圆角面板 | 待复测 |
@@ -87,6 +88,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne toggle
 | 11k | 复选框 | 点击切换、「选中被改变」参数 1/0、禁用/背景/磨砂 | `demo check` / `checknative` / `checkdesign` 已验证 |
 | 11l | 单选按钮 | 同路径互斥（分组框内 + 窗口直连）、事件 0/1、磨砂 | `demo radio` / `radionative` / `radiodesign` 已验证 |
 | 11m | 切换按钮 | 点击切换、事件 0/1、选中前景/背景色、禁用、磨砂 | `demo toggle` / `togglenative` / `toggledesign` 已验证 |
+| 11n | UTF-8/Unicode | `置UTF8模式(真)` 后编辑框/富文本框/按钮/标签显示 emoji、中文、补充平面字符；`取文本` 返回 UTF-8；`转换为UTF8/GBK` 正常 | `demo utf8` 已验证 |
 | 12 | 运行（F5） | 占位框消失，出现真实 WPF 窗口；`_启动窗口` 默认隐藏 | 已验证（日志：`create kind=0` → `shown` → 子元素创建） |
 | 13 | 菜单 | 点击「文件」触发「菜单项被单击」，参数 索引=0、文本=`文件` | demo 已验证事件链 |
 | 14 | 菜单项/菜单磨砂 | 自定义菜单项、字号、底图、磨砂显示正常 | `demo menu` 已验证 |

@@ -66,7 +66,7 @@ int main(int argc, char** argv)
     Expect(li->m_nMajorVersion > 0, "major version");
     Expect(li->m_nDataTypeCount == 23, "23 data types");
     Expect(li->m_pDataType != NULL, "data type table");
-    Expect(li->m_nCmdCount == 34, "34 commands");
+    Expect(li->m_nCmdCount == 38, "38 commands");
     Expect(li->m_pCmdsFunc != NULL, "command functions");
     Expect(li->m_pfnNotify != NULL, "notify function");
 

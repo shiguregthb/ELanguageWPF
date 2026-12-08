@@ -17,7 +17,7 @@ static HFONT MakeFont(int px, BOOL bold)
 {
     if (px < 6) px = 6;
     if (px > 72) px = 72;
-    LOGFONTA lf;
+    LOGFONTW lf;
     ZeroMemory(&lf, sizeof(lf));
     lf.lfHeight = -px;
     lf.lfWeight = bold ? FW_SEMIBOLD : FW_NORMAL;
@@ -26,8 +26,8 @@ static HFONT MakeFont(int px, BOOL bold)
     lf.lfClipPrecision = CLIP_DEFAULT_PRECIS;
     lf.lfQuality = CLEARTYPE_QUALITY;
     lf.lfPitchAndFamily = DEFAULT_PITCH | FF_DONTCARE;
-    lstrcpyA(lf.lfFaceName, "Microsoft YaHei");
-    return CreateFontIndirectA(&lf);
+    lstrcpyW(lf.lfFaceName, L"Microsoft YaHei");
+    return CreateFontIndirectW(&lf);
 }
 
 static void Trim(char* s)
@@ -297,6 +297,15 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     }
 }
 
+static void DrawTextMode(HDC dc, const char* text, RECT* rc, UINT fmt)
+{
+    WCHAR w[1024];
+    w[0] = 0;
+    if (text != NULL && text[0] != 0)
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, text, -1, w, 1024);
+    DrawTextW(dc, w, -1, rc, fmt);
+}
+
 static void DrawTextIn(HDC dc, const RECT& rc, const char* text, COLORREF color,
                        HFONT font, BOOL leftAlign)
 {
@@ -308,7 +317,7 @@ static void DrawTextIn(HDC dc, const RECT& rc, const char* text, COLORREF color,
     RECT r = rc;
     UINT fmt = DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX |
                (leftAlign ? DT_LEFT : DT_CENTER);
-    DrawTextA(dc, text, -1, &r, fmt);
+    DrawTextMode(dc, text, &r, fmt);
     SelectObject(dc, old);
 }
 
@@ -480,8 +489,8 @@ static void PaintMenu(CUnit* u, HDC dc, const RECT& rc)
     for (INT i = 0; i < n; i++)
     {
         RECT ir = { xs[i] + 14, rc.top, xs[i] + ws[i] - 14, rc.bottom };
-        DrawTextA(dc, items[i], -1, &ir,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        DrawTextMode(dc, items[i], &ir,
+                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
 
     SelectObject(dc, oldFont);
@@ -646,7 +655,7 @@ static void PaintRichText(CUnit* u, HDC dc, const RECT& rc)
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, color);
     UINT fmt = DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX | DT_EDITCONTROL;
-    DrawTextA(dc, text, -1, &tr, fmt);
+    DrawTextMode(dc, text, &tr, fmt);
     SelectObject(dc, old);
     DeleteObject(f);
 }
