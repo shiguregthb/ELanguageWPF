@@ -633,6 +633,16 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(3, BN_CLICKED), (LPARAM)child);
             }
         }
+        else if (index == 23)
+        {
+            // B08 组合框：选中第 2 项
+            HWND child = GetWindow(unitWnd, GW_CHILD);
+            if (child != NULL)
+            {
+                SendMessageA(child, CB_SETCURSEL, 1, 0);
+                SendMessageA(unitWnd, WM_COMMAND, MAKEWPARAM(4, CBN_SELCHANGE), (LPARAM)child);
+            }
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
@@ -661,6 +671,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
                 Fail("radio event");
             if (index == 22 && (g_lastIndex != 0 || g_lastArg0 != 1))
                 Fail("toggle event");
+            if (index == 23 && (g_lastIndex != 9 || g_lastArg0 != 1))
+                Fail("combo event");
             printf("  event ok (index=%d args=%d text=%s)\n", g_lastIndex, g_lastArgs, g_lastText);
         }
     }

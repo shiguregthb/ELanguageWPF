@@ -230,6 +230,10 @@ namespace ELanguageWPF
         public byte[] RadioGroup;
         public uint CheckedBg;
         public uint CheckedFg;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] ComboItems;
+        public int SelectedIndex;
+        public int ComboEditable;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -272,6 +276,7 @@ namespace ELanguageWPF
         public const int EV_TEXT = 6;
         public const int EV_ENTER = 7;
         public const int EV_CHECK = 8;
+        public const int EV_SELCHANGE = 9;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -296,6 +301,7 @@ namespace ELanguageWPF
         public const int K_CHECK = 20;
         public const int K_RADIO = 21;
         public const int K_TOGGLE = 22;
+        public const int K_COMBO = 23;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -396,6 +402,11 @@ namespace ELanguageWPF
         public const int P_IMPORT_TEXT = 101;
         public const int P_EXPORT_RTF = 102;
         public const int P_IMPORT_RTF = 103;
+        public const int P_SEL_INDEX = 104;
+        public const int P_COMBO_ITEMS = 105;
+        public const int P_EDITABLE = 106;
+        public const int P_COMBO_ADD = 107;
+        public const int P_COMBO_CLEAR = 108;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

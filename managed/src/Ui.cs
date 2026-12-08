@@ -618,6 +618,7 @@ namespace ELanguageWPF
                 case Const.K_CHECK:  el = WithEffect(BuildCheck(c), c); break;
                 case Const.K_RADIO:  el = WithEffect(BuildRadio(c), c); break;
                 case Const.K_TOGGLE: el = WithEffect(BuildToggle(c), c); break;
+                case Const.K_COMBO:  el = WithEffect(BuildCombo(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2182,6 +2183,92 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildCombo(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+            if (c.Prop.LabelFrost != 0)
+                frame.Background = new SolidColorBrush(Color.FromArgb(150, bg.R, bg.G, bg.B));
+            else if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Children.Add(frame);
+
+            ComboBox cb = new ComboBox();
+            cb.Background = Brushes.Transparent;
+            cb.BorderThickness = new Thickness(0);
+            cb.Padding = new Thickness(0);
+            cb.Margin = new Thickness(0);
+            cb.IsEditable = c.Prop.ComboEditable != 0;
+            cb.IsEnabled = c.Prop.Enabled != 0;
+            try
+            {
+                string name = Text.FromBytes(c.Prop.FontName);
+                cb.FontFamily = string.IsNullOrEmpty(name) ? UiFont : new FontFamily(name);
+            }
+            catch { cb.FontFamily = UiFont; }
+            double size = U(c, Math.Max(6, c.Prop.FontSize));
+            cb.FontSize = size;
+            cb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            cb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            cb.Foreground = new SolidColorBrush(fg);
+
+            string raw = Text.FromBytes(c.Prop.ComboItems);
+            string[] lines = (raw ?? string.Empty).Split(new string[] { "\r\n", "\n" },
+                                                        StringSplitOptions.None);
+            int count = 0;
+            foreach (string line in lines)
+            {
+                string s = line.TrimEnd('\r');
+                if (s.Length == 0)
+                    continue;
+                cb.Items.Add(s);
+                count++;
+            }
+            if (count > 0)
+                cb.SelectedIndex = Math.Max(0, Math.Min(count - 1, c.Prop.SelectedIndex));
+            if (c.Prop.ComboEditable != 0 && c.Prop.Text != null)
+                cb.Text = Text.FromBytes(c.Prop.Text);
+
+            frame.Child = cb;
+
+            cb.SelectionChanged += delegate
+            {
+                int idx = cb.SelectedIndex;
+                if (idx < 0)
+                    return;
+                c.Prop.SelectedIndex = idx;
+                if (c.Prop.ComboEditable != 0 && cb.SelectedItem != null)
+                {
+                    string sel = cb.SelectedItem.ToString();
+                    CopyString(ref c.Prop.Text, sel);
+                }
+                Raise(c.Id, Const.EV_SELCHANGE, idx, null);
+            };
+            if (c.Prop.ComboEditable != 0)
+            {
+                cb.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(delegate
+                {
+                    CopyString(ref c.Prop.Text, cb.Text ?? string.Empty);
+                    Raise(c.Id, Const.EV_TEXT, 0, cb.Text ?? string.Empty);
+                }));
+            }
+            return root;
+        }
+
         private static FrameworkElement BuildRadio(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -2650,6 +2737,9 @@ namespace ELanguageWPF
                     break;
                 case Const.P_CHECKED_BG:      c.Prop.CheckedBg = (uint)cmd.IntValue; break;
                 case Const.P_CHECKED_FG:      c.Prop.CheckedFg = (uint)cmd.IntValue; break;
+                case Const.P_SEL_INDEX:       c.Prop.SelectedIndex = cmd.IntValue; break;
+                case Const.P_COMBO_ITEMS:     CopyString(ref c.Prop.ComboItems, text); break;
+                case Const.P_EDITABLE:        c.Prop.ComboEditable = cmd.IntValue; break;
                 case Const.P_RADIO_GROUP:    CopyString(ref c.Prop.RadioGroup, text); break;
                 case Const.P_APPEND_TEXT:    AppendText(c, text); return;
                 case Const.P_APPEND_RTF:     AppendRtfFile(c, text); return;

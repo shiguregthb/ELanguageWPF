@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 17
+#define ELWP_BLOB_VERSION 18
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        118
+#define ELWP_BUILD        119
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -54,7 +54,8 @@ enum ELWP_KIND
     K_RICHTEXT = 19,
     K_CHECK = 20,
     K_RADIO = 21,
-    K_TOGGLE = 22
+    K_TOGGLE = 22,
+    K_COMBO = 23
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -168,7 +169,12 @@ enum ELWP_PROP
     P_EXPORT_TEXT      = 100,
     P_IMPORT_TEXT      = 101,
     P_EXPORT_RTF       = 102,
-    P_IMPORT_RTF       = 103
+    P_IMPORT_RTF       = 103,
+    P_SEL_INDEX        = 104,
+    P_COMBO_ITEMS      = 105,
+    P_EDITABLE         = 106,
+    P_COMBO_ADD        = 107,
+    P_COMBO_CLEAR      = 108
 };
 
 enum ELWP_EFFECT
@@ -307,6 +313,11 @@ struct UnitBlob
     // ---- v16：切换按钮 ----
     COLORREF checkedBg;
     COLORREF checkedFg;
+
+    // ---- v18：组合框 ----
+    char     comboItems[512];
+    INT      selectedIndex;
+    INT      comboEditable;
 };
 #pragma pack(pop)
 
@@ -343,7 +354,8 @@ struct CUnit
     BOOL      movingChildren;
     HWND      editHwnd;     // 编辑框：原生回退用的标准 EDIT 子窗口
     HWND      editHintWnd;  // 编辑框：原生回退用的提示文字 STATIC
-    HWND      checkHwnd;    // 复选框：原生回退用的 BUTTON
+    HWND      checkHwnd;    // 复选框/单选/切换：原生回退用的 BUTTON
+    HWND      comboHwnd;    // 组合框：原生回退用的 COMBOBOX
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -409,7 +421,8 @@ enum ELWP_EVENT_ID
     EV_CLOSE  = 5,
     EV_TEXT   = 6,   // 文本被改变（arg=0，文本在 utf8Text）
     EV_ENTER  = 7,   // 按下回车
-    EV_CHECK  = 8    // 复选框选中变化（arg=0/1）
+    EV_CHECK  = 8,   // 复选框选中变化（arg=0/1）
+    EV_SELCHANGE = 9 // 组合框选中项变化（arg=索引）
 };
 
 #pragma pack(push, 1)
@@ -487,4 +500,5 @@ PFN_INTERFACE WINAPI Interface_RichText(INT no);
 PFN_INTERFACE WINAPI Interface_Check(INT no);
 PFN_INTERFACE WINAPI Interface_Radio(INT no);
 PFN_INTERFACE WINAPI Interface_Toggle(INT no);
+PFN_INTERFACE WINAPI Interface_Combo(INT no);
 

@@ -1,4 +1,4 @@
-# 架构设计（build 118，从零重写）
+# 架构设计（build 119，从零重写）
 
 ## 1. 目标
 
@@ -132,7 +132,7 @@ void __stdcall OnManagedEvent(INT bridgeId, INT eventId, INT arg, LPCSTR utf8Tex
 
 ## 7. 属性数据
 
-`UnitBlob` 是 `Pack=1` 的 POD，魔数 `'ELWP'`，版本 `17`：
+`UnitBlob` 是 `Pack=1` 的 POD，魔数 `'ELWP'`，版本 `18`：
 
 ```
 magic, version, kind,
@@ -151,13 +151,13 @@ tabHideHeader, tabHeaderBg, tabHeaderSel, tabHeaderFg, tabImageFile[260],
 tabPageBg, tabDefaultColors, tabHeaderW, tabHeaderH, tabHeaderNav,
 labelTransparent, labelBorderless, labelBorderWidth, labelFrost, labelFrostBlur,
 editHint[128], editMultiline, editReadOnly, editMaxLength,
-passwordChar[32], checkedState, radioGroup[32], checkedBg, checkedFg
+passwordChar[32], checkedState, radioGroup[32], checkedBg, checkedFg, comboItems[512], selectedIndex, comboEditable
 ```
 
 - 布局附加属性（`dockEdge` / `gridRow` / `gridCol` / 行跨 / 列跨 / `pageIndex`）**所有子组件共用**；
 - v7 追加标签页当前页、展开状态、标签项文本；随后追加表头位置/文字方向/隐藏表头/表头配色/底图/底色/默认配色/表头宽高/翻页按钮；
 - v8–v11 追加标签的透明/无边框/边框粗细/磨砂/模糊半径；build 105 起 `labelFrost/labelFrostBlur` 作为**所有非窗口组件**的通用磨砂字段复用；
-- v12 追加编辑框的提示文字、多行、只读、最大长度；v13 追加密码框掩码字符；v14 追加复选框选中状态；v15 追加单选按钮组名；v16 追加切换按钮选中背景色/前景色；v17 起文本按全局 UTF-8/GBK 模式编码。
+- v12 追加编辑框的提示文字、多行、只读、最大长度；v13 追加密码框掩码字符；v14 追加复选框选中状态；v15 追加单选按钮组名；v16 追加切换按钮选中背景色/前景色；v17 起文本按全局 UTF-8/GBK 模式编码；v18 追加组合框项目/选中项/可编辑。
 - `gridCols` / `gridRows` 是网格的行列定义文本，其余是堆叠/换行参数；
 - `imageFile` 为 PNG 路径，窗口/容器/按钮/标签共用；设置后自动关闭特效；
 - `menuOrient`/`menuImage`/`menuImageMode`/`menuOpacity`/`menuBlur` 控制菜单栏方向、底图、背景不透明度与磨砂；`menuOrient` 的 bit1 表示“置入标题栏”；

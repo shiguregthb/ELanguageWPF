@@ -294,6 +294,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_CHECK:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "复选框", (int)cap); break;
     case K_RADIO:  lstrcpynA(out, u->prop.text[0] ? u->prop.text : "单选按钮", (int)cap); break;
     case K_TOGGLE: lstrcpynA(out, u->prop.text[0] ? u->prop.text : "切换按钮", (int)cap); break;
+    case K_COMBO:  lstrcpynA(out, "组合框", (int)cap); break;
     }
 }
 
@@ -733,6 +734,48 @@ static void PaintToggle(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintCombo(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    char text[256] = { 0 };
+    if (u->prop.comboEditable && u->prop.text[0])
+        lstrcpynA(text, u->prop.text, sizeof(text));
+    else
+    {
+        char items[512];
+        lstrcpynA(items, u->prop.comboItems, sizeof(items));
+        char* line = items;
+        INT index = 0;
+        while (line && *line)
+        {
+            char* next = strchr(line, '\n');
+            if (next) *next = 0;
+            size_t n = strlen(line);
+            while (n > 0 && line[n - 1] == '\r') line[--n] = 0;
+            if (index == u->prop.selectedIndex) { lstrcpynA(text, line, sizeof(text)); break; }
+            index++;
+            line = next ? next + 1 : NULL;
+        }
+    }
+
+    INT pad = u->prop.padding;
+    RECT tr = { rc.left + pad + 2, rc.top, rc.right - 26, rc.bottom };
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    DrawTextIn(dc, tr, text, u->prop.fg, f, TRUE);
+    DeleteObject(f);
+
+    INT cx = rc.right - 16, cy = (rc.top + rc.bottom) / 2;
+    POINT pts[3] = { { cx - 5, cy - 2 }, { cx + 5, cy - 2 }, { cx, cy + 4 } };
+    HBRUSH brush = CreateSolidBrush(u->prop.fg);
+    HGDIOBJ old = SelectObject(dc, brush);
+    Polygon(dc, pts, 3);
+    SelectObject(dc, old);
+    DeleteObject(brush);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -772,6 +815,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_CHECK:  PaintCheck(u, dc, rc); break;
     case K_RADIO:  PaintRadio(u, dc, rc); break;
     case K_TOGGLE: PaintToggle(u, dc, rc); break;
+    case K_COMBO:  PaintCombo(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

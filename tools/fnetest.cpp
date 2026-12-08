@@ -64,16 +64,16 @@ int main(int argc, char** argv)
 
     Expect(li->m_dwLibFormatVer == LIB_FORMAT_VER, "format version");
     Expect(li->m_nMajorVersion > 0, "major version");
-    Expect(li->m_nDataTypeCount == 23, "23 data types");
+    Expect(li->m_nDataTypeCount == 24, "24 data types");
     Expect(li->m_pDataType != NULL, "data type table");
-    Expect(li->m_nCmdCount == 51, "51 commands");
+    Expect(li->m_nCmdCount == 56, "56 commands");
     Expect(li->m_pCmdsFunc != NULL, "command functions");
     Expect(li->m_pfnNotify != NULL, "notify function");
 
-    static const int kPropCount[23] = { 38, 24, 39, 32, 26, 25, 22, 25, 22, 22, 22, 31, 43, 32, 22, 28, 41, 43, 40, 41, 41, 42, 42 };
-    static const int kEventCount[23] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1 };
-    static const int kCmdCount[23] = { 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 6, 6, 12, 2, 2, 2 };
-    static const unsigned kIcon[23] = { 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023 };
+    static const int kPropCount[24] = { 38, 24, 39, 32, 26, 25, 22, 25, 22, 22, 22, 31, 43, 32, 22, 28, 41, 43, 40, 41, 41, 42, 42, 42 };
+    static const int kEventCount[24] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 2 };
+    static const int kCmdCount[24] = { 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 6, 6, 12, 2, 2, 2, 5 };
+    static const unsigned kIcon[24] = { 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024 };
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
     {

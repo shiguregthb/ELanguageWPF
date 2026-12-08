@@ -287,6 +287,11 @@ int main(int argc, char** argv)
     BOOL toggleNativeMode = (lstrcmpA(mode, "togglenative") == 0);
     if (toggleDesignMode) { design = TRUE; toggleMode = TRUE; }
     if (toggleNativeMode) { nativeOnly = TRUE; toggleMode = TRUE; }
+    BOOL comboMode = (lstrcmpA(mode, "combo") == 0);
+    BOOL comboDesignMode = (lstrcmpA(mode, "combodesign") == 0);
+    BOOL comboNativeMode = (lstrcmpA(mode, "combonative") == 0);
+    if (comboDesignMode) { design = TRUE; comboMode = TRUE; }
+    if (comboNativeMode) { nativeOnly = TRUE; comboMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -741,6 +746,36 @@ int main(int argc, char** argv)
                 free(bin);
                 Pump(800);
             }
+        }
+    }
+    else if (comboMode)
+    {
+        // B08 组合框：普通/可编辑/禁用/磨砂
+        Make(0, host, 40, 40, 560, 430, 101, design);
+        Make(23, host, 70, 100, 300, 40, 1601, design);
+        Make(23, host, 70, 170, 300, 40, 1602, design);
+        Make(23, host, 70, 240, 300, 40, 1603, design);
+        Make(16, host, 70, 330, 300, 40, 1604, design);
+        Make(23, host, 90, 340, 260, 36, 1605, design);
+        if (!design && g_unitCount >= 6)
+        {
+            SetTextProp(23, g_units[1], 0, "选项 A\n选项 B\n选项 C");
+            SetIntProp(23, g_units[1], 1, 1);
+
+            SetTextProp(23, g_units[2], 0, "红色\n绿色\n蓝色");
+            SetBoolProp(23, g_units[2], 2, TRUE);
+            SetTextProp(23, g_units[2], 3, "可直接输入");
+            SetIntProp(23, g_units[2], 1, 0);
+
+            SetTextProp(23, g_units[3], 0, "禁用组合");
+            SetBoolProp(23, g_units[3], 6, FALSE);
+
+            SetTextProp(16, g_units[4], 0, "磨砂背景 COMBO 0123456789");
+            SetIntProp(16, g_units[4], 2, 20);
+            SetIntProp(16, g_units[4], 6, 1);
+            SetTextProp(23, g_units[5], 0, "磨砂组合");
+            SetBoolProp(23, g_units[5], 32, TRUE);
+            SetIntProp(23, g_units[5], 33, 12);
         }
     }
     else if (toggleMode)
@@ -1287,7 +1322,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1344,6 +1379,9 @@ int main(int argc, char** argv)
                        radioMode ? "demo-radio.bmp" :
                        toggleMode && design ? "demo-toggle-design.bmp" :
                        toggleMode && nativeOnly ? "demo-toggle-native.bmp" :
+                       comboMode && design ? "demo-combo-design.bmp" :
+                       comboMode && nativeOnly ? "demo-combo-native.bmp" :
+                       comboMode ? "demo-combo.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :

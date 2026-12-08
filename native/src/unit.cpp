@@ -524,6 +524,10 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.passwordChar, sizeof(u->prop.passwordChar));
     u->prop.checkedState = u->prop.checkedState ? 1 : 0;
     ClampText(u->prop.radioGroup, sizeof(u->prop.radioGroup));
+    ClampText(u->prop.comboItems, sizeof(u->prop.comboItems));
+    if (u->prop.selectedIndex < 0) u->prop.selectedIndex = 0;
+    if (u->prop.selectedIndex > 255) u->prop.selectedIndex = 255;
+    u->prop.comboEditable = u->prop.comboEditable ? 1 : 0;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -778,6 +782,20 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.checkedBg = RGB(30, 111, 184);
         u->prop.checkedFg = RGB(255, 255, 255);
         CopyGbk(u->prop.text, sizeof(u->prop.text), "切换按钮");
+        break;
+    case K_COMBO:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(176, 176, 176);
+        u->prop.radius = 6;
+        u->prop.padding = 4;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.selectedIndex = 0;
+        u->prop.comboEditable = 0;
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "");
+        CopyGbk(u->prop.comboItems, sizeof(u->prop.comboItems), "选项1\n选项2\n选项3");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1292,6 +1310,45 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 33: return P_FROST_BLUR;
         }
         break;
+    case K_COMBO:
+        switch (idx)
+        {
+        case 0: return P_COMBO_ITEMS;
+        case 1: return P_SEL_INDEX;
+        case 2: return P_EDITABLE;
+        case 3: return P_TEXT;
+        case 4: return P_FONT_NAME;
+        case 5: return P_FONTSIZE;
+        case 6: return P_FONT_BOLD;
+        case 7: return P_FONT_ITALIC;
+        case 8: return P_FONT_UNDERLINE;
+        case 9: return P_TEXT_ALIGN;
+        case 10: return P_FG;
+        case 11: return P_BG;
+        case 12: return P_BORDER;
+        case 13: return P_RADIUS;
+        case 14: return P_PADDING;
+        case 15: return P_MENU_OPACITY;
+        case 16: return P_DPI_SCALE;
+        case 17: return P_LABEL_BORDERLESS;
+        case 18: return P_BORDER_WIDTH;
+        case 19: return P_EFFECT;
+        case 20: return P_EFFECT_COLOR;
+        case 21: return P_EFFECT_BLUR;
+        case 22: return P_EFFECT_DEPTH;
+        case 23: return P_EFFECT_DIR;
+        case 24: return P_EFFECT_OPACITY;
+        case 25: return P_GRID_ROW;
+        case 26: return P_GRID_COL;
+        case 27: return P_GRID_ROWSPAN;
+        case 28: return P_GRID_COLSPAN;
+        case 29: return P_DOCK_EDGE;
+        case 30: return P_PAGE;
+        case 31: return P_TRANSPARENT_BG;
+        case 32: return P_LABEL_FROST;
+        case 33: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -1514,6 +1571,9 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_CHECKED:        v->m_bool = u->prop.checkedState ? TRUE : FALSE; return TRUE;
     case P_CHECKED_BG:     v->m_clr = u->prop.checkedBg; return TRUE;
     case P_CHECKED_FG:     v->m_clr = u->prop.checkedFg; return TRUE;
+    case P_SEL_INDEX:      v->m_int = u->prop.selectedIndex; return TRUE;
+    case P_COMBO_ITEMS:    v->m_szText = u->prop.comboItems; return TRUE;
+    case P_EDITABLE:       v->m_bool = u->prop.comboEditable ? TRUE : FALSE; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -1913,6 +1973,121 @@ static void UpdateCheckChild(CUnit* u)
 
 // 同一路径（同一窗体 + 同一直接容器 + 同一页）的单选按钮互斥。
 // 原生回退里每个单选按钮的 BUTTON 子窗口分属不同父窗口，系统不会自动互斥，必须手动取消。
+// 组合框原生回退：标准 COMBOBOX 子窗口。
+static void ApplyComboVisibility(CUnit* u)
+{
+    if (u == NULL || u->comboHwnd == NULL)
+        return;
+    BOOL show = (!u->design && !u->bridgeReady) ? TRUE : FALSE;
+    ShowWindow(u->comboHwnd, show ? SW_SHOW : SW_HIDE);
+}
+
+static void PositionComboChild(CUnit* u)
+{
+    if (u == NULL || u->comboHwnd == NULL)
+        return;
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    SetWindowPos(u->comboHwnd, NULL, 0, 0, rc.right, rc.bottom,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void DestroyComboChild(CUnit* u)
+{
+    if (u != NULL && u->comboHwnd != NULL)
+    {
+        DestroyWindow(u->comboHwnd);
+        u->comboHwnd = NULL;
+    }
+}
+
+static void UpdateComboChild(CUnit* u);
+
+static void EnsureComboChild(CUnit* u)
+{
+    if (u == NULL || u->design || u->comboHwnd != NULL)
+        return;
+    DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL |
+                  (u->prop.comboEditable ? CBS_DROPDOWN : CBS_DROPDOWNLIST);
+    u->comboHwnd = CreateWindowExW(0, L"COMBOBOX", L"", style, 0, 0, 10, 10,
+                                   u->hwnd, (HMENU)(UINT_PTR)4, SelfModule(), NULL);
+    if (u->comboHwnd == NULL)
+    {
+        Trace("combo child create failed %lu", GetLastError());
+        return;
+    }
+    ApplyComboVisibility(u);
+    PositionComboChild(u);
+    UpdateComboChild(u);
+}
+
+static void UpdateComboChild(CUnit* u)
+{
+    if (u == NULL)
+        return;
+    if (u->comboHwnd == NULL)
+    {
+        EnsureComboChild(u);
+        return;
+    }
+
+    if (u->editFont != NULL) { DeleteObject(u->editFont); u->editFont = NULL; }
+    LOGFONTW lf;
+    ZeroMemory(&lf, sizeof(lf));
+    INT px = u->prop.fontSize;
+    if (px < 6) px = 6;
+    if (px > 72) px = 72;
+    lf.lfHeight = -px;
+    lf.lfWeight = u->prop.fontBold ? FW_BOLD : FW_NORMAL;
+    lf.lfItalic = u->prop.fontItalic ? TRUE : FALSE;
+    lf.lfUnderline = u->prop.fontUnderline ? TRUE : FALSE;
+    lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    if (u->prop.fontName[0])
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.fontName, -1, lf.lfFaceName, LF_FACESIZE);
+    else
+        lstrcpyW(lf.lfFaceName, L"Microsoft YaHei");
+    u->editFont = CreateFontIndirectW(&lf);
+    if (u->editFont != NULL)
+        SendMessageW(u->comboHwnd, WM_SETFONT, (WPARAM)u->editFont, TRUE);
+
+    SendMessageW(u->comboHwnd, CB_RESETCONTENT, 0, 0);
+    char items[512];
+    CopyUtf8(items, sizeof(items), u->prop.comboItems);
+    char* line = items;
+    while (line != NULL && *line != 0)
+    {
+        char* next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        size_t n = strlen(line);
+        while (n > 0 && line[n - 1] == '\r') line[--n] = 0;
+        if (n > 0)
+        {
+            WCHAR w[256];
+            w[0] = 0;
+            MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, line, -1, w, 256);
+            SendMessageW(u->comboHwnd, CB_ADDSTRING, 0, (LPARAM)w);
+        }
+        line = next ? next + 1 : NULL;
+    }
+
+    INT sel = u->prop.selectedIndex;
+    INT count = (INT)SendMessageW(u->comboHwnd, CB_GETCOUNT, 0, 0);
+    if (sel < 0 || sel >= count) sel = count > 0 ? 0 : -1;
+    u->prop.selectedIndex = sel;
+    SendMessageW(u->comboHwnd, CB_SETCURSEL, sel >= 0 ? sel : -1, 0);
+    if (u->prop.comboEditable)
+    {
+        WCHAR w[256];
+        w[0] = 0;
+        MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.text, -1, w, 256);
+        SetWindowTextW(u->comboHwnd, w);
+    }
+    EnableWindow(u->comboHwnd, u->prop.enabled ? TRUE : FALSE);
+    PositionComboChild(u);
+    InvalidateRect(u->comboHwnd, NULL, TRUE);
+}
+
 static void UncheckRadioSiblings(CUnit* self)
 {
     if (self == NULL || self->kind != K_RADIO)
@@ -2121,6 +2296,12 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_CHECKED_BG:     u->prop.checkedBg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_CHECKED_FG:     u->prop.checkedFg = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_SEL_INDEX:      u->prop.selectedIndex = v->m_int; ival = u->prop.selectedIndex; break;
+    case P_COMBO_ITEMS:
+        text = v->m_szText;
+        CopyApiText(u->prop.comboItems, sizeof(u->prop.comboItems), text);
+        break;
+    case P_EDITABLE:       u->prop.comboEditable = v->m_bool ? 1 : 0; ival = u->prop.comboEditable; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -2353,6 +2534,14 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
             FireEvent(u, 0, 1, &state, NULL);
         }
         break;
+    case EV_SELCHANGE:
+        if (u->kind == K_COMBO)
+        {
+            INT index = p->arg;
+            u->prop.selectedIndex = index < 0 ? 0 : index;
+            FireEvent(u, 0, 1, &u->prop.selectedIndex, NULL);
+        }
+        break;
     }
 }
 
@@ -2437,6 +2626,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 PositionEditChild(u);
             if (IsCheckKind(u->kind))
                 PositionCheckChild(u);
+            if (u->kind == K_COMBO)
+                PositionComboChild(u);
             if (u->kind == K_WINDOW && !u->design && LOWORD(lParam) > 0 && HIWORD(lParam) > 0)
             {
                 INT a[2] = { (INT)LOWORD(lParam), (INT)HIWORD(lParam) };
@@ -2454,6 +2645,23 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->kind == K_RADIO && state)
                 UncheckRadioSiblings(u);
             FireEvent(u, 0, 1, &state, NULL);
+            return 0;
+        }
+        if (u != NULL && u->kind == K_COMBO && u->comboHwnd != NULL &&
+            (HWND)lParam == u->comboHwnd)
+        {
+            WORD code = HIWORD(wParam);
+            if (code == CBN_SELCHANGE)
+            {
+                INT sel = (INT)SendMessageA(u->comboHwnd, CB_GETCURSEL, 0, 0);
+                u->prop.selectedIndex = sel < 0 ? 0 : sel;
+                FireEvent(u, EV_SELCHANGE, 1, &u->prop.selectedIndex, NULL);
+            }
+            else if (code == CBN_EDITCHANGE && u->prop.comboEditable)
+            {
+                GetWindowTextMode(u->comboHwnd, u->prop.text, sizeof(u->prop.text));
+                FireEvent(u, EV_TEXT, 0, NULL, u->prop.text);
+            }
             return 0;
         }
         if (u != NULL && IsEditKind(u->kind) && u->editHwnd != NULL &&
@@ -2810,6 +3018,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 BridgeDestroy(u);
             DestroyEditChild(u);
             DestroyCheckChild(u);
+            DestroyComboChild(u);
             if (u->eunit && g_notifySys)
                 NotifySys(NAS_DELETE_CWND_OBJECT, (DWORD)u->eunit, 0);
             delete u;
@@ -3344,6 +3553,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureCheckChild(u);
     if (kind == K_TOGGLE && !blInDesignMode)
         EnsureCheckChild(u);
+    if (kind == K_COMBO && !blInDesignMode)
+        EnsureComboChild(u);
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -3581,6 +3792,12 @@ static HUNIT WINAPI Create_Toggle(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
     return CreateUnitCommon(K_TOGGLE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Combo(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_COMBO, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -3733,6 +3950,8 @@ static INT WINAPI Receiver_Radio(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Toggle(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Combo(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -3798,6 +4017,8 @@ PFN_INTERFACE WINAPI Interface_Radio(INT no)
 { return MakeInterface(no, Create_Radio, (PFN_INTERFACE)Receiver_Radio); }
 PFN_INTERFACE WINAPI Interface_Toggle(INT no)
 { return MakeInterface(no, Create_Toggle, (PFN_INTERFACE)Receiver_Toggle); }
+PFN_INTERFACE WINAPI Interface_Combo(INT no)
+{ return MakeInterface(no, Create_Combo, (PFN_INTERFACE)Receiver_Combo); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -4319,6 +4540,103 @@ extern "C" void __cdecl Cmd_GetToggleHandle(PMDATA_INF pRet, INT nArgCount, PMDA
     CUnit* u = UnitFromArg(pArgInf);
     pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
     pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetComboHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetComboSel(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? u->prop.selectedIndex : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+static void ComboSelectedText(CUnit* u, char* out, size_t cap)
+{
+    if (out == NULL || cap == 0)
+        return;
+    out[0] = 0;
+    if (u == NULL)
+        return;
+    if (u->prop.comboEditable && u->prop.text[0] != 0)
+    {
+        CopyUtf8(out, cap, u->prop.text);
+        return;
+    }
+    char items[512];
+    CopyUtf8(items, sizeof(items), u->prop.comboItems);
+    char* line = items;
+    INT index = 0;
+    while (line != NULL && *line != 0)
+    {
+        char* next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        size_t n = strlen(line);
+        while (n > 0 && line[n - 1] == '\r') line[--n] = 0;
+        if (index == u->prop.selectedIndex)
+        {
+            CopyUtf8(out, cap, line);
+            return;
+        }
+        index++;
+        line = next ? next + 1 : NULL;
+    }
+}
+
+extern "C" void __cdecl Cmd_GetComboText(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    char text[512] = { 0 };
+    ComboSelectedText(u, text, sizeof(text));
+    if (g_utf8Mode)
+        pRet->m_pText = CloneGbkText(text);
+    else
+    {
+        char* gbk = Utf8ToGbkAlloc(text);
+        pRet->m_pText = CloneGbkText(gbk ? gbk : "");
+        if (gbk) free(gbk);
+    }
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_AddComboItem(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* text = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || u->kind != K_COMBO || text[0] == 0)
+        return;
+    size_t cur = strlen(u->prop.comboItems);
+    size_t add = strlen(text);
+    if (cur + add + 2 < sizeof(u->prop.comboItems))
+    {
+        if (cur > 0) u->prop.comboItems[cur++] = '\n';
+        memcpy(u->prop.comboItems + cur, text, add + 1);
+        UpdateComboChild(u);
+        if (u->bridgeId) BridgeSetSync(u, P_COMBO_ITEMS, 0, u->prop.comboItems);
+    }
+}
+
+extern "C" void __cdecl Cmd_ClearComboItems(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_COMBO)
+        return;
+    u->prop.comboItems[0] = 0;
+    u->prop.selectedIndex = 0;
+    u->prop.text[0] = 0;
+    UpdateComboChild(u);
+    if (u->bridgeId) BridgeSetSync(u, P_COMBO_ITEMS, 0, "");
 }
 
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

@@ -29,6 +29,11 @@ extern "C" void __cdecl Cmd_GetCheckHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetChecked(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetRadioHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetToggleHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetComboHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetComboSel(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetComboText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AddComboItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ClearComboItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetUtf8Mode(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TextToUtf8(PMDATA_INF, INT, PMDATA_INF);
@@ -486,6 +491,34 @@ static UNIT_PROPERTY s_toggleProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_comboProps[] =
+{
+    FIXED_PROPS,
+    { _WT("项目"),     _WT("items"),      _WT("一行一个项目"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("选中项"),   _WT("selectedIndex"), NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("可编辑"),   _WT("editable"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("文本"),     _WT("text"),       _WT("可编辑时的文本"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),   NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),       NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),     NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"),  _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -628,6 +661,17 @@ static EVENT_INFO2 s_checkEvents[] =
     { _WT("选中被改变"), _WT("选中状态变化后触发，参数 1=选中 0=未选中"), EV_IS_VER2, 1, s_checkArgs, _SDT_NULL },
 };
 
+static EVENT_ARG_INFO2 s_comboSelArgs[] =
+{
+    { _WT("索引"), _WT("当前选中项索引（0 基）"), 0, SDT_INT },
+};
+
+static EVENT_INFO2 s_comboEvents[] =
+{
+    { _WT("选中项被改变"), _WT("组合框选中项变化后触发"), EV_IS_VER2, 1, s_comboSelArgs, _SDT_NULL },
+    { _WT("文本被改变"),   _WT("可编辑组合框的文本变化后触发"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -744,6 +788,11 @@ static CMD_INFO s_cmds[] =
     { _WT("导入文本"), _WT("ImportText"), _WT("从 UTF-8 文件导入文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("导出RTF"), _WT("ExportRtf"), _WT("把富文本框 RTF 导出到文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("导入RTF"), _WT("ImportRtf"), _WT("从 RTF 文件导入富文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取组合框句柄"), _WT("GetComboHandle"), _WT("返回组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取选中项"), _WT("GetComboSel"), _WT("返回选中项索引（0 基）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取文本"), _WT("GetComboText"), _WT("返回选中项文本/可编辑文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("加入项目"), _WT("AddComboItem"), _WT("在项目列表末尾加入一项"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("清空项目"), _WT("ClearComboItems"), _WT("清空项目列表"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -799,6 +848,11 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ImportText,
     Cmd_ExportRtf,
     Cmd_ImportRtf,
+    Cmd_GetComboHandle,
+    Cmd_GetComboSel,
+    Cmd_GetComboText,
+    Cmd_AddComboItem,
+    Cmd_ClearComboItems,
 };
 
 static const char* const s_cmdNames[] =
@@ -854,6 +908,11 @@ static const char* const s_cmdNames[] =
     "Cmd_ImportText",
     "Cmd_ExportRtf",
     "Cmd_ImportRtf",
+    "Cmd_GetComboHandle",
+    "Cmd_GetComboSel",
+    "Cmd_GetComboText",
+    "Cmd_AddComboItem",
+    "Cmd_ClearComboItems",
     NULL,
 };
 
@@ -880,6 +939,7 @@ static INT s_richTextCmdIdx[] = { 23, 11, 27, 28, 29, 30, 31, 32, 47, 48, 49, 50
 static INT s_checkCmdIdx[] = { 24, 25 };    // 取复选框句柄 / 取选中
 static INT s_radioCmdIdx[] = { 26, 25 };    // 取单选按钮句柄 / 取选中
 static INT s_toggleCmdIdx[] = { 33, 25 };   // 取切换按钮句柄 / 取选中
+static INT s_comboCmdIdx[] = { 51, 52, 53, 54, 55 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1068,6 +1128,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_checkEvents,
         42, s_toggleProps,
         Interface_Toggle,
+        0, NULL,
+    },
+    {
+        _WT("WPF组合框"), _WT("WpfCombo"), _WT("下拉选择框，可编辑"),
+        5, s_comboCmdIdx, LDT_WIN_UNIT, 1024,
+        2, s_comboEvents,
+        42, s_comboProps,
+        Interface_Combo,
         0, NULL,
     },
 };
