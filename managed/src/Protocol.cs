@@ -419,6 +419,13 @@ namespace ELanguageWPF
         // v43：状态栏（D05）
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
         public byte[] StatusRight;
+
+        // v44：通知条（D10）
+        public int NotifyType;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] NotifyIcon;
+        public int NotifyClosable;
+        public int NotifyAutoClose;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -530,6 +537,7 @@ namespace ELanguageWPF
         public const int K_DATATOOL = 39;
         public const int K_PAGER = 40;
         public const int K_STATUS = 42;
+        public const int K_NOTIFY = 43;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -727,6 +735,10 @@ namespace ELanguageWPF
         public const int P_CONTEXT_TARGET_ID = 199;
         public const int P_CONTEXT_OPEN = 200;
         public const int P_STATUS_RIGHT = 201;
+        public const int P_NOTIFY_TYPE = 202;
+        public const int P_NOTIFY_ICON = 203;
+        public const int P_NOTIFY_CLOSABLE = 204;
+        public const int P_NOTIFY_AUTOCLOSE = 205;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

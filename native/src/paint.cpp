@@ -841,6 +841,75 @@ static void PaintStatusBar(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(font);
 }
 
+static void PaintNotify(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF accent = RGB(30, 111, 184);
+    if (u->prop.notifyType == 1) accent = RGB(46, 139, 87);
+    else if (u->prop.notifyType == 2) accent = RGB(230, 150, 30);
+    else if (u->prop.notifyType == 3) accent = RGB(210, 60, 60);
+
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+    RECT bar = rc;
+    bar.right = bar.left + 5;
+    HBRUSH ab = CreateSolidBrush(accent);
+    FillRect(dc, &bar, ab);
+    DeleteObject(ab);
+
+    INT pad = u->prop.padding > 0 ? u->prop.padding : 8;
+    INT iconSize = 22;
+    RECT icon = { rc.left + pad, rc.top + pad, rc.left + pad + iconSize, rc.top + pad + iconSize };
+    HBRUSH ib = CreateSolidBrush(accent);
+    FillRect(dc, &icon, ib);
+    DeleteObject(ib);
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(255, 255, 255));
+    HFONT iconFont = MakeFont(14, TRUE);
+    HGDIOBJ old = SelectObject(dc, iconFont);
+    const WCHAR* glyph = L"i";
+    if (u->prop.notifyType == 1) glyph = L"\u2713";
+    else if (u->prop.notifyType == 2) glyph = L"!";
+    else if (u->prop.notifyType == 3) glyph = L"\u00D7";
+    DrawTextW(dc, glyph, -1, &icon, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(dc, old);
+    DeleteObject(iconFont);
+
+    SetTextColor(dc, u->prop.fg);
+    INT textLeft = icon.right + 8;
+    INT textRight = rc.right - pad;
+    if (u->prop.notifyClosable)
+        textRight -= 22;
+
+    WCHAR title[512] = { 0 };
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.title, -1, title, 512);
+    HFONT titleFont = MakeFont(u->prop.fontSize, TRUE);
+    old = SelectObject(dc, titleFont);
+    RECT tr = { textLeft, rc.top + pad, textRight, rc.top + pad + 22 };
+    DrawTextW(dc, title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SelectObject(dc, old);
+    DeleteObject(titleFont);
+
+    WCHAR body[1024] = { 0 };
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.text, -1, body, 1024);
+    HFONT bodyFont = MakeFont(u->prop.fontSize, FALSE);
+    old = SelectObject(dc, bodyFont);
+    RECT br = { textLeft, rc.top + pad + 22, textRight, rc.bottom - pad };
+    DrawTextW(dc, body, -1, &br, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS);
+    SelectObject(dc, old);
+    DeleteObject(bodyFont);
+
+    if (u->prop.notifyClosable)
+    {
+        SetTextColor(dc, MixColor(u->prop.fg, u->prop.bg, 40));
+        HFONT closeFont = MakeFont(14, FALSE);
+        old = SelectObject(dc, closeFont);
+        RECT cr = { rc.right - 26, rc.top + 4, rc.right - 6, rc.top + 24 };
+        DrawTextW(dc, L"\u00D7", -1, &cr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(dc, old);
+        DeleteObject(closeFont);
+    }
+}
+
 static void PaintMenu(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u != NULL && u->prop.menuMode != 0)
@@ -1663,6 +1732,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_BUTTON: PaintButton(u, dc, rc); break;
     case K_MENU:   PaintMenu(u, dc, rc); break;
     case K_STATUS: PaintStatusBar(u, dc, rc); break;
+    case K_NOTIFY: PaintNotify(u, dc, rc); break;
     case K_GRID:
     case K_STACK:
     case K_DOCK:

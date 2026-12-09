@@ -725,6 +725,7 @@ namespace ELanguageWPF
                 case Const.K_TREE: el = WithEffect(BuildTreeView(c), c); break;
                 case Const.K_PAGER: el = WithEffect(BuildPager(c), c); break;
                 case Const.K_STATUS: el = WithEffect(BuildStatusBar(c), c); break;
+                case Const.K_NOTIFY: el = WithEffect(BuildNotify(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3426,6 +3427,121 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildNotify(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            Color accent = c.Prop.NotifyType == 1 ? Color.FromRgb(46, 139, 87)
+                         : c.Prop.NotifyType == 2 ? Color.FromRgb(230, 150, 30)
+                         : c.Prop.NotifyType == 3 ? Color.FromRgb(210, 60, 60)
+                         : Color.FromRgb(30, 111, 184);
+
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(bg);
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            frame.Cursor = Cursors.Hand;
+
+            Grid content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            frame.Child = content;
+
+            StackPanel info = new StackPanel();
+            info.Orientation = Orientation.Horizontal;
+            Grid.SetColumn(info, 0);
+            content.Children.Add(info);
+
+            Border icon = new Border();
+            icon.Width = U(c, 22);
+            icon.Height = U(c, 22);
+            icon.CornerRadius = new CornerRadius(U(c, 4));
+            icon.Margin = new Thickness(0, U(c, 1), U(c, 10), 0);
+            string iconPath = Text.FromBytes(c.Prop.NotifyIcon);
+            if (!string.IsNullOrEmpty(iconPath))
+                icon.Background = LoadImageBrush(iconPath, 1);
+            else
+            {
+                icon.Background = new SolidColorBrush(accent);
+                TextBlock glyph = new TextBlock();
+                glyph.Text = c.Prop.NotifyType == 1 ? "\u2713"
+                           : c.Prop.NotifyType == 2 ? "!"
+                           : c.Prop.NotifyType == 3 ? "\u00D7" : "i";
+                glyph.Foreground = Brushes.White;
+                glyph.FontFamily = UiFont;
+                glyph.FontSize = U(c, 14);
+                glyph.FontWeight = FontWeights.Bold;
+                glyph.HorizontalAlignment = HorizontalAlignment.Center;
+                glyph.VerticalAlignment = VerticalAlignment.Center;
+                icon.Child = glyph;
+            }
+            info.Children.Add(icon);
+
+            StackPanel texts = new StackPanel();
+            texts.VerticalAlignment = VerticalAlignment.Center;
+            TextBlock title = new TextBlock();
+            title.Text = Text.FromBytes(c.Prop.Title);
+            title.FontFamily = UiFont;
+            title.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            title.FontWeight = FontWeights.Bold;
+            title.Foreground = new SolidColorBrush(fg);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            title.TextAlignment = c.Prop.TextAlign == 1 ? TextAlignment.Center
+                               : c.Prop.TextAlign == 2 ? TextAlignment.Right
+                               : TextAlignment.Left;
+            texts.Children.Add(title);
+
+            TextBlock body = new TextBlock();
+            body.Text = Text.FromBytes(c.Prop.Text);
+            body.FontFamily = UiFont;
+            body.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, body, U(c, Math.Max(6, c.Prop.FontSize)));
+            body.Foreground = new SolidColorBrush(Mix(fg, bg, 15));
+            body.TextWrapping = TextWrapping.Wrap;
+            body.TextTrimming = TextTrimming.CharacterEllipsis;
+            body.Margin = new Thickness(0, U(c, 2), 0, 0);
+            texts.Children.Add(body);
+            info.Children.Add(texts);
+
+            if (c.Prop.NotifyClosable != 0)
+            {
+                Button close = new Button();
+                close.Content = "\u00D7";
+                close.Width = U(c, 24);
+                close.Height = U(c, 24);
+                close.Margin = new Thickness(U(c, 6), 0, 0, 0);
+                close.Padding = new Thickness(0);
+                close.Background = Brushes.Transparent;
+                close.BorderThickness = new Thickness(0);
+                close.Foreground = new SolidColorBrush(Mix(fg, bg, 35));
+                close.FontFamily = UiFont;
+                close.FontSize = U(c, 16);
+                close.VerticalAlignment = VerticalAlignment.Top;
+                close.Cursor = Cursors.Hand;
+                close.Click += delegate(object s, RoutedEventArgs e)
+                {
+                    e.Handled = true;
+                    Raise(c.Id, Const.EV_CLOSE, 0, "");
+                };
+                Grid.SetColumn(close, 1);
+                content.Children.Add(close);
+            }
+
+            frame.MouseLeftButtonUp += delegate
+            {
+                Raise(c.Id, Const.EV_CLICK, 0, "");
+            };
+            return frame;
+        }
+
         private static FrameworkElement BuildPager(Comp c)
         {
             int size = c.Prop.PagerSize > 0 ? c.Prop.PagerSize : 20;
@@ -5934,6 +6050,10 @@ namespace ELanguageWPF
                 case Const.P_TITLE:          CopyString(ref c.Prop.Title, text); break;
                 case Const.P_TEXT:           CopyString(ref c.Prop.Text, text); break;
                 case Const.P_STATUS_RIGHT:   CopyString(ref c.Prop.StatusRight, text); break;
+                case Const.P_NOTIFY_TYPE:    c.Prop.NotifyType = cmd.IntValue; break;
+                case Const.P_NOTIFY_ICON:    CopyString(ref c.Prop.NotifyIcon, text); break;
+                case Const.P_NOTIFY_CLOSABLE:c.Prop.NotifyClosable = cmd.IntValue; break;
+                case Const.P_NOTIFY_AUTOCLOSE: c.Prop.NotifyAutoClose = cmd.IntValue; break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;

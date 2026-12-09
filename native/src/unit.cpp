@@ -670,6 +670,11 @@ static void ClampProps(CUnit* u)
     if (u->prop.listScroll < 0) u->prop.listScroll = 0;
     if (u->prop.listScroll > 1) u->prop.listScroll = 1;
     ClampText(u->prop.statusRight, sizeof(u->prop.statusRight));
+    if (u->prop.notifyType < 0) u->prop.notifyType = 0;
+    if (u->prop.notifyType > 3) u->prop.notifyType = 3;
+    u->prop.notifyClosable = u->prop.notifyClosable ? 1 : 0;
+    if (u->prop.notifyAutoClose < 0) u->prop.notifyAutoClose = 0;
+    ClampText(u->prop.notifyIcon, sizeof(u->prop.notifyIcon));
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1185,6 +1190,23 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.labelBorderWidth = 1;
         CopyGbk(u->prop.text, sizeof(u->prop.text), "就绪");
         CopyGbk(u->prop.statusRight, sizeof(u->prop.statusRight), "");
+        break;
+    case K_NOTIFY:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(214, 214, 214);
+        u->prop.radius = 6;
+        u->prop.padding = 10;
+        u->prop.fontSize = 13;
+        u->prop.textAlign = 0;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.notifyType = 0;
+        u->prop.notifyClosable = 1;
+        u->prop.notifyAutoClose = 0;
+        CopyGbk(u->prop.title, sizeof(u->prop.title), "通知");
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "这是一条通知");
+        CopyGbk(u->prop.notifyIcon, sizeof(u->prop.notifyIcon), "");
         break;
     }
     ClampProps(u);
@@ -2236,6 +2258,41 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 25: return P_PAGE;
         }
         break;
+    case K_NOTIFY:
+        switch (idx)
+        {
+        case 0: return P_TITLE;
+        case 1: return P_TEXT;
+        case 2: return P_NOTIFY_TYPE;
+        case 3: return P_NOTIFY_ICON;
+        case 4: return P_NOTIFY_CLOSABLE;
+        case 5: return P_NOTIFY_AUTOCLOSE;
+        case 6: return P_FONT_NAME;
+        case 7: return P_FONTSIZE;
+        case 8: return P_FONT_BOLD;
+        case 9: return P_FONT_ITALIC;
+        case 10: return P_FONT_UNDERLINE;
+        case 11: return P_TEXT_ALIGN;
+        case 12: return P_FG;
+        case 13: return P_BG;
+        case 14: return P_BORDER;
+        case 15: return P_RADIUS;
+        case 16: return P_PADDING;
+        case 17: return P_MENU_OPACITY;
+        case 18: return P_DPI_SCALE;
+        case 19: return P_LABEL_BORDERLESS;
+        case 20: return P_BORDER_WIDTH;
+        case 21: return P_TRANSPARENT_BG;
+        case 22: return P_LABEL_FROST;
+        case 23: return P_FROST_BLUR;
+        case 24: return P_GRID_ROW;
+        case 25: return P_GRID_COL;
+        case 26: return P_GRID_ROWSPAN;
+        case 27: return P_GRID_COLSPAN;
+        case 28: return P_DOCK_EDGE;
+        case 29: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2415,6 +2472,10 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SPIN_AUTO:      v->m_int = u->prop.spinAuto; return TRUE;
     case P_SPIN_PLAYING:   v->m_int = u->prop.spinPlaying; return TRUE;
     case P_STATUS_RIGHT:   v->m_szText = u->prop.statusRight; return TRUE;
+    case P_NOTIFY_TYPE:    v->m_int = u->prop.notifyType; return TRUE;
+    case P_NOTIFY_ICON:    v->m_szText = u->prop.notifyIcon; return TRUE;
+    case P_NOTIFY_CLOSABLE:v->m_bool = u->prop.notifyClosable ? TRUE : FALSE; return TRUE;
+    case P_NOTIFY_AUTOCLOSE: v->m_int = u->prop.notifyAutoClose; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4133,6 +4194,38 @@ static void UpdateLoadingTimer(CUnit* u)
     }
 }
 
+static void UpdateNotifyTimer(CUnit* u)
+{
+    if (u == NULL || u->kind != K_NOTIFY || u->hwnd == NULL)
+        return;
+    if (u->visible && u->prop.notifyAutoClose > 0)
+    {
+        if (u->timer != 3)
+        {
+            if (u->timer != 0)
+                KillTimer(u->hwnd, u->timer);
+            SetTimer(u->hwnd, 3, (UINT)u->prop.notifyAutoClose, NULL);
+            u->timer = 3;
+        }
+    }
+    else if (u->timer == 3)
+    {
+        KillTimer(u->hwnd, 3);
+        u->timer = 0;
+    }
+}
+
+void NotifySetVisible(CUnit* u, BOOL show)
+{
+    if (u == NULL || u->kind != K_NOTIFY || u->hwnd == NULL)
+        return;
+    u->visible = show ? TRUE : FALSE;
+    ShowWindow(u->hwnd, show ? SW_SHOW : SW_HIDE);
+    if (u->bridgeId)
+        BridgeVisibility(u, u->visible);
+    UpdateNotifyTimer(u);
+}
+
 static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
 {    if (u == NULL || v == NULL)
         return FALSE;
@@ -4228,6 +4321,13 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         text = v->m_szText;
         CopyApiText(u->prop.statusRight, sizeof(u->prop.statusRight), text);
         break;
+    case P_NOTIFY_TYPE:      u->prop.notifyType = v->m_int; ival = u->prop.notifyType; break;
+    case P_NOTIFY_ICON:
+        text = v->m_szText;
+        CopyApiText(u->prop.notifyIcon, sizeof(u->prop.notifyIcon), text);
+        break;
+    case P_NOTIFY_CLOSABLE:  u->prop.notifyClosable = v->m_bool ? 1 : 0; ival = u->prop.notifyClosable; break;
+    case P_NOTIFY_AUTOCLOSE: u->prop.notifyAutoClose = v->m_int > 0 ? v->m_int : 0; ival = u->prop.notifyAutoClose; if (u->kind == K_NOTIFY) UpdateNotifyTimer(u); break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -4732,7 +4832,12 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_CLOSE:
-        if (u->kind == K_WINDOW && !u->design)
+        if (u->kind == K_NOTIFY && !u->design)
+        {
+            NotifySetVisible(u, FALSE);
+            FireEvent(u, 1, 0, NULL, NULL);
+        }
+        else if (u->kind == K_WINDOW && !u->design)
         {
             RestoreHost(u);
             HWND root = GetAncestor(u->hwnd, GA_ROOT);
@@ -5086,6 +5191,14 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         break;
 
     case WM_TIMER:
+        if (u && u->kind == K_NOTIFY && wParam == 3)
+        {
+            KillTimer(hwnd, 3);
+            u->timer = 0;
+            NotifySetVisible(u, FALSE);
+            FireEvent(u, 1, 0, NULL, NULL);   // 关闭
+            return 0;
+        }
         if (u && u->kind == K_LOADING)
         {
             if (u->prop.spinPlaying)
@@ -5244,6 +5357,22 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->kind == K_STATUS && PointIn(hwnd, x, y))
             {
                 FireEvent(u, E_CLICK, 0, NULL, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_NOTIFY && PointIn(hwnd, x, y))
+            {
+                RECT rc;
+                GetClientRect(hwnd, &rc);
+                if (u->prop.notifyClosable && x > rc.right - 30 && y < 30)
+                {
+                    NotifySetVisible(u, FALSE);
+                    FireEvent(u, 1, 0, NULL, NULL);
+                }
+                else
+                {
+                    FireEvent(u, E_CLICK, 0, NULL, NULL);
+                }
                 return 0;
             }
 
@@ -6072,6 +6201,9 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     else
         NotifyContextMenusForTarget(u);
 
+    if (kind == K_NOTIFY)
+        UpdateNotifyTimer(u);
+
     InvalidateRect(u->hwnd, NULL, TRUE);
     Trace("create kind=%d design=%d hwnd=%p eunit=%p bridge=%d",
           kind, blInDesignMode, (void*)u->hwnd, (void*)u->eunit, u->bridgeId);
@@ -6363,6 +6495,12 @@ static HUNIT WINAPI Create_Status(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
     return CreateUnitCommon(K_STATUS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Notify(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_NOTIFY, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6583,6 +6721,8 @@ static INT WINAPI Receiver_DataSet(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 80, 24); }
 static INT WINAPI Receiver_Status(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 28); }
+static INT WINAPI Receiver_Notify(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 360, 64); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6688,6 +6828,8 @@ PFN_INTERFACE WINAPI Interface_DataSet(INT no)
 { return MakeInterface(no, Create_DataSet, (PFN_INTERFACE)Receiver_DataSet); }
 PFN_INTERFACE WINAPI Interface_Status(INT no)
 { return MakeInterface(no, Create_Status, (PFN_INTERFACE)Receiver_Status); }
+PFN_INTERFACE WINAPI Interface_Notify(INT no)
+{ return MakeInterface(no, Create_Notify, (PFN_INTERFACE)Receiver_Notify); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

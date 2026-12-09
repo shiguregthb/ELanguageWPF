@@ -150,6 +150,12 @@ extern "C" void __cdecl Cmd_StatusText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_StatusSetText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_StatusRightText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_StatusSetRightText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NotifyHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NotifyShow(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NotifyHide(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NotifySetTitle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NotifySetText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NotifyState(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -794,6 +800,31 @@ static UNIT_PROPERTY s_statusProps[] =
     ATTACHED_LAYOUT_PROPS
 };
 
+static char s_notifyTypePick[] = "信息\0" "成功\0" "警告\0" "错误\0" "\0";
+static UNIT_PROPERTY s_notifyProps[] =
+{
+    FIXED_PROPS,
+    { _WT("标题"),       _WT("title"),      NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("文本"),       _WT("text"),       NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("类型"),       _WT("notifyType"), _WT("0=信息 1=成功 2=警告 3=错误"), UD_PICK_INT, _PROP_OS(OS_ALL), s_notifyTypePick },
+    { _WT("图标"),       _WT("icon"),       _WT("可选 PNG/BMP 图标；留空用类型图标"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_pngPick },
+    { _WT("可关闭"),     _WT("closable"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动关闭"),   _WT("autoClose"),  _WT("毫秒，0=不自动"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),       _WT("fontName"),   NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),       _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),       _WT("bold"),       NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),       _WT("italic"),     NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),     _WT("underline"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"),   _WT("textAlign"),  _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),     _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),     _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"),   _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("透明背景"),   _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS,
+    ATTACHED_LAYOUT_PROPS
+};
+
 static UNIT_PROPERTY s_pagerProps[] =
 {
     FIXED_PROPS,
@@ -1169,6 +1200,11 @@ static EVENT_INFO2 s_listEvents[] =
 static EVENT_INFO2 s_pageEvents[] =
 {
     { _WT("页码改变"), _WT("当前页码变化后触发，参数为 0 基页码"), EV_IS_VER2, 1, s_comboSelArgs, _SDT_NULL },
+};
+static EVENT_INFO2 s_notifyEvents[] =
+{
+    { _WT("被单击"), _WT("通知条正文被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+    { _WT("关闭"),   _WT("点击关闭按钮或自动关闭时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
 };
 
 static EVENT_ARG_INFO2 s_numberArgs[] =
@@ -1577,6 +1613,12 @@ static CMD_INFO s_cmds[] =
     { _WT("置文本"), _WT("StatusSetText"), _WT("设置状态栏左侧文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取右侧文本"), _WT("StatusRightText"), _WT("返回状态栏右侧文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置右侧文本"), _WT("StatusSetRightText"), _WT("设置状态栏右侧文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取通知条句柄"), _WT("NotifyHandle"), _WT("返回通知条窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("显示通知"), _WT("NotifyShow"), _WT("显示通知条并重新开始自动关闭计时"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("隐藏通知"), _WT("NotifyHide"), _WT("隐藏通知条"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置标题"), _WT("NotifySetTitle"), _WT("设置通知条标题"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("置文本"), _WT("NotifySetText"), _WT("设置通知条正文"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取通知状态"), _WT("NotifyState"), _WT("返回 1=显示中 0=已隐藏"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1764,6 +1806,12 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_StatusSetText,
     Cmd_StatusRightText,
     Cmd_StatusSetRightText,
+    Cmd_NotifyHandle,
+    Cmd_NotifyShow,
+    Cmd_NotifyHide,
+    Cmd_NotifySetTitle,
+    Cmd_NotifySetText,
+    Cmd_NotifyState,
 };
 
 static const char* const s_cmdNames[] =
@@ -1951,6 +1999,12 @@ static const char* const s_cmdNames[] =
     "Cmd_StatusSetText",
     "Cmd_StatusRightText",
     "Cmd_StatusSetRightText",
+    "Cmd_NotifyHandle",
+    "Cmd_NotifyShow",
+    "Cmd_NotifyHide",
+    "Cmd_NotifySetTitle",
+    "Cmd_NotifySetText",
+    "Cmd_NotifyState",
     NULL,
 };
 
@@ -1959,6 +2013,7 @@ static INT s_panelCmdIdx[]  = { 1 };
 static INT s_buttonCmdIdx[] = { 2, 11 };
 static INT s_menuCmdIdx[]   = { 3, 9, 177 };
 static INT s_statusCmdIdx[] = { 178, 179, 180, 181, 182 };
+static INT s_notifyCmdIdx[] = { 183, 184, 185, 186, 187, 188 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2345,6 +2400,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_panelEvents,
         34, s_statusProps,
         Interface_Status,
+        0, NULL,
+    },
+    {
+        _WT("WPF通知条"), _WT("WpfNotify"), _WT("信息/成功/警告/错误通知条，支持关闭和自动关闭"),
+        6, s_notifyCmdIdx, LDT_WIN_UNIT, 1044,
+        2, s_notifyEvents,
+        38, s_notifyProps,
+        Interface_Notify,
         0, NULL,
     },
 };

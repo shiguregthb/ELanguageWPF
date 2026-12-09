@@ -868,6 +868,42 @@ static void TestContextMenu(PLIB_INFO li, HWND parent)
     printf("  context menu props ok\n");
 }
 
+static void TestNotify(PLIB_INFO li, HWND parent)
+{
+    printf("== notify auto close ==\n");
+    PLIB_DATA_TYPE_INFO tn = &li->m_pDataType[43];
+    PFN_CREATE_UNIT cn = (PFN_CREATE_UNIT)tn->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED nn = (PFN_NOTIFY_PROPERTY_CHANGED)tn->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!cn || !nn) { Fail("notify interface"); return; }
+
+    HUNIT hn = cn(NULL, 0, 0, parent, 990, NULL, 20, 30, 320, 70, 1, 990, NULL, TRUE);
+    if (!hn) { Fail("notify create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 120;                 // 自动关闭 120ms
+    nn(hn, 5, &v, NULL);
+
+    int eventsBefore = g_events;
+    MDATA_INF args[1];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 990;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[184](&ret, 1, args);       // 显示通知
+    Pump(350);
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[188](&ret, 1, args);       // 取通知状态
+    if (ret.m_int != 0) Fail("notify auto close state");
+    if (g_events <= eventsBefore) Fail("notify close event");
+
+    DestroyWindow((HWND)hn);
+    Pump(30);
+    printf("  notify auto close ok\n");
+}
+
 static void TestBinding(PLIB_INFO li, HWND parent)
 {
     printf("== data binding ==\n");
@@ -1148,6 +1184,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         if (index == 40 && idx == 9) continue;
         // 菜单模式/目标组件是右键菜单专用，句柄属性用假 HWND 没有意义。
         if (index == 3 && (idx == 24 || idx == 25 || idx == 26)) continue;
+        // 通知条类型有取值范围，自动关闭为 42ms 会干扰后续事件测试。
+        if (index == 43 && (idx == 2 || idx == 5)) continue;
         customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
@@ -1572,6 +1610,7 @@ int main(int argc, char** argv)
 
     TestDialogs(li);
     TestContextMenu(li, parent);
+    TestNotify(li, parent);
     TestV5Blob(li, parent);
     TestTabPages(li, parent);
     TestPagePersist(li, parent);

@@ -264,6 +264,7 @@ int main(int argc, char** argv)
     BOOL menuOpenMode = (lstrcmpA(mode, "menuopen") == 0);
     BOOL contextMode = (lstrcmpA(mode, "context") == 0);
     BOOL statusMode = (lstrcmpA(mode, "status") == 0);
+    BOOL notifyMode = (lstrcmpA(mode, "notify") == 0);
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
@@ -1877,6 +1878,10 @@ int main(int argc, char** argv)
         {
             Make(42, host, 60, 330, 360, 28, 105, design);  // 状态栏
         }
+        else if (notifyMode)
+        {
+            Make(43, host, 60, 100, 380, 90, 106, design);  // 通知条
+        }
         else if (contextMode)
         {
             Make(2, host, 120, 180, 180, 48, 104, design);  // 右键目标按钮
@@ -1933,6 +1938,18 @@ int main(int argc, char** argv)
         SetIntProp(42, g_units[1], 9, (int)RGB(247, 247, 247));    // 背景色
         SetIntProp(42, g_units[1], 8, (int)RGB(64, 64, 64));       // 前景色
         SetIntProp(42, g_units[1], 15, (int)RGB(214, 214, 214));   // 边框色
+    }
+
+    if (notifyMode && !design && g_unitCount >= 2)
+    {
+        SetTextProp(43, g_units[1], 0, "导入完成");
+        SetTextProp(43, g_units[1], 1, "共导入 128 条记录，耗时 0.8 秒。");
+        SetIntProp(43, g_units[1], 2, 1);                         // 类型=成功
+        SetBoolProp(43, g_units[1], 4, TRUE);                     // 可关闭
+        SetIntProp(43, g_units[1], 5, 0);                         // 不自动关闭
+        SetIntProp(43, g_units[1], 7, 14);                        // 字号
+        SetIntProp(43, g_units[1], 12, (int)RGB(31, 31, 31));     // 前景色
+        SetIntProp(43, g_units[1], 13, (int)RGB(255, 255, 255));  // 背景色
     }
 
     if (contextMode && !design && g_unitCount >= 3)
@@ -2186,7 +2203,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2308,6 +2325,7 @@ int main(int argc, char** argv)
                        aeroSolidMode ? "demo-aerosolid.bmp" :
                        menuTitleMode ? "demo-menutitle.bmp" :
                        statusMode ? "demo-status.bmp" :
+                       notifyMode ? "demo-notify.bmp" :
                        contextMode ? "demo-context.bmp" :
                        menuOpenMode ? "demo-menuopen.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";

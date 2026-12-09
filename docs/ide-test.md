@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 186）
+# IDE 实测清单（易语言 5.95，build 187）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -78,6 +78,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne menu
 build\tools\demo.exe build\fne\ELanguageWPF.fne menuopen
 build\tools\demo.exe build\fne\ELanguageWPF.fne context
 build\tools\demo.exe build\fne\ELanguageWPF.fne status
+build\tools\demo.exe build\fne\ELanguageWPF.fne notify
 ```
 
 ## 检查项
@@ -124,6 +125,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne status
 | 14 | 菜单项/菜单磨砂 | 自定义菜单项、字号、底图、磨砂显示正常；`*` 勾选、`#` 禁用、`-` 分隔线、`@图标|文本` 在菜单栏/子菜单中正确显示 | `demo menu` / `menuopen` 已验证 |
 | 14b | 右键菜单 | `WPF菜单.菜单模式=右键菜单` + `目标组件` 后，右键目标组件弹出 ContextMenu；`弹出右键菜单` 命令可主动弹出；勾选/禁用/分隔线/图标正确 | `demo context` 已验证；IDE 内右键待复测 |
 | 14c | 状态栏 | `WPF状态栏` 左侧/右侧文本、字体/颜色/边框/磨砂；`取文本`/`置文本`/`取右侧文本`/`置右侧文本`；点击触发「被单击」；原生回退 GDI 同样显示左右文本 | `demo status` 已验证；IDE 内待复测 |
+| 14d | 通知条 | `WPF通知条` 信息/成功/警告/错误配色、图标、标题/正文、关闭按钮；`自动关闭` 到点隐藏并触发「关闭」；`显示通知`/`隐藏通知`/`取通知状态` | `demo notify`、`fnesim` TestNotify |
 | 15 | Aero 磨砂 | 窗口内显示模糊桌面背景（整个窗口 / 实体区域） | `demo aero` / `demo aerosolid` 已验证 |
 | 15b | 实体区域磨砂 | 属性面板不再有「磨砂范围」；`磨砂=真` + `实体区域=真`：内容区实心不磨砂，只有标题栏和左右/下边框（宽度=`磨砂边宽`）模糊；`实体区域=假` 时整窗磨砂；`实体区域圆角` 可调，标题栏无白线横穿；旧工程“仅边框”自动迁移 | `demo aerosolid`、`fnesim` 旧块迁移已验证 |
 | 15c | 窗口投影/外发光 | 设置 `窗口效果=投影/外发光` 后，效果出现在**窗口外**、跟随窗口圆角、与窗口边缘对齐（无明显几像素错位）；窗口内部内容不被阴影/发光影响；`跟随DPI=假` 的工程也正常 | `demo aero` / `aero100` / `aerosolid`（含 `ELWP_DEMO_DPI0`）已验证 |
