@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 40
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        179
+#define ELWP_BUILD        180
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -72,7 +72,8 @@ enum ELWP_KIND
     K_TABLE = 37,
     K_TREE = 38,
     K_DATATOOL = 39,
-    K_PAGER = 40
+    K_PAGER = 40,
+    K_DATASET = 41
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -768,4 +769,5 @@ PFN_INTERFACE WINAPI Interface_Table(INT no);
 PFN_INTERFACE WINAPI Interface_Tree(INT no);
 PFN_INTERFACE WINAPI Interface_DataTool(INT no);
 PFN_INTERFACE WINAPI Interface_Pager(INT no);
+PFN_INTERFACE WINAPI Interface_DataSet(INT no);
 

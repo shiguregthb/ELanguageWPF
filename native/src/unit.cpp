@@ -2121,6 +2121,13 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 8: return P_BG;
         }
         break;
+    case K_DATASET:
+        switch (idx)
+        {
+        case 0: return P_LIST_ITEMS;
+        case 1: return P_VIEW_COLUMNS;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -6114,6 +6121,12 @@ static HUNIT WINAPI Create_Pager(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_PAGER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_DataSet(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_DATASET, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6330,6 +6343,8 @@ static INT WINAPI Receiver_DataTool(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 80, 24); }
 static INT WINAPI Receiver_Pager(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 240, 32); }
+static INT WINAPI Receiver_DataSet(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 80, 24); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6431,6 +6446,8 @@ PFN_INTERFACE WINAPI Interface_DataTool(INT no)
 { return MakeInterface(no, Create_DataTool, (PFN_INTERFACE)Receiver_DataTool); }
 PFN_INTERFACE WINAPI Interface_Pager(INT no)
 { return MakeInterface(no, Create_Pager, (PFN_INTERFACE)Receiver_Pager); }
+PFN_INTERFACE WINAPI Interface_DataSet(INT no)
+{ return MakeInterface(no, Create_DataSet, (PFN_INTERFACE)Receiver_DataSet); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

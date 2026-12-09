@@ -130,6 +130,16 @@ extern "C" void __cdecl Cmd_PagerSetSize(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PagerSetTotal(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PagerSetPages(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PagerPages(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetRows(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetCols(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetGet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetSet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetAddRow(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetInsertRow(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetRemoveRow(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetClear(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataSetSort(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -735,6 +745,13 @@ static UNIT_PROPERTY s_loadingProps[] =
 static UNIT_PROPERTY s_dataProps[] =
 {
     FIXED_PROPS
+};
+
+static UNIT_PROPERTY s_datasetProps[] =
+{
+    FIXED_PROPS,
+    { _WT("项目"),   _WT("items"),   _WT("一行一个项目，列之间 TAB 分隔"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("列定义"), _WT("columns"), _WT("名称:120,说明:260"), UD_TEXT, _PROP_OS(OS_ALL), NULL }
 };
 
 static UNIT_PROPERTY s_pagerProps[] =
@@ -1454,6 +1471,16 @@ static CMD_INFO s_cmds[] =
     { _WT("置总条数"), _WT("PagerSetTotal"), _WT("设置总条数（自动模式）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("置总页数"), _WT("PagerSetPages"), _WT("设置总页数（外部模式）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("取总页数"), _WT("PagerPages"), _WT("返回总页数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取数据集合句柄"), _WT("DataSetHandle"), _WT("返回数据集合句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取行数"), _WT("DataSetRows"), _WT("返回当前数据集合的行数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取列数"), _WT("DataSetCols"), _WT("返回列数，按列定义中的逗号分隔项计算"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取单元格"), _WT("DataSetGet"), _WT("取指定行/列文本，行列均 0 基；列之间用 TAB 分隔"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_rowColArgs },
+    { _WT("置单元格"), _WT("DataSetSet"), _WT("设置指定行/列文本，行列均 0 基；超出列数会自动补空列"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 3, s_rowColTextArgs },
+    { _WT("加行"), _WT("DataSetAddRow"), _WT("在末尾添加一行，列用 TAB 分隔"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("插入行"), _WT("DataSetInsertRow"), _WT("在指定行索引前插入一行，列用 TAB 分隔"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
+    { _WT("删除行"), _WT("DataSetRemoveRow"), _WT("删除指定行索引的数据"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("清空"), _WT("DataSetClear"), _WT("清空所有行，保留列定义"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("排序"), _WT("DataSetSort"), _WT("按指定列文本排序；参数 2 真=升序，假=降序"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_sortArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1614,6 +1641,16 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_PagerSetTotal,
     Cmd_PagerSetPages,
     Cmd_PagerPages,
+    Cmd_DataSetHandle,
+    Cmd_DataSetRows,
+    Cmd_DataSetCols,
+    Cmd_DataSetGet,
+    Cmd_DataSetSet,
+    Cmd_DataSetAddRow,
+    Cmd_DataSetInsertRow,
+    Cmd_DataSetRemoveRow,
+    Cmd_DataSetClear,
+    Cmd_DataSetSort,
 };
 
 static const char* const s_cmdNames[] =
@@ -1774,6 +1811,16 @@ static const char* const s_cmdNames[] =
     "Cmd_PagerSetTotal",
     "Cmd_PagerSetPages",
     "Cmd_PagerPages",
+    "Cmd_DataSetHandle",
+    "Cmd_DataSetRows",
+    "Cmd_DataSetCols",
+    "Cmd_DataSetGet",
+    "Cmd_DataSetSet",
+    "Cmd_DataSetAddRow",
+    "Cmd_DataSetInsertRow",
+    "Cmd_DataSetRemoveRow",
+    "Cmd_DataSetClear",
+    "Cmd_DataSetSort",
     NULL,
 };
 
@@ -1816,6 +1863,7 @@ static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 }
 static INT s_treeCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 133 };
 static INT s_dataCmdIdx[] = { 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147 };
 static INT s_pagerCmdIdx[] = { 148, 149, 150, 151, 152, 153, 154, 155 };
+static INT s_datasetCmdIdx[] = { 156, 157, 158, 159, 160, 161, 162, 163, 164, 165 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
 static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132 };
 
@@ -2150,6 +2198,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_pageEvents,
         17, s_pagerProps,
         Interface_Pager,
+        0, NULL,
+    },
+    {
+        _WT("WPF数据集合"), _WT("WpfDataSet"), _WT("非可视数据集合：行/列、单元格、增删改、排序"),
+        10, s_datasetCmdIdx, LDT_WIN_UNIT, 1042,
+        0, NULL,
+        10, s_datasetProps,
+        Interface_DataSet,
         0, NULL,
     },
 };
