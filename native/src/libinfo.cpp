@@ -156,6 +156,13 @@ extern "C" void __cdecl Cmd_NotifyHide(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_NotifySetTitle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_NotifySetText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_NotifyState(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TrayHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TrayShow(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TrayHide(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TraySetIcon(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TraySetTip(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TraySetMenu(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TrayPopup(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -211,6 +218,7 @@ extern "C" void __cdecl Cmd_GetText(PMDATA_INF, INT, PMDATA_INF);
 static char s_effectPick[] = "无\0" "投影\0" "外发光\0" "模糊\0" "\0";
 static char s_imagePick[]  = "填充\0" "适应\0" "居中\0" "\0";
 static char s_pngPick[]    = "图片文件(*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif|所有文件(*.*)|*.*";
+static char s_icoPick[]    = "图标文件(*.ico;*.bmp)|*.ico;*.bmp|所有文件(*.*)|*.*";
 static char s_iconPick[]   = "图标文件(*.ico;*.png;*.bmp;*.jpg)|*.ico;*.png;*.bmp;*.jpg|所有文件(*.*)|*.*";
 static char s_orientPick[] = "水平\0" "垂直\0" "\0";
 static char s_alignPick[]  = "靠左\0" "居中\0" "靠右\0" "\0";
@@ -801,6 +809,15 @@ static UNIT_PROPERTY s_statusProps[] =
 };
 
 static char s_notifyTypePick[] = "信息\0" "成功\0" "警告\0" "错误\0" "\0";
+static UNIT_PROPERTY s_trayProps[] =
+{
+    FIXED_PROPS,
+    { _WT("图标"),     _WT("icon"),      _WT("ICO/BMP 文件；留空用系统默认图标"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_icoPick },
+    { _WT("提示文字"), _WT("tip"),       _WT("鼠标悬停提示"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("菜单项"),   _WT("menuItems"), _WT("右键菜单，一行一个；支持 * / # / -"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示"),     _WT("visible"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL }
+};
+
 static UNIT_PROPERTY s_notifyProps[] =
 {
     FIXED_PROPS,
@@ -1205,6 +1222,12 @@ static EVENT_INFO2 s_notifyEvents[] =
 {
     { _WT("被单击"), _WT("通知条正文被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
     { _WT("关闭"),   _WT("点击关闭按钮或自动关闭时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+};
+static EVENT_INFO2 s_trayEvents[] =
+{
+    { _WT("被单击"),     _WT("托盘图标左键单击"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+    { _WT("被双击"),     _WT("托盘图标左键双击"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+    { _WT("菜单项被单击"), _WT("托盘右键菜单项被单击"), EV_IS_VER2, 2, s_listArgs, _SDT_NULL },
 };
 
 static EVENT_ARG_INFO2 s_numberArgs[] =
@@ -1619,6 +1642,13 @@ static CMD_INFO s_cmds[] =
     { _WT("置标题"), _WT("NotifySetTitle"), _WT("设置通知条标题"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("置文本"), _WT("NotifySetText"), _WT("设置通知条正文"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取通知状态"), _WT("NotifyState"), _WT("返回 1=显示中 0=已隐藏"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取托盘句柄"), _WT("TrayHandle"), _WT("返回托盘图标组件窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("显示托盘"), _WT("TrayShow"), _WT("显示托盘图标"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("隐藏托盘"), _WT("TrayHide"), _WT("隐藏托盘图标"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置图标"), _WT("TraySetIcon"), _WT("设置托盘图标文件（ICO/BMP）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("置提示"), _WT("TraySetTip"), _WT("设置托盘悬停提示"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("置菜单"), _WT("TraySetMenu"), _WT("设置右键菜单文本（一行一个，支持 * / # / -）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("弹出托盘菜单"), _WT("TrayPopup"), _WT("在鼠标位置弹出托盘右键菜单"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1812,6 +1842,13 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_NotifySetTitle,
     Cmd_NotifySetText,
     Cmd_NotifyState,
+    Cmd_TrayHandle,
+    Cmd_TrayShow,
+    Cmd_TrayHide,
+    Cmd_TraySetIcon,
+    Cmd_TraySetTip,
+    Cmd_TraySetMenu,
+    Cmd_TrayPopup,
 };
 
 static const char* const s_cmdNames[] =
@@ -2005,6 +2042,13 @@ static const char* const s_cmdNames[] =
     "Cmd_NotifySetTitle",
     "Cmd_NotifySetText",
     "Cmd_NotifyState",
+    "Cmd_TrayHandle",
+    "Cmd_TrayShow",
+    "Cmd_TrayHide",
+    "Cmd_TraySetIcon",
+    "Cmd_TraySetTip",
+    "Cmd_TraySetMenu",
+    "Cmd_TrayPopup",
     NULL,
 };
 
@@ -2014,6 +2058,7 @@ static INT s_buttonCmdIdx[] = { 2, 11 };
 static INT s_menuCmdIdx[]   = { 3, 9, 177 };
 static INT s_statusCmdIdx[] = { 178, 179, 180, 181, 182 };
 static INT s_notifyCmdIdx[] = { 183, 184, 185, 186, 187, 188 };
+static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2408,6 +2453,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         2, s_notifyEvents,
         38, s_notifyProps,
         Interface_Notify,
+        0, NULL,
+    },
+    {
+        _WT("WPF托盘图标"), _WT("WpfTray"), _WT("系统托盘图标：提示、右键菜单、单击/双击事件"),
+        7, s_trayCmdIdx, LDT_WIN_UNIT, 1045,
+        3, s_trayEvents,
+        12, s_trayProps,
+        Interface_Tray,
         0, NULL,
     },
 };

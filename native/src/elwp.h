@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 44
+#define ELWP_BLOB_VERSION 45
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        187
+#define ELWP_BUILD        188
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -75,7 +75,8 @@ enum ELWP_KIND
     K_PAGER = 40,
     K_DATASET = 41,
     K_STATUS = 42,
-    K_NOTIFY = 43
+    K_NOTIFY = 43,
+    K_TRAY = 44
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -302,7 +303,12 @@ enum ELWP_PROP
     P_NOTIFY_TYPE       = 202,   // 0 信息 / 1 成功 / 2 警告 / 3 错误
     P_NOTIFY_ICON       = 203,   // 图标路径（可选）
     P_NOTIFY_CLOSABLE   = 204,   // 显示关闭按钮
-    P_NOTIFY_AUTOCLOSE  = 205    // 自动关闭毫秒（0=不自动）
+    P_NOTIFY_AUTOCLOSE  = 205,   // 自动关闭毫秒（0=不自动）
+    // v45：托盘图标（D09）
+    P_TRAY_ICON         = 206,   // 图标文件（ICO/BMP）
+    P_TRAY_TIP          = 207,   // 提示文字
+    P_TRAY_MENU         = 208,   // 右键菜单项（一行一个）
+    P_TRAY_VISIBLE      = 209    // 是否显示托盘图标
 };
 
 enum ELWP_EFFECT
@@ -578,6 +584,12 @@ struct UnitBlob
     char     notifyIcon[260];   // 图标路径（可选）
     INT      notifyClosable;    // 显示关闭按钮
     INT      notifyAutoClose;   // 自动关闭毫秒（0=不自动）
+
+    // ---- v45：托盘图标（D09） ----
+    char     trayIcon[260];     // ICO/BMP 文件
+    char     trayTip[128];      // 提示文字
+    char     trayMenu[512];     // 右键菜单项
+    INT      trayVisible;       // 是否显示托盘图标
 };
 #pragma pack(pop)
 
@@ -600,6 +612,8 @@ struct CUnit
     LONG      hostStyle;    // 隐藏前的宿主窗口样式
     BOOL      hostStyleSaved;
     BOOL      suppressShow;
+    BOOL      trayAdded;    // 托盘图标已加入
+    HICON     trayIcon;     // 当前托盘图标（删除时 DestroyIcon）
     BOOL      visible;
     BOOL      hover;
     INT       hoverIndex;
@@ -804,6 +818,10 @@ INT  ColorPickerPalette(CUnit* u, COLORREF* out, INT max);
 // WPF数据集合：动态行存储（超出属性块 4096 字节的运行期数据放在这里）
 void DataSetDispose(CUnit* u);
 void NotifySetVisible(CUnit* u, BOOL show);
+void TrayApply(CUnit* u);
+void TrayRemove(CUnit* u);
+void TrayOnCallback(CUnit* u, LPARAM lParam);
+void TrayShowMenu(CUnit* u);
 INT  DataSetRowCount(CUnit* u);
 BOOL DataSetRowLine(CUnit* u, INT index, char* out, size_t cap);
 
@@ -868,4 +886,5 @@ PFN_INTERFACE WINAPI Interface_Pager(INT no);
 PFN_INTERFACE WINAPI Interface_DataSet(INT no);
 PFN_INTERFACE WINAPI Interface_Status(INT no);
 PFN_INTERFACE WINAPI Interface_Notify(INT no);
+PFN_INTERFACE WINAPI Interface_Tray(INT no);
 

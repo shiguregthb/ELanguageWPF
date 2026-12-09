@@ -675,6 +675,10 @@ static void ClampProps(CUnit* u)
     u->prop.notifyClosable = u->prop.notifyClosable ? 1 : 0;
     if (u->prop.notifyAutoClose < 0) u->prop.notifyAutoClose = 0;
     ClampText(u->prop.notifyIcon, sizeof(u->prop.notifyIcon));
+    u->prop.trayVisible = u->prop.trayVisible ? 1 : 0;
+    ClampText(u->prop.trayIcon, sizeof(u->prop.trayIcon));
+    ClampText(u->prop.trayTip, sizeof(u->prop.trayTip));
+    ClampText(u->prop.trayMenu, sizeof(u->prop.trayMenu));
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1207,6 +1211,12 @@ static void SetDefaults(CUnit* u, INT kind)
         CopyGbk(u->prop.title, sizeof(u->prop.title), "通知");
         CopyGbk(u->prop.text, sizeof(u->prop.text), "这是一条通知");
         CopyGbk(u->prop.notifyIcon, sizeof(u->prop.notifyIcon), "");
+        break;
+    case K_TRAY:
+        u->prop.trayVisible = 1;
+        CopyGbk(u->prop.trayIcon, sizeof(u->prop.trayIcon), "");
+        CopyGbk(u->prop.trayTip, sizeof(u->prop.trayTip), "托盘图标");
+        CopyGbk(u->prop.trayMenu, sizeof(u->prop.trayMenu), "显示\n退出");
         break;
     }
     ClampProps(u);
@@ -2293,6 +2303,15 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 29: return P_PAGE;
         }
         break;
+    case K_TRAY:
+        switch (idx)
+        {
+        case 0: return P_TRAY_ICON;
+        case 1: return P_TRAY_TIP;
+        case 2: return P_TRAY_MENU;
+        case 3: return P_TRAY_VISIBLE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2476,6 +2495,10 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_NOTIFY_ICON:    v->m_szText = u->prop.notifyIcon; return TRUE;
     case P_NOTIFY_CLOSABLE:v->m_bool = u->prop.notifyClosable ? TRUE : FALSE; return TRUE;
     case P_NOTIFY_AUTOCLOSE: v->m_int = u->prop.notifyAutoClose; return TRUE;
+    case P_TRAY_ICON:      v->m_szText = u->prop.trayIcon; return TRUE;
+    case P_TRAY_TIP:       v->m_szText = u->prop.trayTip; return TRUE;
+    case P_TRAY_MENU:      v->m_szText = u->prop.trayMenu; return TRUE;
+    case P_TRAY_VISIBLE:   v->m_bool = u->prop.trayVisible ? TRUE : FALSE; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4328,6 +4351,25 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_NOTIFY_CLOSABLE:  u->prop.notifyClosable = v->m_bool ? 1 : 0; ival = u->prop.notifyClosable; break;
     case P_NOTIFY_AUTOCLOSE: u->prop.notifyAutoClose = v->m_int > 0 ? v->m_int : 0; ival = u->prop.notifyAutoClose; if (u->kind == K_NOTIFY) UpdateNotifyTimer(u); break;
+    case P_TRAY_ICON:
+        text = v->m_szText;
+        CopyApiText(u->prop.trayIcon, sizeof(u->prop.trayIcon), text);
+        if (u->kind == K_TRAY) TrayApply(u);
+        break;
+    case P_TRAY_TIP:
+        text = v->m_szText;
+        CopyApiText(u->prop.trayTip, sizeof(u->prop.trayTip), text);
+        if (u->kind == K_TRAY) TrayApply(u);
+        break;
+    case P_TRAY_MENU:
+        text = v->m_szText;
+        CopyApiText(u->prop.trayMenu, sizeof(u->prop.trayMenu), text);
+        break;
+    case P_TRAY_VISIBLE:
+        u->prop.trayVisible = v->m_bool ? 1 : 0;
+        ival = u->prop.trayVisible;
+        if (u->kind == K_TRAY) TrayApply(u);
+        break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -5360,6 +5402,12 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 return 0;
             }
 
+            if (u->kind == K_TRAY && PointIn(hwnd, x, y))
+            {
+                FireEvent(u, 0, 0, NULL, NULL);
+                return 0;
+            }
+
             if (u->kind == K_NOTIFY && PointIn(hwnd, x, y))
             {
                 RECT rc;
@@ -5536,6 +5584,11 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         return 0;
     }
 
+    case WM_APP + 20:   // 托盘图标回调
+        if (u)
+            TrayOnCallback(u, lParam);
+        return 0;
+
     case WM_APP + 1:    // 兼容旧协议：无文本事件
         if (u)
             FireEvent(u, (INT)wParam, 0, NULL, NULL);
@@ -5564,6 +5617,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->dataText) { free(u->dataText); u->dataText = NULL; }
             if (u->kind == K_DATASET)
                 DataSetDispose(u);
+            if (u->kind == K_TRAY)
+                TrayRemove(u);
             if (u->timer)
                 KillTimer(hwnd, u->timer);
             // 级联销毁：容器删除时，其绑定子组件一起销毁（支持嵌套）
@@ -6203,6 +6258,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
 
     if (kind == K_NOTIFY)
         UpdateNotifyTimer(u);
+    if (kind == K_TRAY)
+        TrayApply(u);
 
     InvalidateRect(u->hwnd, NULL, TRUE);
     Trace("create kind=%d design=%d hwnd=%p eunit=%p bridge=%d",
@@ -6501,6 +6558,12 @@ static HUNIT WINAPI Create_Notify(LPBYTE pAllData, INT nAllDataSize, DWORD dwSty
     return CreateUnitCommon(K_NOTIFY, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Tray(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TRAY, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6723,6 +6786,8 @@ static INT WINAPI Receiver_Status(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 28); }
 static INT WINAPI Receiver_Notify(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 64); }
+static INT WINAPI Receiver_Tray(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 80, 24); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6830,6 +6895,8 @@ PFN_INTERFACE WINAPI Interface_Status(INT no)
 { return MakeInterface(no, Create_Status, (PFN_INTERFACE)Receiver_Status); }
 PFN_INTERFACE WINAPI Interface_Notify(INT no)
 { return MakeInterface(no, Create_Notify, (PFN_INTERFACE)Receiver_Notify); }
+PFN_INTERFACE WINAPI Interface_Tray(INT no)
+{ return MakeInterface(no, Create_Tray, (PFN_INTERFACE)Receiver_Tray); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
