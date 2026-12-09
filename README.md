@@ -223,6 +223,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne tree
 :: C07/C08 数据绑定 + 1000 行虚拟化（WPF 分页条联动）
 build\tools\demo.exe build\fne\ELanguageWPF.fne bind
 build\tools\demo.exe build\fne\ELanguageWPF.fne bindnative
+:: D06 消息框超时自动取消（1 秒后返回 2）
+build\tools\demo.exe build\fne\ELanguageWPF.fne dialog
 ```
 
 ## 许可
