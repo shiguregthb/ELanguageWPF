@@ -107,6 +107,7 @@ extern "C" void __cdecl Cmd_TableFind(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableGetCell(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableSetCell(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableSort(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TreeParseJson(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -1381,6 +1382,7 @@ static CMD_INFO s_cmds[] =
     { _WT("取单元格文本"), _WT("TableGetCell"), _WT("返回指定行/列单元格文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_rowColArgs },
     { _WT("置单元格文本"), _WT("TableSetCell"), _WT("设置指定行/列单元格文本（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 3, s_rowColTextArgs },
     { _WT("排序"), _WT("TableSort"), _WT("按列排序：参数 2 真=升序 假=降序（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_sortArgs },
+    { _WT("解析JSON"), _WT("TreeParseJson"), _WT("把 JSON 对象/数组解析成树节点（键名/数组下标为节点）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1518,6 +1520,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TableGetCell,
     Cmd_TableSetCell,
     Cmd_TableSort,
+    Cmd_TreeParseJson,
 };
 
 static const char* const s_cmdNames[] =
@@ -1655,6 +1658,7 @@ static const char* const s_cmdNames[] =
     "Cmd_TableGetCell",
     "Cmd_TableSetCell",
     "Cmd_TableSort",
+    "Cmd_TreeParseJson",
     NULL,
 };
 
@@ -1694,6 +1698,7 @@ static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
+static INT s_treeCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 133 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
 static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132 };
 
@@ -2004,6 +2009,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_listEvents,
         46, s_viewProps,
         Interface_Table,
+        0, NULL,
+    },
+    {
+        _WT("WPF树型框"), _WT("WpfTree"), _WT("缩进文本树，支持选中/增删改/JSON 解析"),
+        11, s_treeCmdIdx, LDT_WIN_UNIT, 1039,
+        1, s_listEvents,
+        42, s_listProps,
+        Interface_Tree,
         0, NULL,
     },
 };

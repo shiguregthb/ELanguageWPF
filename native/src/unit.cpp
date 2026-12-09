@@ -972,6 +972,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.spinPlaying = 1;
         break;
     case K_LISTBOX:
+    case K_TREE:
         u->prop.bg = RGB(255, 255, 255);
         u->prop.fg = RGB(31, 31, 31);
         u->prop.border = RGB(208, 208, 208);
@@ -2015,6 +2016,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         }
         break;
     case K_LISTBOX:
+    case K_TREE:
         switch (idx)
         {
         case 0: return P_LIST_ITEMS;
@@ -4303,6 +4305,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         UpdateListChild(u);
     if (u->kind == K_TABLE && u->listHwnd != NULL)
         UpdateListChild(u);
+    if (u->kind == K_TREE && u->listHwnd != NULL)
+        UpdateListChild(u);
 
     if (IsEditKind(u->kind))
         UpdateEditChild(u);
@@ -4724,7 +4728,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             OpenLinkUrl(u);
             return 0;
         }
-        if (u != NULL && (u->kind == K_LISTBOX || u->kind == K_LISTVIEW || u->kind == K_TABLE) && u->listHwnd != NULL &&
+        if (u != NULL && (u->kind == K_LISTBOX || u->kind == K_LISTVIEW || u->kind == K_TABLE || u->kind == K_TREE) && u->listHwnd != NULL &&
             (HWND)lParam == u->listHwnd && HIWORD(wParam) == LBN_SELCHANGE)
         {
             if (u->suppressEditEvent)
@@ -5740,6 +5744,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureListChild(u);
     if (kind == K_TABLE && !blInDesignMode)
         EnsureListChild(u);
+    if (kind == K_TREE && !blInDesignMode)
+        EnsureListChild(u);
     if (kind == K_IMAGE && !blInDesignMode)
         EnsureImageChild(u);
     if (kind == K_LINK && !blInDesignMode)
@@ -6040,6 +6046,12 @@ static HUNIT WINAPI Create_Table(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_TABLE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Tree(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TREE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6250,6 +6262,8 @@ static INT WINAPI Receiver_ListView(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 260, 160); }
 static INT WINAPI Receiver_Table(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 300, 180); }
+static INT WINAPI Receiver_Tree(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 260, 180); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6345,6 +6359,8 @@ PFN_INTERFACE WINAPI Interface_ListView(INT no)
 { return MakeInterface(no, Create_ListView, (PFN_INTERFACE)Receiver_ListView); }
 PFN_INTERFACE WINAPI Interface_Table(INT no)
 { return MakeInterface(no, Create_Table, (PFN_INTERFACE)Receiver_Table); }
+PFN_INTERFACE WINAPI Interface_Tree(INT no)
+{ return MakeInterface(no, Create_Tree, (PFN_INTERFACE)Receiver_Tree); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
@@ -8374,7 +8390,7 @@ extern "C" void __cdecl Cmd_GetListBoxHandle(PMDATA_INF pRet, INT nArgCount, PMD
 
 static BOOL IsListKind(INT kind)
 {
-    return kind == K_LISTBOX || kind == K_LISTVIEW || kind == K_TABLE;
+    return kind == K_LISTBOX || kind == K_LISTVIEW || kind == K_TABLE || kind == K_TREE;
 }
 
 static INT ListCount(CUnit* u)
@@ -9075,6 +9091,137 @@ extern "C" void __cdecl Cmd_ImportVirtualTable(PMDATA_INF pRet, INT nArgCount, P
     if (u->bridgeId)
         BridgeSet(u, P_VIEW_IMPORT, structure, u->viewDataFile);
     InvalidateRect(u->hwnd, NULL, TRUE);
+}
+
+typedef struct
+{
+    const char* p;
+    CUnit* u;
+    INT count;
+} JSON_CTX;
+
+static void JsonSkip(JSON_CTX* c)
+{
+    while (c->p && (*c->p == ' ' || *c->p == '\t' || *c->p == '\r' || *c->p == '\n')) c->p++;
+}
+
+static void TreeAddLine(JSON_CTX* c, INT depth, const char* text)
+{
+    if (c == NULL || c->u == NULL || text == NULL) return;
+    char* dst = c->u->prop.listItems;
+    size_t len = strlen(dst);
+    if (len + depth + strlen(text) + 3 >= sizeof(c->u->prop.listItems)) return;
+    for (INT i = 0; i < depth; i++) dst[len++] = '\t';
+    size_t n = strlen(text);
+    memcpy(dst + len, text, n);
+    len += n;
+    dst[len++] = '\n';
+    dst[len] = 0;
+    c->count++;
+}
+
+static bool JsonString(JSON_CTX* c, std::string& out)
+{
+    out.clear();
+    if (c->p == NULL || *c->p != '"') return false;
+    c->p++;
+    while (c->p && *c->p && *c->p != '"')
+    {
+        char ch = *c->p++;
+        if (ch == '\\')
+        {
+            char e = *c->p++;
+            if (e == 'n') ch = '\n';
+            else if (e == 't') ch = '\t';
+            else if (e == 'r') ch = '\r';
+            else ch = e;
+        }
+        out.push_back(ch);
+    }
+    if (*c->p == '"') c->p++;
+    return true;
+}
+
+static void JsonValue(JSON_CTX* c, const char* name, INT depth)
+{
+    JsonSkip(c);
+    if (c->p == NULL || *c->p == 0) return;
+    if (*c->p == '{')
+    {
+        c->p++;
+        if (name != NULL && *name) TreeAddLine(c, depth, name);
+        INT childDepth = (name != NULL && *name) ? depth + 1 : depth;
+        JsonSkip(c);
+        while (c->p && *c->p && *c->p != '}')
+        {
+            std::string key;
+            if (!JsonString(c, key)) break;
+            JsonSkip(c);
+            if (*c->p == ':') c->p++;
+            JsonValue(c, key.c_str(), childDepth);
+            JsonSkip(c);
+            if (*c->p == ',') c->p++;
+            JsonSkip(c);
+        }
+        if (*c->p == '}') c->p++;
+        return;
+    }
+    if (*c->p == '[')
+    {
+        c->p++;
+        if (name != NULL && *name) TreeAddLine(c, depth, name);
+        INT childDepth = (name != NULL && *name) ? depth + 1 : depth;
+        INT index = 0;
+        JsonSkip(c);
+        while (c->p && *c->p && *c->p != ']')
+        {
+            char key[32];
+            sprintf_s(key, sizeof(key), "[%d]", index++);
+            JsonValue(c, key, childDepth);
+            JsonSkip(c);
+            if (*c->p == ',') c->p++;
+            JsonSkip(c);
+        }
+        if (*c->p == ']') c->p++;
+        return;
+    }
+
+    std::string value;
+    if (*c->p == '"') JsonString(c, value);
+    else
+    {
+        const char* start = c->p;
+        while (*c->p && *c->p != ',' && *c->p != '}' && *c->p != ']' &&
+               *c->p != ' ' && *c->p != '\r' && *c->p != '\n' && *c->p != '\t') c->p++;
+        value.assign(start, c->p - start);
+    }
+    std::string line;
+    if (name != NULL && *name)
+    {
+        line = name;
+        line += ": ";
+    }
+    line += value;
+    TreeAddLine(c, depth, line.c_str());
+}
+
+extern "C" void __cdecl Cmd_TreeParseJson(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* text = CmdTextArg(nArgCount, pArgInf);
+    if (u == NULL || u->kind != K_TREE || text[0] == 0) return;
+    u->prop.listItems[0] = 0;
+    JSON_CTX c;
+    c.p = text;
+    c.u = u;
+    c.count = 0;
+    JsonValue(&c, NULL, 0);
+    u->prop.listSelected = c.count > 0 ? 0 : -1;
+    if (u->listHwnd) UpdateListChild(u);
+    if (u->bridgeId) BridgeSet(u, P_LIST_ITEMS, 0, u->prop.listItems);
+    InvalidateRect(u->hwnd, NULL, TRUE);
+    pRet->m_int = c.count;
+    pRet->m_dtDataType = SDT_INT;
 }
 
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)

@@ -712,6 +712,7 @@ namespace ELanguageWPF
                 case Const.K_LISTBOX: el = WithEffect(BuildListBox(c), c); break;
                 case Const.K_LISTVIEW: el = WithEffect(BuildListView(c), c); break;
                 case Const.K_TABLE: el = WithEffect(BuildDataGrid(c), c); break;
+                case Const.K_TREE: el = WithEffect(BuildTreeView(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3251,6 +3252,90 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildTreeView(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            TreeView tv = new TreeView();
+            tv.Background = Brushes.Transparent;
+            tv.BorderThickness = new Thickness(0);
+            tv.Foreground = new SolidColorBrush(fg);
+            tv.FontFamily = UiFont;
+            tv.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            tv.Padding = new Thickness(0);
+            tv.IsEnabled = c.Prop.Enabled != 0;
+
+            string items = Text.FromBytes(c.Prop.ListItems).Replace("\r", "");
+            string[] lines = items.Split('\n');
+            List<TreeViewItem> flat = new List<TreeViewItem>();
+            List<int> depthStack = new List<int>();
+            List<TreeViewItem> itemStack = new List<TreeViewItem>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.Length == 0 && i == lines.Length - 1) break;
+                int depth = 0;
+                int p = 0;
+                while (p < line.Length && (line[p] == '\t' || line[p] == ' '))
+                {
+                    if (line[p] == '\t') depth++;
+                    else depth += (p + 1 < line.Length && line[p + 1] == ' ') ? 0 : 1;
+                    p++;
+                }
+                depth = Math.Max(0, depth);
+                TreeViewItem node = new TreeViewItem();
+                node.Header = line.Substring(p);
+                node.IsExpanded = true;
+                node.Tag = flat.Count;
+                while (itemStack.Count > depth) itemStack.RemoveAt(itemStack.Count - 1);
+                if (itemStack.Count > 0)
+                    itemStack[itemStack.Count - 1].Items.Add(node);
+                else
+                    tv.Items.Add(node);
+                if (itemStack.Count == depth)
+                    itemStack.Add(node);
+                else
+                    itemStack[depth] = node;
+                flat.Add(node);
+            }
+
+            if (flat.Count > 0)
+            {
+                int sel = Math.Max(-1, Math.Min(flat.Count - 1, c.Prop.ListSelected));
+                if (sel >= 0) flat[sel].IsSelected = true;
+            }
+            tv.SelectedItemChanged += delegate(object sender, RoutedPropertyChangedEventArgs<object> e)
+            {
+                if (c.SuppressListEvent) return;
+                TreeViewItem node = e.NewValue as TreeViewItem;
+                if (node == null || !(node.Tag is int)) return;
+                int idx = (int)node.Tag;
+                c.Prop.ListSelected = idx;
+                Raise(c.Id, Const.EV_SELCHANGE, idx, node.Header == null ? "" : node.Header.ToString());
+            };
+            tv.Loaded += delegate { c.SuppressListEvent = false; };
+            frame.Child = tv;
+            return root;
+        }
+
         private static string TrimPath(string path)
         {
             return string.IsNullOrEmpty(path) ? string.Empty : path.Trim().Trim('"');
@@ -5753,7 +5838,7 @@ namespace ELanguageWPF
                     if (s_comps.TryGetValue(c.OwnerId, out owner))
                         c.Scale = c.Prop.DpiScale != 0 ? owner.Scale : 1.0;
                 }
-                if (c.Kind == Const.K_LISTBOX || c.Kind == Const.K_LISTVIEW || c.Kind == Const.K_TABLE)
+                if (c.Kind == Const.K_LISTBOX || c.Kind == Const.K_LISTVIEW || c.Kind == Const.K_TABLE || c.Kind == Const.K_TREE)
                     c.SuppressListEvent = true;
                 RebuildChild(c);
                 RelayoutOwner(c);

@@ -482,6 +482,7 @@ namespace ELanguageWPF
         public const int K_LISTBOX = 35;
         public const int K_LISTVIEW = 36;
         public const int K_TABLE = 37;
+        public const int K_TREE = 38;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;

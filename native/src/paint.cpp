@@ -306,6 +306,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_LISTBOX: lstrcpynA(out, "列表框", (int)cap); break;
     case K_LISTVIEW: lstrcpynA(out, "列表视图", (int)cap); break;
     case K_TABLE: lstrcpynA(out, "数据表格", (int)cap); break;
+    case K_TREE: lstrcpynA(out, "树型框", (int)cap); break;
     case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
@@ -1617,6 +1618,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_LISTBOX: PaintListBox(u, dc, rc); break;
     case K_LISTVIEW: PaintListBox(u, dc, rc); break;
     case K_TABLE: PaintListBox(u, dc, rc); break;
+    case K_TREE: PaintListBox(u, dc, rc); break;
     case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_LINK: PaintLink(u, dc, rc); break;
     case K_TIP: PaintTip(u, dc, rc); break;

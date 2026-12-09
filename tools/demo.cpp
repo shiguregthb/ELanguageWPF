@@ -376,6 +376,11 @@ int main(int argc, char** argv)
     BOOL tableNativeMode = (lstrcmpA(mode, "tablenative") == 0);
     if (tableDesignMode) { design = TRUE; tableMode = TRUE; }
     if (tableNativeMode) { nativeOnly = TRUE; tableMode = TRUE; }
+    BOOL treeMode = (lstrcmpA(mode, "tree") == 0);
+    BOOL treeDesignMode = (lstrcmpA(mode, "treedesign") == 0);
+    BOOL treeNativeMode = (lstrcmpA(mode, "treenative") == 0);
+    if (treeDesignMode) { design = TRUE; treeMode = TRUE; }
+    if (treeNativeMode) { nativeOnly = TRUE; treeMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -886,6 +891,29 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp13: %I64d\n", tsRet.m_int64);
+        }
+    }
+    else if (treeMode)
+    {
+        Make(0, host, 40, 40, 520, 340, 101, design);
+        Make(38, host, 80, 80, 360, 220, 3101, design);
+        Make(16, host, 80, 320, 380, 26, 3102, design);
+        if (!design && g_unitCount >= 3)
+        {
+            SetTextProp(38, g_units[1], 0, "根节点 1\n\t子节点 1\n\t\t孙节点 1\n\t子节点 2\n根节点 2");
+            SetIntProp(38, g_units[1], 1, 1);
+            SetTextProp(16, g_units[2], 0, "树型框：缩进文本建树");
+
+            PLIB_DATA_TYPE_INFO trt = &g_lib->m_pDataType[38];
+            MDATA_INF targs[2];
+            MDATA_INF tret;
+            ZeroMemory(targs, sizeof(targs));
+            targs[0].m_unit.m_dwFormID = 1;
+            targs[0].m_unit.m_dwUnitID = 3101;
+            targs[1].m_pText = (LPTSTR)"{\"名字\":\"根\",\"子项\":[{\"编号\":1,\"文本\":\"A\"},{\"编号\":2,\"文本\":\"B\"}],\"启用\":true}";
+            ZeroMemory(&tret, sizeof(tret));
+            g_lib->m_pCmdsFunc[trt->m_pnCmdsIndex[10]](&tret, 2, targs);   // 解析JSON
+            printf("tree json nodes: %d\n", tret.m_int);
         }
     }
     else if (tableMode)
@@ -1974,7 +2002,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
