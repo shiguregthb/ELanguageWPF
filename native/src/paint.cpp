@@ -71,8 +71,23 @@ static INT ParseItems(CUnit* u, char items[MENU_MAX_ITEMS][MENU_ITEM_CAP])
                 items[count][o] = 0;
                 Trim(items[count]);
                 // 设计期只画顶层项；缩进行属于子菜单，由运行期 Popup 展示。
-                if (items[count][0] && !indented)
-                    count++;
+                char* item = items[count];
+                BOOL skip = (strcmp(item, "-") == 0 || strcmp(item, "--") == 0);
+                if (!skip)
+                {
+                    // 去掉 * 勾选 / # 禁用前缀；@图标|文本 只显示文本。
+                    while (*item == '*' || *item == '#') item++;
+                    if (*item == '@')
+                    {
+                        char* bar = strchr(item, '|');
+                        if (bar != NULL && bar[1] != 0)
+                            item = bar + 1;
+                    }
+                    if (item != items[count])
+                        memmove(items[count], item, strlen(item) + 1);
+                    if (items[count][0] && !indented)
+                        count++;
+                }
                 o = 0;
                 indented = FALSE;
             }

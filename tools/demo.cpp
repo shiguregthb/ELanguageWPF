@@ -261,6 +261,7 @@ int main(int argc, char** argv)
     BOOL imageMode = (lstrcmpA(mode, "image") == 0);
     BOOL fullMode = (lstrcmpA(mode, "full") == 0);
     BOOL menuMode = (lstrcmpA(mode, "menu") == 0);
+    BOOL menuOpenMode = (lstrcmpA(mode, "menuopen") == 0);
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
@@ -1870,7 +1871,10 @@ int main(int argc, char** argv)
     else
     {
         Make(0, host, 40, 40, 560, 400, 101, design);   // 窗口
-        Make(3, host, 60, 90, 360, 36, 102, design);    // 菜单
+        if (menuOpenMode)
+            Make(3, host, 60, 90, 300, 230, 102, design);   // 垂直菜单：展示勾选/禁用/分隔线/图标
+        else
+            Make(3, host, 60, 90, 360, 36, 102, design);    // 菜单
         Make(1, host, 70, 150, 300, 180, 103, design);  // 容器
         Make(2, host, 100, 200, 140, 44, 104, design);  // 按钮
     }
@@ -1890,11 +1894,21 @@ int main(int argc, char** argv)
     if (menuMode && !design && g_unitCount >= 2)
     {
         SetTextProp(3, g_units[1], 0,
-                    "文件\n  新建\n  打开\n编辑\n  复制\n  粘贴\n帮助\n  关于");
+                    "文件\n  *新建\n  打开\n  #删除\n  -\n  退出\n"
+                    "编辑\n  @native\\res\\icon_menu.bmp|复制\n  粘贴\n帮助\n  关于");
         SetIntProp(3, g_units[1], 1, 26);        // 菜单字号
         SetTextProp(3, g_units[1], 6, img);       // 菜单底图
         SetIntProp(3, g_units[1], 8, 70);         // 背景不透明度
         SetIntProp(3, g_units[1], 9, 1);          // 磨砂
+    }
+
+    if (menuOpenMode && !design && g_unitCount >= 2)
+    {
+        SetTextProp(3, g_units[1], 0,
+                    "*新建\n打开\n#删除\n-\n@native\\res\\icon_menu.bmp|帮助");
+        SetIntProp(3, g_units[1], 1, 18);        // 字号
+        SetIntProp(3, g_units[1], 5, 1);         // 垂直
+        SetIntProp(3, g_units[1], 8, 100);       // 背景不透明度
     }
 
     // 默认保留宿主，便于截图；full 模式测试“铺满宿主客户区”。
@@ -2127,7 +2141,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2248,6 +2262,7 @@ int main(int argc, char** argv)
                        aeroBorderMode ? "demo-aeroborder.bmp" :
                        aeroSolidMode ? "demo-aerosolid.bmp" :
                        menuTitleMode ? "demo-menutitle.bmp" :
+                       menuOpenMode ? "demo-menuopen.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";
     lstrcatA(path, file);
     if (SaveWindowBmp(host, path))

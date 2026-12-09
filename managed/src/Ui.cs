@@ -25,6 +25,10 @@ namespace ELanguageWPF
         {
             public string Text;
             public int Indent;
+            public bool Checked;
+            public bool Enabled = true;
+            public bool IsSeparator;
+            public string IconPath;
             public readonly List<MenuEntry> Children = new List<MenuEntry>();
         }
 
@@ -5426,18 +5430,65 @@ namespace ELanguageWPF
             {
                 int index = i;
                 MenuEntry entry = entries[i];
+                if (entry.IsSeparator)
+                {
+                    Border sep = new Border();
+                    if (vertical)
+                    {
+                        sep.Height = U(c, 1);
+                        sep.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    }
+                    else
+                    {
+                        sep.Width = U(c, 1);
+                        sep.VerticalAlignment = VerticalAlignment.Stretch;
+                    }
+                    sep.Margin = new Thickness(U(c, 4), U(c, 4), U(c, 4), U(c, 4));
+                    sep.Background = new SolidColorBrush(Mix(ColorOf(c.Prop.MenuBg), Colors.Black, 0.18));
+                    panel.Children.Add(sep);
+                    continue;
+                }
+
                 Border item = new Border();
-                item.Padding = new Thickness(U(c, 14), U(c, 6), U(c, 12), U(c, 6));
+                item.Padding = new Thickness(U(c, 8), U(c, 6), U(c, 10), U(c, 6));
                 item.Margin = new Thickness(U(c, 2), 0, U(c, 2), 0);
                 item.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.MenuRadius)));
                 item.Background = Brushes.Transparent;
-                item.Cursor = Cursors.Hand;
+                item.Cursor = entry.Enabled ? Cursors.Hand : Cursors.Arrow;
+                if (!entry.Enabled)
+                    item.Opacity = 0.45;
 
                 Grid line = new Grid();
                 line.HorizontalAlignment = HorizontalAlignment.Stretch;
                 line.ColumnDefinitions.Add(new ColumnDefinition());
                 line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 item.Child = line;
+
+                StackPanel content = new StackPanel();
+                content.Orientation = Orientation.Horizontal;
+                content.VerticalAlignment = VerticalAlignment.Center;
+
+                if (entry.Checked)
+                {
+                    TextBlock check = new TextBlock();
+                    check.Text = "\u2713";
+                    check.FontFamily = UiFont;
+                    check.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+                    check.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
+                    check.VerticalAlignment = VerticalAlignment.Center;
+                    check.Margin = new Thickness(0, 0, U(c, 4), 0);
+                    content.Children.Add(check);
+                }
+
+                if (!string.IsNullOrEmpty(entry.IconPath))
+                {
+                    Border icon = new Border();
+                    icon.Width = U(c, 16);
+                    icon.Height = U(c, 16);
+                    icon.Margin = new Thickness(0, 0, U(c, 4), 0);
+                    icon.Background = LoadImageBrush(entry.IconPath, 1);
+                    content.Children.Add(icon);
+                }
 
                 TextBlock tb = new TextBlock();
                 tb.Text = entry.Text;
@@ -5447,29 +5498,21 @@ namespace ELanguageWPF
                 tb.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
                 tb.VerticalAlignment = VerticalAlignment.Center;
                 tb.HorizontalAlignment = HorizontalAlignment.Left;
-                Grid.SetColumn(tb, 0);
-                line.Children.Add(tb);
+                content.Children.Add(tb);
 
-                if (entry.Children.Count > 0)
-                {
-                    TextBlock arrow = new TextBlock();
-                    arrow.Text = "\u203A";
-                    arrow.FontFamily = UiFont;
-                    arrow.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
-                    ApplyTextFont(c, arrow, U(c, Math.Max(6, c.Prop.MenuFontSize)));
-                    arrow.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
-                    arrow.VerticalAlignment = VerticalAlignment.Center;
-                    arrow.HorizontalAlignment = HorizontalAlignment.Right;
-                    arrow.Margin = new Thickness(U(c, 6), 0, 0, 0);
-                    Grid.SetColumn(arrow, 1);
-                    line.Children.Add(arrow);
-                }
+                Grid.SetColumn(content, 0);
+                line.Children.Add(content);
 
                 item.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
-                item.MouseEnter += delegate { item.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251)); };
-                item.MouseLeave += delegate { item.Background = Brushes.Transparent; };
+                if (entry.Enabled)
+                {
+                    item.MouseEnter += delegate { item.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251)); };
+                    item.MouseLeave += delegate { item.Background = Brushes.Transparent; };
+                }
                 item.MouseLeftButtonUp += delegate
                 {
+                    if (!entry.Enabled)
+                        return;
                     if (entry.Children.Count == 0)
                     {
                         Raise(c.Id, Const.EV_MENU, index, entry.Text);
@@ -5503,26 +5546,72 @@ namespace ELanguageWPF
 
                     foreach (MenuEntry child in entry.Children)
                     {
+                        if (child.IsSeparator)
+                        {
+                            Border sep = new Border();
+                            sep.Height = U(c, 1);
+                            sep.Margin = new Thickness(U(c, 8), U(c, 4), U(c, 8), U(c, 4));
+                            sep.Background = new SolidColorBrush(Mix(ColorOf(c.Prop.MenuBg), Colors.Black, 0.18));
+                            menuPanel.Children.Add(sep);
+                            continue;
+                        }
+
                         Border row = new Border();
-                        row.Padding = new Thickness(U(c, 12), U(c, 5), U(c, 20), U(c, 5));
+                        row.Padding = new Thickness(U(c, 10), U(c, 5), U(c, 20), U(c, 5));
                         row.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.MenuRadius) / 2));
                         row.Background = Brushes.Transparent;
-                        row.Cursor = Cursors.Hand;
+                        row.Cursor = child.Enabled ? Cursors.Hand : Cursors.Arrow;
+                        if (!child.Enabled)
+                            row.Opacity = 0.45;
+
+                        Grid rowGrid = new Grid();
+                        rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                        rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                        rowGrid.ColumnDefinitions.Add(new ColumnDefinition());
+                        row.Child = rowGrid;
+
+                        TextBlock check = new TextBlock();
+                        check.Text = child.Checked ? "\u2713" : "";
+                        check.FontFamily = UiFont;
+                        check.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+                        check.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
+                        check.VerticalAlignment = VerticalAlignment.Center;
+                        check.Width = U(c, 16);
+                        Grid.SetColumn(check, 0);
+                        rowGrid.Children.Add(check);
+
+                        Border icon = new Border();
+                        icon.Width = U(c, 16);
+                        icon.Height = U(c, 16);
+                        icon.Margin = new Thickness(U(c, 2), 0, U(c, 6), 0);
+                        if (!string.IsNullOrEmpty(child.IconPath))
+                            icon.Background = LoadImageBrush(child.IconPath, 1);
+                        Grid.SetColumn(icon, 1);
+                        rowGrid.Children.Add(icon);
+
                         TextBlock text = new TextBlock();
                         text.Text = child.Text;
                         text.FontFamily = UiFont;
                         text.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
                         ApplyTextFont(c, text, U(c, Math.Max(6, c.Prop.MenuFontSize)));
                         text.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
-                        row.Child = text;
-                        row.MouseEnter += delegate
+                        text.VerticalAlignment = VerticalAlignment.Center;
+                        Grid.SetColumn(text, 2);
+                        rowGrid.Children.Add(text);
+
+                        if (child.Enabled)
                         {
-                            row.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251));
-                        };
-                        row.MouseLeave += delegate { row.Background = Brushes.Transparent; };
+                            row.MouseEnter += delegate
+                            {
+                                row.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251));
+                            };
+                            row.MouseLeave += delegate { row.Background = Brushes.Transparent; };
+                        }
                         string childText = child.Text;
                         row.MouseLeftButtonUp += delegate
                         {
+                            if (!child.Enabled)
+                                return;
                             cm.IsOpen = false;
                             Raise(c.Id, Const.EV_MENU, index, entry.Text + "/" + childText);
                         };
@@ -8572,9 +8661,36 @@ namespace ELanguageWPF
                 while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
                     indent += (line[indent] == '\t') ? 2 : 1;
 
+                string item = line.Trim();
                 MenuEntry entry = new MenuEntry();
-                entry.Text = line.Trim();
                 entry.Indent = indent;
+
+                if (item == "-" || item == "--")
+                {
+                    entry.IsSeparator = true;
+                    entry.Text = string.Empty;
+                }
+                else
+                {
+                    // 前缀：* = 勾选， # = 禁用；可组合，如 "*#打开"。
+                    while (item.Length > 0 && (item[0] == '*' || item[0] == '#'))
+                    {
+                        if (item[0] == '*') entry.Checked = true;
+                        if (item[0] == '#') entry.Enabled = false;
+                        item = item.Substring(1).TrimStart();
+                    }
+                    // @图标路径|文本
+                    if (item.StartsWith("@"))
+                    {
+                        int bar = item.IndexOf('|');
+                        if (bar > 1)
+                        {
+                            entry.IconPath = item.Substring(1, bar - 1).Trim();
+                            item = item.Substring(bar + 1).Trim();
+                        }
+                    }
+                    entry.Text = item;
+                }
 
                 while (stack.Count > 0 && stack[stack.Count - 1].Indent >= indent)
                     stack.RemoveAt(stack.Count - 1);
@@ -8584,7 +8700,8 @@ namespace ELanguageWPF
                 else
                     stack[stack.Count - 1].Children.Add(entry);
 
-                stack.Add(entry);
+                if (!entry.IsSeparator)
+                    stack.Add(entry);
             }
 
             if (roots.Count == 0)

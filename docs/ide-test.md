@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 183）
+# IDE 实测清单（易语言 5.95，build 184）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -74,6 +74,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne tree
 build\tools\demo.exe build\fne\ELanguageWPF.fne bind
 build\tools\demo.exe build\fne\ELanguageWPF.fne bindnative
 build\tools\demo.exe build\fne\ELanguageWPF.fne dialog
+build\tools\demo.exe build\fne\ELanguageWPF.fne menu
+build\tools\demo.exe build\fne\ELanguageWPF.fne menuopen
 ```
 
 ## 检查项
@@ -117,7 +119,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne dialog
 | 11n | UTF-8/Unicode | `置UTF8模式(真)` 后编辑框/富文本框/按钮/标签显示 emoji、中文、补充平面字符；`取文本` 返回 UTF-8；`转换为UTF8/GBK` 正常 | `demo utf8` 已验证 |
 | 12 | 运行（F5） | 占位框消失，出现真实 WPF 窗口；`_启动窗口` 默认隐藏 | 已验证（日志：`create kind=0` → `shown` → 子元素创建） |
 | 13 | 菜单 | 点击「文件」触发「菜单项被单击」，参数 索引=0、文本=`文件` | demo 已验证事件链 |
-| 14 | 菜单项/菜单磨砂 | 自定义菜单项、字号、底图、磨砂显示正常 | `demo menu` 已验证 |
+| 14 | 菜单项/菜单磨砂 | 自定义菜单项、字号、底图、磨砂显示正常；`*` 勾选、`#` 禁用、`-` 分隔线、`@图标|文本` 在菜单栏/子菜单中正确显示 | `demo menu` / `menuopen` 已验证 |
 | 15 | Aero 磨砂 | 窗口内显示模糊桌面背景（整个窗口 / 实体区域） | `demo aero` / `demo aerosolid` 已验证 |
 | 15b | 实体区域磨砂 | 属性面板不再有「磨砂范围」；`磨砂=真` + `实体区域=真`：内容区实心不磨砂，只有标题栏和左右/下边框（宽度=`磨砂边宽`）模糊；`实体区域=假` 时整窗磨砂；`实体区域圆角` 可调，标题栏无白线横穿；旧工程“仅边框”自动迁移 | `demo aerosolid`、`fnesim` 旧块迁移已验证 |
 | 15c | 窗口投影/外发光 | 设置 `窗口效果=投影/外发光` 后，效果出现在**窗口外**、跟随窗口圆角、与窗口边缘对齐（无明显几像素错位）；窗口内部内容不被阴影/发光影响；`跟随DPI=假` 的工程也正常 | `demo aero` / `aero100` / `aerosolid`（含 `ELWP_DEMO_DPI0`）已验证 |
