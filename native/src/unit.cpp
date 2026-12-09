@@ -35,6 +35,7 @@ static char* Utf8ToGbkAlloc(const char* utf8);
 static const char* CmdTextArg(INT nArgCount, PMDATA_INF pArgInf);
 static char* ReadAllFile(const char* path, int* outSize);
 static const BYTE* BinDataArg(INT nArgCount, PMDATA_INF pArgInf, int* outLen);
+static void ClearVirtualView(CUnit* u);
 static LPBYTE MakeBin(const char* data, int len);
 void CopyUtf8(char* dst, size_t cap, const char* src);
 
@@ -4047,6 +4048,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_LIST_ITEMS:
         text = v->m_szText;
         CopyApiText(u->prop.listItems, sizeof(u->prop.listItems), text);
+        ClearVirtualView(u);
         break;
     case P_LIST_SELECTED: u->prop.listSelected = v->m_int; ival = u->prop.listSelected; break;
     case P_LIST_MULTI:    u->prop.listMulti = v->m_bool ? 1 : 0; ival = u->prop.listMulti; break;
@@ -5132,6 +5134,9 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         if (u)
         {
             RestoreHost(u);
+            if (u->viewDataFile[0])
+                DeleteFileA(u->viewDataFile);
+            u->viewDataFile[0] = 0;
             if (u->timer)
                 KillTimer(hwnd, u->timer);
             // 级联销毁：容器删除时，其绑定子组件一起销毁（支持嵌套）
@@ -8326,8 +8331,10 @@ extern "C" void __cdecl Cmd_GetLoadingState(PMDATA_INF pRet, INT nArgCount, PMDA
     pRet->m_dtDataType = SDT_INT;
 }
 
-extern "C" void __cdecl Cmd_GetListBoxHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
-{
+static void ClearVirtualView(CUnit* u);
+static BOOL ReadVirtualLine(CUnit* u, INT index, char* out, size_t cap);
+
+extern "C" void __cdecl Cmd_GetListBoxHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf){
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
@@ -8378,7 +8385,10 @@ extern "C" void __cdecl Cmd_GetListCount(PMDATA_INF pRet, INT nArgCount, PMDATA_
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
-    pRet->m_int = (u && IsListKind(u->kind)) ? ListCount(u) : 0;
+    if (u && u->kind == K_LISTVIEW && u->viewDataFile[0])
+        pRet->m_int = u->viewVirtualRows;
+    else
+        pRet->m_int = (u && IsListKind(u->kind)) ? ListCount(u) : 0;
     pRet->m_dtDataType = SDT_INT;
 }
 
@@ -8396,7 +8406,7 @@ extern "C" void __cdecl Cmd_SetListSelected(PMDATA_INF pRet, INT nArgCount, PMDA
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 2) return;
     INT index = pArgInf[1].m_int;
-    INT count = ListCount(u);
+    INT count = (u->kind == K_LISTVIEW && u->viewDataFile[0]) ? u->viewVirtualRows : ListCount(u);
     if (index < -1) index = -1;
     if (index >= count) index = count - 1;
     u->prop.listSelected = index;
@@ -8454,6 +8464,7 @@ extern "C" void __cdecl Cmd_AddListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     CUnit* u = UnitFromArg(pArgInf);
     const char* text = CmdTextArg(nArgCount, pArgInf);
     if (u == NULL || !IsListKind(u->kind) || text[0] == 0) return;
+    ClearVirtualView(u);
     size_t cur = strlen(u->prop.listItems);
     size_t add = strlen(text);
     if (cur + add + 2 < sizeof(u->prop.listItems))
@@ -8469,6 +8480,7 @@ extern "C" void __cdecl Cmd_InsertListItem(PMDATA_INF pRet, INT nArgCount, PMDAT
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 3) return;
+    ClearVirtualView(u);
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
     INT index = pArgInf[1].m_int;
@@ -8488,6 +8500,7 @@ extern "C" void __cdecl Cmd_RemoveListItem(PMDATA_INF pRet, INT nArgCount, PMDAT
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 2) return;
+    ClearVirtualView(u);
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
     INT index = pArgInf[1].m_int;
@@ -8505,6 +8518,7 @@ extern "C" void __cdecl Cmd_ClearListItems(PMDATA_INF pRet, INT nArgCount, PMDAT
     (void)pRet; (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind)) return;
+    ClearVirtualView(u);
     u->prop.listItems[0] = 0;
     u->prop.listSelected = -1;
     ListChanged(u);
@@ -8515,7 +8529,10 @@ extern "C" void __cdecl Cmd_GetListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     CUnit* u = UnitFromArg(pArgInf);
     char text[512] = { 0 };
     INT index = (nArgCount > 1) ? pArgInf[1].m_int : 0;
-    ListGetLine(u, index, text, sizeof(text));
+    if (u != NULL && u->kind == K_LISTVIEW && u->viewDataFile[0])
+        ReadVirtualLine(u, index, text, sizeof(text));
+    else
+        ListGetLine(u, index, text, sizeof(text));
     pRet->m_pText = CloneGbkText(text);
     pRet->m_dtDataType = SDT_TEXT;
 }
@@ -8525,6 +8542,7 @@ extern "C" void __cdecl Cmd_SetListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 3) return;
+    ClearVirtualView(u);
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
     INT index = pArgInf[1].m_int;
@@ -8683,6 +8701,107 @@ extern "C" void __cdecl Cmd_SetViewColumnWidth(PMDATA_INF pRet, INT nArgCount, P
     if (width > 2000) width = 2000;
     cols[index].width = width;
     ViewJoinCols(u, cols, count);
+}
+
+static void ClearVirtualView(CUnit* u)
+{
+    if (u == NULL) return;
+    if (u->viewDataFile[0])
+    {
+        DeleteFileA(u->viewDataFile);
+        u->viewDataFile[0] = 0;
+    }
+    u->viewVirtualRows = 0;
+    u->viewVirtualHeader = 0;
+    u->viewVirtualStructure = 0;
+}
+
+static BOOL ReadVirtualLine(CUnit* u, INT index, char* out, size_t cap)
+{
+    if (out == NULL || cap == 0) return FALSE;
+    out[0] = 0;
+    if (u == NULL || u->viewDataFile[0] == 0 || index < 0)
+        return FALSE;
+    FILE* f = fopen(u->viewDataFile, "rb");
+    if (!f) return FALSE;
+    INT want = index + (u->viewVirtualHeader ? 1 : 0);
+    INT line = 0;
+    char buf[4096];
+    BOOL found = FALSE;
+    while (fgets(buf, sizeof(buf), f))
+    {
+        if (line == want)
+        {
+            size_t n = strlen(buf);
+            while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
+            if (g_utf8Mode)
+                CopyUtf8(out, cap, buf);
+            else
+            {
+                char* gbk = Utf8ToGbkAlloc(buf);
+                CopyGbk(out, cap, gbk ? gbk : "");
+                if (gbk) free(gbk);
+            }
+            found = TRUE;
+            break;
+        }
+        line++;
+    }
+    fclose(f);
+    return found;
+}
+
+extern "C" void __cdecl Cmd_ImportVirtualTable(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LISTVIEW)
+        return;
+    const char* text = CmdTextArg(nArgCount, pArgInf);
+    if (text[0] == 0)
+        return;
+    INT structure = (nArgCount > 2) ? pArgInf[2].m_int : 0;
+    if (structure < 0) structure = 0;
+    if (structure > 2) structure = 2;
+
+    ClearVirtualView(u);
+
+    char tempPath[MAX_PATH];
+    char tempFile[MAX_PATH];
+    GetTempPathA(MAX_PATH, tempPath);
+    if (!GetTempFileNameA(tempPath, "elwv", 0, tempFile))
+        return;
+
+    char* utf8 = g_utf8Mode ? NULL : GbkToUtf8Alloc(text);
+    const char* src = utf8 ? utf8 : text;
+    FILE* f = fopen(tempFile, "wb");
+    if (!f)
+    {
+        if (utf8) free(utf8);
+        return;
+    }
+    fwrite(src, 1, strlen(src), f);
+    fclose(f);
+    if (utf8) free(utf8);
+
+    INT total = 0;
+    for (const char* p = text; *p; p++) if (*p == '\n') total++;
+    if (text[0]) total++;
+    size_t textLen = strlen(text);
+    if (textLen > 0 && text[textLen - 1] == '\n') total--;
+    INT header = (structure == 1 && total > 0) ? 1 : 0;
+    INT rows = total - header;
+    if (rows < 0) rows = 0;
+
+    CopyGbk(u->viewDataFile, sizeof(u->viewDataFile), tempFile);
+    u->viewVirtualRows = rows;
+    u->viewVirtualHeader = header;
+    u->viewVirtualStructure = structure;
+    u->prop.listSelected = rows > 0 ? 0 : -1;
+
+    if (u->bridgeId)
+        BridgeSet(u, P_VIEW_IMPORT, structure, u->viewDataFile);
+    InvalidateRect(u->hwnd, NULL, TRUE);
 }
 
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)

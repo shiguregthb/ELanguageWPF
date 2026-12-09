@@ -697,6 +697,22 @@ static void TestListView(PLIB_INFO li, HWND parent)
     ZeroMemory(&ret, sizeof(ret));
     li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
     if (ret.m_int != 2) Fail("listview count");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 957;
+    args[1].m_pText = (LPTSTR)"A\tB\n1\t2";
+    args[2].m_int = 1;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[16]](&ret, 3, args);      // 导入虚表（首行表头）
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
+    if (ret.m_int != 1) Fail("listview virtual count");
+    ZeroMemory(&ret, sizeof(ret));
+    args[1].m_int = 0;
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[8]](&ret, 2, args);       // 取项目文本
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "1\t2") != 0) Fail("listview virtual item");
+    if (ret.m_pText) free(ret.m_pText);
     ZeroMemory(&ret, sizeof(ret));
     li->m_pCmdsFunc[t->m_pnCmdsIndex[7]](&ret, 1, args);
     ZeroMemory(&ret, sizeof(ret));

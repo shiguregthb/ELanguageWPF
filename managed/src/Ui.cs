@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -83,6 +84,8 @@ namespace ELanguageWPF
             public ListBox ListBox;
             public ListView ViewList;
             public bool SuppressListEvent;
+            public string[] VirtualRows;
+            public int VirtualStructure;
 
             public Window Win;
             public Border Skin;
@@ -2762,6 +2765,12 @@ namespace ELanguageWPF
             return root;
         }
 
+        internal sealed class ViewRow
+        {
+            public string[] Cells { get; set; }
+            public string Text { get; set; }
+        }
+
         private static FrameworkElement BuildListView(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -2802,6 +2811,8 @@ namespace ELanguageWPF
             }
 
             bool details = c.Prop.ViewMode != 0;
+            if (c.VirtualRows != null)
+                return BuildVirtualListView(c, cols, details);
             Grid root = new Grid();
             Border frame = new Border();
             frame.Background = c.Prop.LabelTransparent != 0
@@ -2931,6 +2942,142 @@ namespace ELanguageWPF
             c.ViewList = lv;
             content.Children.Add(lv);
             return root;
+        }
+
+        private static FrameworkElement BuildVirtualListView(Comp c,
+            List<KeyValuePair<string, double>> cols, bool details)
+        {
+            string[] rows = c.VirtualRows;
+            int header = (c.VirtualStructure == 1 && rows.Length > 0) ? 1 : 0;
+            List<KeyValuePair<string, double>> specs =
+                new List<KeyValuePair<string, double>>(cols);
+
+            if (header != 0)
+            {
+                string[] heads = rows[0].Split('\t');
+                for (int i = 0; i < heads.Length; i++)
+                {
+                    double w = i < cols.Count ? cols[i].Value : 120;
+                    if (i < specs.Count)
+                        specs[i] = new KeyValuePair<string, double>(heads[i], w);
+                    else
+                        specs.Add(new KeyValuePair<string, double>(heads[i], w));
+                }
+            }
+
+            List<ViewRow> data = new List<ViewRow>(Math.Max(0, rows.Length - header));
+            for (int i = header; i < rows.Length; i++)
+            {
+                if (rows[i].Length == 0 && i == rows.Length - 1) continue;
+                string[] cells = c.VirtualStructure == 2
+                    ? ParseCsvLine(rows[i])
+                    : rows[i].Split('\t');
+                ViewRow row = new ViewRow();
+                row.Cells = cells;
+                row.Text = string.Join("    ", cells);
+                data.Add(row);            }
+
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            ListView lv = new ListView();
+            lv.Background = Brushes.Transparent;
+            lv.BorderThickness = new Thickness(0);
+            lv.Padding = new Thickness(0);
+            lv.Foreground = new SolidColorBrush(fg);
+            lv.FontFamily = UiFont;
+            lv.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            lv.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            lv.IsEnabled = c.Prop.Enabled != 0;
+            lv.SelectionMode = c.Prop.ListMulti != 0 ? SelectionMode.Extended : SelectionMode.Single;
+            VirtualizingStackPanel.SetIsVirtualizing(lv, true);
+            VirtualizingStackPanel.SetVirtualizationMode(lv, VirtualizationMode.Recycling);
+            ScrollViewer.SetCanContentScroll(lv, true);
+            ScrollViewer.SetHorizontalScrollBarVisibility(lv, ScrollBarVisibility.Disabled);
+            ScrollViewer.SetVerticalScrollBarVisibility(lv,
+                c.Prop.ListScroll != 0 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
+
+            if (details)
+            {
+                GridView gv = new GridView();
+                for (int i = 0; i < specs.Count; i++)
+                {
+                    GridViewColumn col = new GridViewColumn();
+                    col.Header = specs[i].Key;
+                    col.Width = U(c, specs[i].Value);
+                    col.DisplayMemberBinding = new Binding("Cells[" + i + "]");
+                    gv.Columns.Add(col);
+                }
+                lv.View = gv;
+            }
+            else
+            {
+                lv.DisplayMemberPath = "Text";
+            }
+            lv.ItemsSource = data;
+
+            if (lv.Items.Count > 0)
+                lv.SelectedIndex = Math.Max(-1, Math.Min(lv.Items.Count - 1, c.Prop.ListSelected));
+            lv.SelectionChanged += delegate
+            {
+                if (c.SuppressListEvent) return;
+                int idx = lv.SelectedIndex;
+                string text = idx >= 0 && idx < data.Count ? data[idx].Text : "";
+                c.Prop.ListSelected = idx;
+                Raise(c.Id, Const.EV_SELCHANGE, idx, text);
+            };
+            lv.Loaded += delegate
+            {
+                c.SuppressListEvent = true;
+                if (lv.Items.Count > 0)
+                    lv.SelectedIndex = Math.Max(-1, Math.Min(lv.Items.Count - 1, c.Prop.ListSelected));
+                c.SuppressListEvent = false;
+            };
+            c.ViewList = lv;
+            frame.Child = lv;
+            return root;
+        }
+
+        private static string[] ParseCsvLine(string line)
+        {
+            List<string> cells = new List<string>();
+            StringBuilder cur = new StringBuilder();
+            bool quoted = false;
+            for (int i = 0; i < line.Length; i++)
+            {
+                char ch = line[i];
+                if (quoted)
+                {
+                    if (ch == '"')
+                    {
+                        if (i + 1 < line.Length && line[i + 1] == '"') { cur.Append('"'); i++; }
+                        else quoted = false;
+                    }
+                    else cur.Append(ch);
+                }
+                else if (ch == '"') quoted = true;
+                else if (ch == ',') { cells.Add(cur.ToString()); cur.Length = 0; }
+                else cur.Append(ch);
+            }
+            cells.Add(cur.ToString());
+            return cells.ToArray();
         }
 
         private static string TrimPath(string path)
@@ -5325,12 +5472,26 @@ namespace ELanguageWPF
                 case Const.P_SPIN_RADIUS:    c.Prop.SpinRadius = cmd.IntValue; break;
                 case Const.P_SPIN_SPEED:     c.Prop.SpinSpeed = cmd.IntValue; break;
                 case Const.P_SPIN_AUTO:      c.Prop.SpinAuto = cmd.IntValue; break;
-                case Const.P_LIST_ITEMS:     CopyString(ref c.Prop.ListItems, text); break;
+                case Const.P_LIST_ITEMS:     CopyString(ref c.Prop.ListItems, text);
+                    c.VirtualRows = null; break;
                 case Const.P_LIST_SELECTED:  c.Prop.ListSelected = cmd.IntValue; break;
                 case Const.P_LIST_MULTI:     c.Prop.ListMulti = cmd.IntValue; break;
                 case Const.P_LIST_SCROLL:    c.Prop.ListScroll = cmd.IntValue; break;
                 case Const.P_VIEW_COLUMNS:   CopyString(ref c.Prop.ViewColumns, text); break;
                 case Const.P_VIEW_MODE:      c.Prop.ViewMode = cmd.IntValue; break;
+                case Const.P_VIEW_IMPORT:
+                    try
+                    {
+                        if (File.Exists(text))
+                            c.VirtualRows = File.ReadAllLines(text, Encoding.UTF8);
+                    }
+                    catch (Exception ex)
+                    {
+                        Bridge.Log("view import: " + ex.Message);
+                    }
+                    c.VirtualStructure = cmd.IntValue;
+                    c.Prop.ListSelected = 0;
+                    break;
                 case Const.P_SPIN_PLAYING:
                     c.Prop.SpinPlaying = cmd.IntValue;
                     if (cmd.IntValue != 0)

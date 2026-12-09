@@ -654,6 +654,7 @@ namespace ELanguageWPF
         public const int P_LIST_SCROLL = 178;
         public const int P_VIEW_COLUMNS = 179;
         public const int P_VIEW_MODE = 180;
+        public const int P_VIEW_IMPORT = 181;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

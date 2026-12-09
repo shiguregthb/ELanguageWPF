@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 172）
+# IDE 实测清单（易语言 5.95，build 173）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -117,7 +117,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne tip
 | 15e | 标题栏图标 | 设置 `图标`（PNG/ICO/BMP）后，标题栏左侧显示 16 DIP 图标，文字在右侧；改图标立即更新 | `demo color` / 默认窗口（待补 demo 图标截图） |
 | 15f | 等待动画 | `WPF等待动画` 三样式：环形/圆点/脉冲；线宽、半径、速度、自动播放、前景色可调；`开始动画`/`停止动画` 生效，`取动画状态` 返回 1/0 | `demo loading` / `loadingnative` / `loadingdesign` |
 | 15g | 列表框 | `WPF列表框` 项目多行、选中项、多选、滚动条；`加项目/插入/删除/清空/取项目文本/置项目文本` 生效；点选触发 `选择改变`（索引+文本） | `demo list` / `listnative` / `listdesign` |
-| 15h | 列表视图 | `WPF列表视图` 详情模式按 `列定义` 显示多列、项目 TAB 分列；列表模式单列；选中/多选/选择事件 | `demo view` / `viewnative` / `viewdesign` |
+| 15h | 列表视图 | `WPF列表视图` 详情模式按 `列定义` 显示多列、项目 TAB 分列；列表模式单列；选中/多选/选择事件；列管理命令；`导入虚表` 结构 0/1/2 | `demo view` / `viewnative` / `viewdesign` |
 | 16 | 网格排布 | 子组件按行列拉伸到单元格；改「列定义」后立即重排 | `demo layout` 已验证 |
 | 17 | 堆叠 / 换行 / 停靠 | 按方向排列、折行、贴边与填充 | `demo layout` 已验证 |
 | 18 | 布局嵌套 / 显式行列 | 网格单元格内的堆叠、按钮「行/列」生效 | `demo layout2` / `demo layout` 已验证 |

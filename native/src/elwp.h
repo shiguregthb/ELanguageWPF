@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 37
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        172
+#define ELWP_BUILD        173
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -266,7 +266,8 @@ enum ELWP_PROP
     P_LIST_SCROLL     = 178,
     // v37：列表视图
     P_VIEW_COLUMNS    = 179,
-    P_VIEW_MODE       = 180
+    P_VIEW_MODE       = 180,
+    P_VIEW_IMPORT     = 181
 };
 
 enum ELWP_EFFECT
@@ -547,6 +548,10 @@ struct CUnit
     HWND      trackHwnd;    // 滑块：原生回退用的 TRACKBAR
     HWND      progressHwnd; // 进度条：原生回退用的 PROGRESS
     HWND      listHwnd;     // 列表框：原生回退用的 LISTBOX
+    INT       viewVirtualRows;   // 导入虚表后的数据行数
+    INT       viewVirtualHeader; // 虚表首行是否表头
+    INT       viewVirtualStructure;
+    char      viewDataFile[260];
     HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HWND      tipHwnd;      // 提示：原生回退用的 STATIC

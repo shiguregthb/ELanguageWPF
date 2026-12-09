@@ -936,6 +936,18 @@ int main(int argc, char** argv)
             iargs[2].m_pText = (LPTSTR)"Alpha\t文本\t第一项\t备注A";
             ZeroMemory(&vret, sizeof(vret));
             g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[9]](&vret, 3, iargs);   // 置项目文本
+
+            MDATA_INF imps[3];
+            ZeroMemory(imps, sizeof(imps));
+            imps[0].m_unit.m_dwFormID = 1;
+            imps[0].m_unit.m_dwUnitID = 2901;
+            imps[1].m_pText = (LPTSTR)"甲\t乙\t丙\n1\t2\t3\n4\t5\t6";
+            imps[2].m_int = 1;                                        // 第一行作表头
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[16]](&vret, 3, imps);   // 导入虚表
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[1]](&vret, 1, imps);    // 取项目数
+            printf("view virtual rows: %d\n", vret.m_int);
         }
     }
     else if (listMode)

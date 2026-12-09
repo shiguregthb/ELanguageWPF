@@ -98,6 +98,7 @@ extern "C" void __cdecl Cmd_SetViewColumnTitle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RemoveViewColumn(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetViewColumnTitle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetViewColumnWidth(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ImportVirtualTable(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -1181,6 +1182,11 @@ static ARG_INFO s_indexWidthArgs[] =
     { _WT("索引"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
     { _WT("宽度"), _WT("列宽像素"), 0, 0, SDT_INT, 120, AS_HAS_DEFAULT_VALUE },
 };
+static ARG_INFO s_importViewArgs[] =
+{
+    { _WT("数据"), _WT("多行文本/CSV 数据"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("结构"), _WT("0=沿用列定义+TAB；1=第一行作表头；2=CSV 逗号分列"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_indexBinArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1316,6 +1322,7 @@ static CMD_INFO s_cmds[] =
     { _WT("删除列"), _WT("RemoveViewColumn"), _WT("删除指定列"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("取列标题"), _WT("GetViewColumnTitle"), _WT("返回指定列的标题"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("置列宽"), _WT("SetViewColumnWidth"), _WT("设置指定列的宽度"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexWidthArgs },
+    { _WT("导入虚表"), _WT("ImportVirtualTable"), _WT("导入多行文本作为虚表数据。结构：0=沿用列定义+按 TAB 分列；1=第一行作为表头（列宽沿用列定义）；2=按 CSV 逗号分列（列标题沿用列定义）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_importViewArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1444,6 +1451,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_RemoveViewColumn,
     Cmd_GetViewColumnTitle,
     Cmd_SetViewColumnWidth,
+    Cmd_ImportVirtualTable,
 };
 
 static const char* const s_cmdNames[] =
@@ -1572,6 +1580,7 @@ static const char* const s_cmdNames[] =
     "Cmd_RemoveViewColumn",
     "Cmd_GetViewColumnTitle",
     "Cmd_SetViewColumnWidth",
+    "Cmd_ImportVirtualTable",
     NULL,
 };
 
@@ -1611,7 +1620,7 @@ static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
-static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123 };
+static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1908,7 +1917,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示"),
-        16, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
+        17, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
         1, s_listEvents,
         43, s_viewProps,
         Interface_ListView,
