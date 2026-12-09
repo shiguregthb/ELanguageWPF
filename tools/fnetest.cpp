@@ -64,16 +64,16 @@ int main(int argc, char** argv)
 
     Expect(li->m_dwLibFormatVer == LIB_FORMAT_VER, "format version");
     Expect(li->m_nMajorVersion > 0, "major version");
-    Expect(li->m_nDataTypeCount == 35, "35 data types");
+    Expect(li->m_nDataTypeCount == 36, "36 data types");
     Expect(li->m_pDataType != NULL, "data type table");
-    Expect(li->m_nCmdCount == 108, "108 commands");
+    Expect(li->m_nCmdCount == 118, "118 commands");
     Expect(li->m_pCmdsFunc != NULL, "command functions");
     Expect(li->m_pfnNotify != NULL, "notify function");
 
-    static const int kPropCount[35] = { 40, 24, 39, 32, 26, 25, 22, 25, 22, 22, 22, 31, 43, 32, 22, 28, 41, 43, 40, 41, 41, 42, 42, 42, 43, 44, 49, 34, 42, 40, 23, 28, 28, 28, 29 };
-    static const int kEventCount[35] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 2, 1, 1, 1, 2, 1, 0, 0, 1, 1, 1, 0 };
-    static const int kCmdCount[35] = { 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 6, 6, 12, 2, 2, 2, 13, 4, 4, 4, 5, 4, 4, 1, 5, 4, 5, 4 };
-    static const unsigned kIcon[35] = { 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034, 1035 };
+    static const int kPropCount[36] = { 40, 24, 39, 32, 26, 25, 22, 25, 22, 22, 22, 31, 43, 32, 22, 28, 41, 43, 40, 41, 41, 42, 42, 42, 43, 44, 49, 34, 42, 40, 23, 28, 28, 28, 29, 42 };
+    static const int kEventCount[36] = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 2, 1, 1, 1, 2, 1, 0, 0, 1, 1, 1, 0, 1 };
+    static const int kCmdCount[36] = { 2, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 6, 6, 12, 2, 2, 2, 13, 4, 4, 4, 5, 4, 4, 1, 5, 4, 5, 4, 10 };
+    static const unsigned kIcon[36] = { 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034, 1035, 1036 };
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
     {

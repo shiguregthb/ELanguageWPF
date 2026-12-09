@@ -591,6 +591,66 @@ static void TestLoading(PLIB_INFO li, HWND parent)
     Pump(30);
 }
 
+static void TestListBox(PLIB_INFO li, HWND parent)
+{
+    printf("== listbox commands ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[35];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!create || !notify) { Fail("listbox interface"); return; }
+
+    HUNIT h = create(NULL, 0, 0, parent, 956, NULL, 20, 20, 120, 120, 1, 956, NULL, TRUE);
+    if (!h) { Fail("listbox create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"a\nb\nc";
+    notify(h, 0, &v, NULL);                                  // 项目
+    v.m_int = 1;
+    notify(h, 1, &v, NULL);                                  // 选中项
+
+    MDATA_INF args[3];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 956;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);     // 取项目数
+    if (ret.m_int != 3) Fail("listbox count");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 1, args);     // 取选中项
+    if (ret.m_int != 1) Fail("listbox selected");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 956;
+    args[1].m_int = 1;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 2, args);     // 置选中项
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 1, args);
+    if (ret.m_int != 1) Fail("listbox set selected");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 956;
+    args[1].m_pText = (LPTSTR)"d";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[4]](&ret, 2, args);     // 加项目
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
+    if (ret.m_int != 4) Fail("listbox add");
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[7]](&ret, 1, args);     // 清空
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
+    if (ret.m_int != 0) Fail("listbox clear");
+
+    DestroyWindow((HWND)h);
+    Pump(30);
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -988,7 +1048,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35)
         {
             if (g_events == 0)
             {
@@ -1081,6 +1141,7 @@ int main(int argc, char** argv)
     TestDateTimestamp(li, parent);
     TestColorPicker(li, parent);
     TestLoading(li, parent);
+    TestListBox(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

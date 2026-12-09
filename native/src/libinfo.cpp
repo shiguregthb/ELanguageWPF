@@ -82,6 +82,16 @@ extern "C" void __cdecl Cmd_GetLoadingHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_StartLoading(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_StopLoading(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetLoadingState(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetListBoxHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetListCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetListSelected(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetListSelected(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AddListItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_InsertListItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_RemoveListItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ClearListItems(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetListItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetListItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -684,8 +694,35 @@ static UNIT_PROPERTY s_loadingProps[] =
     FROST_PROPS
 };
 
-static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
+static UNIT_PROPERTY s_listProps[] =
+{
+    FIXED_PROPS,
+    { _WT("项目"),     _WT("items"),      _WT("一行一个项目"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("选中项"),   _WT("selectedIndex"), NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("多选"),     _WT("multiSelect"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示滚动条"), _WT("showScroll"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),   NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),       NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),     NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"),  _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
 
+static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
 static UNIT_PROPERTY s_imageProps[] =
 {
     FIXED_PROPS,
@@ -965,6 +1002,17 @@ static EVENT_INFO2 s_comboEvents[] =
     { _WT("文本被改变"),   _WT("可编辑组合框的文本变化后触发"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
 };
 
+static EVENT_ARG_INFO2 s_listArgs[] =
+{
+    { _WT("索引"), _WT("当前选中项索引（0 基）"), 0, SDT_INT },
+    { _WT("文本"), _WT("当前选中项文本"), 0, SDT_TEXT },
+};
+
+static EVENT_INFO2 s_listEvents[] =
+{
+    { _WT("选择改变"), _WT("列表框选中项变化后触发"), EV_IS_VER2, 2, s_listArgs, _SDT_NULL },
+};
+
 static EVENT_ARG_INFO2 s_numberArgs[] =
 {
     { _WT("数值"), _WT("当前数值"), 0, SDT_DOUBLE },
@@ -1016,24 +1064,24 @@ static EVENT_INFO2 s_menuEvents[] =
     { _WT("菜单项被单击"), _WT("菜单栏中的菜单项被单击时触发"), EV_IS_VER2, 2, s_menuArgs, _SDT_NULL },
 };
 
-static EVENT_ARG_INFO2 s_intArgs[] =
+static EVENT_ARG_INFO2 s_indexArgs[] =
 {
     { _WT("值"), _WT("新的索引/状态/位置"), 0, SDT_INT },
 };
 
 static EVENT_INFO2 s_tabsEvents[] =
 {
-    { _WT("页改变"), _WT("当前页变化后触发，参数为新的页索引"), EV_IS_VER2, 1, s_intArgs, _SDT_NULL },
+    { _WT("页改变"), _WT("当前页变化后触发，参数为新的页索引"), EV_IS_VER2, 1, s_indexArgs, _SDT_NULL },
 };
 
 static EVENT_INFO2 s_expandEvents[] =
 {
-    { _WT("展开改变"), _WT("展开/收起后触发，参数 1=展开 0=收起"), EV_IS_VER2, 1, s_intArgs, _SDT_NULL },
+    { _WT("展开改变"), _WT("展开/收起后触发，参数 1=展开 0=收起"), EV_IS_VER2, 1, s_indexArgs, _SDT_NULL },
 };
 
 static EVENT_INFO2 s_splitEvents[] =
 {
-    { _WT("位置改变"), _WT("拖动结束后触发，参数为新位置（屏幕像素）"), EV_IS_VER2, 1, s_intArgs, _SDT_NULL },
+    { _WT("位置改变"), _WT("拖动结束后触发，参数为新位置（屏幕像素）"), EV_IS_VER2, 1, s_indexArgs, _SDT_NULL },
 };
 
 // ---------------------------------------------------------------------------
@@ -1207,6 +1255,16 @@ static CMD_INFO s_cmds[] =
     { _WT("开始动画"), _WT("StartLoading"), _WT("开始播放等待动画"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("停止动画"), _WT("StopLoading"), _WT("停止播放等待动画"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取动画状态"), _WT("GetLoadingState"), _WT("返回 1=正在播放 0=已停止"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取列表框句柄"), _WT("GetListBoxHandle"), _WT("返回列表框窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取项目数"), _WT("GetListCount"), _WT("返回项目数量"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取选中项"), _WT("GetListSelected"), _WT("返回选中项索引（-1 无）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置选中项"), _WT("SetListSelected"), _WT("设置选中项索引（-1 取消）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("加项目"), _WT("AddListItem"), _WT("在末尾添加项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("插入项目"), _WT("InsertListItem"), _WT("在指定索引插入项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
+    { _WT("删除项目"), _WT("RemoveListItem"), _WT("删除指定索引项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("清空项目"), _WT("ClearListItems"), _WT("清空所有项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取项目文本"), _WT("GetListItem"), _WT("返回指定索引项目文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("置项目文本"), _WT("SetListItem"), _WT("设置指定索引项目文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1319,6 +1377,16 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_StartLoading,
     Cmd_StopLoading,
     Cmd_GetLoadingState,
+    Cmd_GetListBoxHandle,
+    Cmd_GetListCount,
+    Cmd_GetListSelected,
+    Cmd_SetListSelected,
+    Cmd_AddListItem,
+    Cmd_InsertListItem,
+    Cmd_RemoveListItem,
+    Cmd_ClearListItems,
+    Cmd_GetListItem,
+    Cmd_SetListItem,
 };
 
 static const char* const s_cmdNames[] =
@@ -1431,6 +1499,16 @@ static const char* const s_cmdNames[] =
     "Cmd_StartLoading",
     "Cmd_StopLoading",
     "Cmd_GetLoadingState",
+    "Cmd_GetListBoxHandle",
+    "Cmd_GetListCount",
+    "Cmd_GetListSelected",
+    "Cmd_SetListSelected",
+    "Cmd_AddListItem",
+    "Cmd_InsertListItem",
+    "Cmd_RemoveListItem",
+    "Cmd_ClearListItems",
+    "Cmd_GetListItem",
+    "Cmd_SetListItem",
     NULL,
 };
 
@@ -1469,6 +1547,7 @@ static INT s_dateCmdIdx[] = { 90, 91, 92, 93, 94 };
 static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
+static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1753,6 +1832,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
         29, s_loadingProps,
         Interface_Loading,
+        0, NULL,
+    },
+    {
+        _WT("WPF列表框"), _WT("WpfListBox"), _WT("多行项目列表，支持选中/增删改"),
+        10, s_listCmdIdx, LDT_WIN_UNIT, 1036,
+        1, s_listEvents,
+        42, s_listProps,
+        Interface_ListBox,
         0, NULL,
     },
 };

@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 35
+#define ELWP_BLOB_VERSION 36
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        170
+#define ELWP_BUILD        171
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -66,7 +66,8 @@ enum ELWP_KIND
     K_DATE = 31,
     K_CALENDAR = 32,
     K_COLORPICKER = 33,
-    K_LOADING = 34
+    K_LOADING = 34,
+    K_LISTBOX = 35
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -256,7 +257,12 @@ enum ELWP_PROP
     P_SPIN_RADIUS     = 171,   // 半径（0=自动）
     P_SPIN_SPEED      = 172,   // 旋转速度（度/秒）
     P_SPIN_AUTO       = 173,   // 自动播放
-    P_SPIN_PLAYING    = 174    // 运行状态（命令/托管同步）
+    P_SPIN_PLAYING    = 174,   // 运行状态（命令/托管同步）
+    // v36：列表框
+    P_LIST_ITEMS      = 175,
+    P_LIST_SELECTED   = 176,
+    P_LIST_MULTI      = 177,
+    P_LIST_SCROLL     = 178
 };
 
 enum ELWP_EFFECT
@@ -486,6 +492,12 @@ struct UnitBlob
     INT      spinSpeed;       // 度/秒
     INT      spinAuto;        // 自动播放
     INT      spinPlaying;     // 当前是否播放
+
+    // ---- v36：列表框 ----
+    char     listItems[4096]; // 一行一个项目
+    INT      listSelected;    // 选中项（-1 无）
+    INT      listMulti;       // 多选
+    INT      listScroll;      // 显示滚动条
 };
 #pragma pack(pop)
 
@@ -526,6 +538,7 @@ struct CUnit
     HWND      comboHwnd;    // 组合框：原生回退用的 COMBOBOX
     HWND      trackHwnd;    // 滑块：原生回退用的 TRACKBAR
     HWND      progressHwnd; // 进度条：原生回退用的 PROGRESS
+    HWND      listHwnd;     // 列表框：原生回退用的 LISTBOX
     HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HWND      tipHwnd;      // 提示：原生回退用的 STATIC
@@ -707,4 +720,5 @@ PFN_INTERFACE WINAPI Interface_Date(INT no);
 PFN_INTERFACE WINAPI Interface_Calendar(INT no);
 PFN_INTERFACE WINAPI Interface_ColorPicker(INT no);
 PFN_INTERFACE WINAPI Interface_Loading(INT no);
+PFN_INTERFACE WINAPI Interface_ListBox(INT no);
 

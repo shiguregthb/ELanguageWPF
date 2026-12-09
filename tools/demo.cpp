@@ -361,6 +361,11 @@ int main(int argc, char** argv)
     BOOL loadingNativeMode = (lstrcmpA(mode, "loadingnative") == 0);
     if (loadingDesignMode) { design = TRUE; loadingMode = TRUE; }
     if (loadingNativeMode) { nativeOnly = TRUE; loadingMode = TRUE; }
+    BOOL listMode = (lstrcmpA(mode, "list") == 0);
+    BOOL listDesignMode = (lstrcmpA(mode, "listdesign") == 0);
+    BOOL listNativeMode = (lstrcmpA(mode, "listnative") == 0);
+    if (listDesignMode) { design = TRUE; listMode = TRUE; }
+    if (listNativeMode) { nativeOnly = TRUE; listMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -871,6 +876,39 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp13: %I64d\n", tsRet.m_int64);
+        }
+    }
+    else if (listMode)
+    {
+        // C01 列表框：单选 / 多选
+        Make(0, host, 40, 40, 560, 360, 101, design);
+        Make(35, host, 80, 80, 220, 220, 2801, design);
+        Make(35, host, 330, 80, 220, 220, 2802, design);
+        Make(16, host, 80, 330, 430, 26, 2803, design);
+        if (!design && g_unitCount >= 4)
+        {
+            SetTextProp(35, g_units[1], 0, "苹果\n香蕉\n橙子\n葡萄\n西瓜");
+            SetIntProp(35, g_units[1], 1, 1);
+            SetIntProp(35, g_units[1], 5, 15);
+            SetIntProp(35, g_units[1], 10, (int)RGB(30, 111, 184));
+
+            SetTextProp(35, g_units[2], 0, "项目 1\n项目 2\n项目 3\n项目 4");
+            SetBoolProp(35, g_units[2], 2, TRUE);
+            SetBoolProp(35, g_units[2], 3, TRUE);
+            SetTextProp(16, g_units[3], 0, "列表框：单选 / 多选");
+
+            PLIB_DATA_TYPE_INFO lt = &g_lib->m_pDataType[35];
+            MDATA_INF largs[3];
+            ZeroMemory(largs, sizeof(largs));
+            largs[0].m_unit.m_dwFormID = 1;
+            largs[0].m_unit.m_dwUnitID = 2801;
+            MDATA_INF lret;
+            ZeroMemory(&lret, sizeof(lret));
+            g_lib->m_pCmdsFunc[lt->m_pnCmdsIndex[1]](&lret, 1, largs);   // 取项目数
+            printf("list count: %d\n", lret.m_int);
+            ZeroMemory(&lret, sizeof(lret));
+            g_lib->m_pCmdsFunc[lt->m_pnCmdsIndex[2]](&lret, 1, largs);   // 取选中项
+            printf("list selected: %d\n", lret.m_int);
         }
     }
     else if (loadingMode)
@@ -1816,7 +1854,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);

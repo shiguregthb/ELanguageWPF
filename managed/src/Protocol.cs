@@ -382,6 +382,13 @@ namespace ELanguageWPF
         public int SpinSpeed;
         public int SpinAuto;
         public int SpinPlaying;
+
+        // v36：列表框
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4096)]
+        public byte[] ListItems;
+        public int ListSelected;
+        public int ListMulti;
+        public int ListScroll;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -464,6 +471,7 @@ namespace ELanguageWPF
         public const int K_CALENDAR = 32;
         public const int K_COLORPICKER = 33;
         public const int K_LOADING = 34;
+        public const int K_LISTBOX = 35;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -634,6 +642,10 @@ namespace ELanguageWPF
         public const int P_SPIN_SPEED = 172;
         public const int P_SPIN_AUTO = 173;
         public const int P_SPIN_PLAYING = 174;
+        public const int P_LIST_ITEMS = 175;
+        public const int P_LIST_SELECTED = 176;
+        public const int P_LIST_MULTI = 177;
+        public const int P_LIST_SCROLL = 178;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

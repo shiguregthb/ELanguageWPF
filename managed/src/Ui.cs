@@ -80,6 +80,8 @@ namespace ELanguageWPF
             public bool SuppressRichChanged;
             public RotateTransform SpinRotate;
             public ScaleTransform SpinPulse;
+            public ListBox ListBox;
+            public bool SuppressListEvent;
 
             public Window Win;
             public Border Skin;
@@ -700,6 +702,7 @@ namespace ELanguageWPF
                 case Const.K_CALENDAR: el = WithEffect(BuildCalendar(c), c); break;
                 case Const.K_COLORPICKER: el = WithEffect(BuildColorPicker(c), c); break;
                 case Const.K_LOADING: el = WithEffect(BuildLoading(c), c); break;
+                case Const.K_LISTBOX: el = WithEffect(BuildListBox(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2685,6 +2688,76 @@ namespace ELanguageWPF
                 c.SpinPulse.BeginAnimation(ScaleTransform.ScaleXProperty, null);
                 c.SpinPulse.BeginAnimation(ScaleTransform.ScaleYProperty, null);
             }
+        }
+
+        private static FrameworkElement BuildListBox(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            ListBox lb = new ListBox();
+            lb.Background = Brushes.Transparent;
+            lb.BorderThickness = new Thickness(0);
+            lb.Padding = new Thickness(0);
+            lb.Foreground = new SolidColorBrush(fg);
+            lb.FontFamily = UiFont;
+            lb.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            lb.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            lb.FontStyle = c.Prop.FontItalic != 0 ? FontStyles.Italic : FontStyles.Normal;
+            lb.IsEnabled = c.Prop.Enabled != 0;
+            lb.IsSynchronizedWithCurrentItem = false;
+            lb.SelectionMode = c.Prop.ListMulti != 0 ? SelectionMode.Extended : SelectionMode.Single;
+
+            string items = Text.FromBytes(c.Prop.ListItems);
+            string[] lines = items.Replace("\r", "").Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (i == lines.Length - 1 && lines[i].Length == 0)
+                    break;
+                lb.Items.Add(lines[i]);
+            }
+            if (lb.Items.Count > 0)
+            {
+                int sel = Math.Max(-1, Math.Min(lb.Items.Count - 1, c.Prop.ListSelected));
+                lb.SelectedIndex = sel;
+            }
+
+            lb.SelectionChanged += delegate
+            {
+                if (c.SuppressListEvent)
+                    return;
+                int idx = lb.SelectedIndex;
+                string text = idx >= 0 && idx < lb.Items.Count ? (lb.Items[idx] as string) ?? "" : "";
+                c.Prop.ListSelected = idx;
+                Raise(c.Id, Const.EV_SELCHANGE, idx, text);
+            };
+            lb.Loaded += delegate
+            {
+                c.SuppressListEvent = true;
+                if (lb.Items.Count > 0)
+                    lb.SelectedIndex = Math.Max(-1, Math.Min(lb.Items.Count - 1, c.Prop.ListSelected));
+                c.SuppressListEvent = false;
+            };
+            c.ListBox = lb;
+            frame.Child = lb;
+            return root;
         }
 
         private static string TrimPath(string path)
@@ -5079,6 +5152,10 @@ namespace ELanguageWPF
                 case Const.P_SPIN_RADIUS:    c.Prop.SpinRadius = cmd.IntValue; break;
                 case Const.P_SPIN_SPEED:     c.Prop.SpinSpeed = cmd.IntValue; break;
                 case Const.P_SPIN_AUTO:      c.Prop.SpinAuto = cmd.IntValue; break;
+                case Const.P_LIST_ITEMS:     CopyString(ref c.Prop.ListItems, text); break;
+                case Const.P_LIST_SELECTED:  c.Prop.ListSelected = cmd.IntValue; break;
+                case Const.P_LIST_MULTI:     c.Prop.ListMulti = cmd.IntValue; break;
+                case Const.P_LIST_SCROLL:    c.Prop.ListScroll = cmd.IntValue; break;
                 case Const.P_SPIN_PLAYING:
                     c.Prop.SpinPlaying = cmd.IntValue;
                     if (cmd.IntValue != 0)
@@ -5150,6 +5227,8 @@ namespace ELanguageWPF
                     if (s_comps.TryGetValue(c.OwnerId, out owner))
                         c.Scale = c.Prop.DpiScale != 0 ? owner.Scale : 1.0;
                 }
+                if (c.Kind == Const.K_LISTBOX)
+                    c.SuppressListEvent = true;
                 RebuildChild(c);
                 RelayoutOwner(c);
             }

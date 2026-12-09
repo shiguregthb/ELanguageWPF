@@ -7,6 +7,8 @@
 #define MENU_MAX_ITEMS 32
 #define MENU_ITEM_CAP  128
 
+extern void CopyUtf8(char* dst, size_t cap, const char* src);
+
 static COLORREF MixColor(COLORREF a, COLORREF b, int percentB)
 {
     int r = (GetRValue(a) * (100 - percentB) + GetRValue(b) * percentB) / 100;
@@ -301,6 +303,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_SLIDER: lstrcpynA(out, "滑块", (int)cap); break;
     case K_PROGRESS: lstrcpynA(out, "进度条", (int)cap); break;
     case K_LOADING: lstrcpynA(out, "等待动画", (int)cap); break;
+    case K_LISTBOX: lstrcpynA(out, "列表框", (int)cap); break;
     case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
@@ -1524,6 +1527,47 @@ static void PaintLoading(CUnit* u, HDC dc, const RECT& rc)
     }
 }
 
+static void PaintListBox(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+    HFONT f = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    HGDIOBJ old = SelectObject(dc, f);
+    int pad = u->prop.padding;
+    if (pad < 0) pad = 0;
+    int lh = u->prop.fontSize + 8;
+    int y = rc.top + pad;
+    char copy[4096];
+    CopyUtf8(copy, sizeof(copy), u->prop.listItems);
+    char* line = copy;
+    int index = 0;
+    while (line != NULL && *line != 0 && y + lh <= rc.bottom)
+    {
+        char* next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        size_t n = strlen(line);
+        while (n > 0 && line[n - 1] == '\r') line[--n] = 0;
+        RECT r = rc;
+        r.left += pad;
+        r.right -= pad;
+        r.top = y;
+        r.bottom = y + lh;
+        if (index == u->prop.listSelected)
+        {
+            HBRUSH sel = CreateSolidBrush(MixColor(bg, u->prop.fg, 18));
+            FillRect(dc, &r, sel);
+            DeleteObject(sel);
+        }
+        DrawTextIn(dc, r, line, u->prop.fg, f, FALSE);
+        y += lh;
+        index++;
+        line = next ? next + 1 : NULL;
+    }
+    SelectObject(dc, old);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -1568,6 +1612,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_SLIDER: PaintSlider(u, dc, rc); break;
     case K_PROGRESS: PaintProgress(u, dc, rc); break;
     case K_LOADING: PaintLoading(u, dc, rc); break;
+    case K_LISTBOX: PaintListBox(u, dc, rc); break;
     case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_LINK: PaintLink(u, dc, rc); break;
     case K_TIP: PaintTip(u, dc, rc); break;
