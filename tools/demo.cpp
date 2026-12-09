@@ -1579,6 +1579,13 @@ int main(int argc, char** argv)
         SetBoolProp(3, g_units[1], 10, TRUE);   // 置入标题栏
     }
 
+    if (!design && !nativeOnly && g_units[0])
+    {
+        const char* fx = getenv("ELWP_DEMO_EFFECT");
+        if (fx && *fx)
+            SetIntProp(0, g_units[0], 7, atoi(fx));   // 0 无 / 1 投影 / 2 外发光 / 3 模糊
+    }
+
     Pump(800);
     // 磨砂有 2 秒淡入保护，截图前多等一会，确保快照已经贴上。
     if (aeroSolidMode || aeroBorderMode)

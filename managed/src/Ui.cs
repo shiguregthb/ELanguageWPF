@@ -99,6 +99,8 @@ namespace ELanguageWPF
             public Canvas Canvas;
             public Grid TitleBar;
             public Border TitleBarBg;
+            public Border TitleBarLine;
+            public Border SolidTopLine;
             public Grid TitleMenuHost;
             public bool InTitle;
             public TextBlock TitleText;
@@ -308,6 +310,18 @@ namespace ELanguageWPF
             c.Canvas = canvas;
             content.Children.Add(canvas);
 
+            // 实体区域模式下，标题栏底部的分隔线改由这条「实体区域顶线」承担：
+            // 它画在内容区最上方，不跨标题栏；普通模式仍用标题栏自带的分隔线。
+            Border solidLine = new Border();
+            solidLine.Height = U(c, 1);
+            solidLine.VerticalAlignment = VerticalAlignment.Top;
+            solidLine.HorizontalAlignment = HorizontalAlignment.Stretch;
+            solidLine.IsHitTestVisible = false;
+            solidLine.Background = new SolidColorBrush(Color.FromRgb(232, 232, 232));
+            solidLine.Visibility = Visibility.Collapsed;
+            c.SolidTopLine = solidLine;
+            content.Children.Add(solidLine);
+
             BuildTitleBar(c);
             content.Children.Add(c.TitleBar);
 
@@ -505,6 +519,7 @@ namespace ELanguageWPF
             line.Background = new SolidColorBrush(Color.FromRgb(232, 232, 232));
             Grid.SetColumnSpan(line, 3);
             bar.Children.Add(line);
+            c.TitleBarLine = line;
 
             ApplyChromeState(c);
             ApplyTitleClip(c);
@@ -5952,9 +5967,8 @@ namespace ELanguageWPF
         {
             m = c.Margin;
             bw = Math.Max(1, U(c, Math.Max(1, c.Prop.Padding)));
-            // 仅边框模式必须把标题栏连同最小化/最大化/关闭按钮一起覆盖，
-            // 否则边框只到标题栏中间，控制按钮会露在磨砂区域外。
-            topBand = c.Prop.Borderless == 0 ? Math.Max(bw, U(c, 36)) : bw;
+            // 标题栏：高度 36 DIP + 顶部 1 DIP 边距，磨砂带要完整盖住它。
+            topBand = c.Prop.Borderless == 0 ? Math.Max(bw, U(c, 37)) : bw;
             outer = new Rect(m, m, Math.Max(1, w - 2 * m), Math.Max(1, h - 2 * m));
             inner = new Rect(m + bw, m + topBand,
                              Math.Max(1, outer.Width - 2 * bw),
@@ -5991,6 +6005,19 @@ namespace ELanguageWPF
             c.FrostRing.Data = ring;
             c.FrostTint.Data = ring;
 
+            bool borderFrost = IsBorderFrost(c);
+
+            // 实体区域模式：标题栏的分隔线不再画（否则会横穿磨砂标题栏），
+            // 改由内容区最上方的「实体区域顶线」承担，只出现在实体区域内。
+            if (c.TitleBarLine != null)
+                c.TitleBarLine.Visibility = borderFrost ? Visibility.Collapsed : Visibility.Visible;
+            if (c.SolidTopLine != null)
+            {
+                c.SolidTopLine.Height = Math.Max(1, U(c, 1));
+                c.SolidTopLine.Margin = new Thickness(innerRadius, topBand, innerRadius, 0);
+                c.SolidTopLine.Visibility = borderFrost ? Visibility.Visible : Visibility.Collapsed;
+            }
+
             // 旧的四条边 Grid 不再参与绘制，但保留尺寸同步（隐藏状态），
             // 方便回退或后续复用到其它模式。
             if (c.FrostFrame != null && c.FrostTintFrame != null)
@@ -6014,6 +6041,42 @@ namespace ELanguageWPF
                 c.FrostTintEdges[0].CornerRadius = topCorner;
                 c.FrostTintEdges[3].CornerRadius = bottomCorner;
             }
+
+            ApplyCanvasClip(c);
+        }
+
+        // 把窗口内容 Canvas 裁到标题栏（实体区域模式则裁到实体区域顶部）以下，
+        // 防止组件边框/阴影从透明标题栏里透出来，形成白色横线。
+        private static void ApplyCanvasClip(Comp c)
+        {
+            if (c == null || c.Canvas == null)
+                return;
+
+            double top = 0;
+            if (c.Prop.Borderless == 0)
+            {
+                if (IsBorderFrost(c) && c.Win != null)
+                {
+                    double m, bw, topBand, sr;
+                    Rect outer, inner;
+                    FrostLayout(c, c.Win.ActualWidth, c.Win.ActualHeight,
+                                out m, out bw, out topBand, out outer, out inner, out sr);
+                    top = topBand;
+                }
+                else
+                {
+                    top = U(c, 37);
+                }
+            }
+
+            double w = c.Canvas.ActualWidth;
+            double h = c.Canvas.ActualHeight;
+            if (top <= 0.1 || w <= 1 || h <= 1 || top >= h)
+            {
+                c.Canvas.Clip = null;
+                return;
+            }
+            c.Canvas.Clip = new RectangleGeometry(new Rect(0, top, w, h - top));
         }
 
         private static void ApplyBackground(Border bg, Comp c, Brush brush, Color border,
@@ -6110,6 +6173,8 @@ namespace ELanguageWPF
         {
             c.Margin = 0;
             c.Skin.Effect = null;
+            if (c.Backdrop != null)
+                c.Backdrop.Effect = null;
             c.Glow.Visibility = Visibility.Collapsed;
 
             // 有 PNG 底图时不叠加任何窗口效果
@@ -6144,7 +6209,12 @@ namespace ELanguageWPF
                     shadow.ShadowDepth = U(c, depth);
                     shadow.Direction = c.Prop.EffectDir;
                     shadow.Opacity = opacity * (alpha / 255.0);
-                    c.Skin.Effect = shadow;
+                    // 投影挂在真正可见的窗口背景上（Skin 是透明的，挂它只会给
+                    // 标题文字/组件描边，窗口本体没有投影）。
+                    if (c.Backdrop != null)
+                        c.Backdrop.Effect = shadow;
+                    else
+                        c.Skin.Effect = shadow;
                     break;
                 }
                 case Const.EF_GLOW:
