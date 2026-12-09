@@ -99,6 +99,9 @@ namespace ELanguageWPF
             public Brush EffectBrush;
             public string EffectKey;
             public DispatcherTimer EffectTimer;
+            // 取色面板的“后台截图”缓存：面板打开前预抓，点击时不再现场截图
+            public BitmapSource PaletteSnapshot;
+            public DispatcherTimer PaletteSnapshotTimer;
             public Grid Root;
             public Canvas Canvas;
             public Grid TitleBar;
@@ -364,6 +367,7 @@ namespace ELanguageWPF
 
             w.Show();
             ScheduleWindowEffect(c);
+            SchedulePaletteSnapshot(c);
             try { w.Activate(); }
             catch { }
             ApplyAero(c);
@@ -379,6 +383,7 @@ namespace ELanguageWPF
                 ApplyFrostGeometry(c);
                 ApplyTitleClip(c);
                 ScheduleWindowEffect(c);
+                SchedulePaletteSnapshot(c);
                 RestartBackdropTimer(c);
             };
             w.DpiChanged += delegate
@@ -2961,6 +2966,27 @@ namespace ELanguageWPF
         // 子窗口宿主里 Popup 的 DPI/屏幕坐标换算不可靠，内嵌覆盖层最稳。
         private static Comp s_openPalette = null;
 
+        private static void SchedulePaletteSnapshot(Comp owner)
+        {
+            if (owner == null || owner.Win == null)
+                return;
+            if (owner.PaletteSnapshotTimer == null)
+            {
+                owner.PaletteSnapshotTimer = new DispatcherTimer();
+                owner.PaletteSnapshotTimer.Interval = TimeSpan.FromMilliseconds(120);
+                owner.PaletteSnapshotTimer.Tick += delegate
+                {
+                    owner.PaletteSnapshotTimer.Stop();
+                    // 有面板开着时不要抓（会把面板自己抓进去）；等关闭后再刷新。
+                    if (s_openPalette != null || !owner.Win.IsVisible)
+                        return;
+                    owner.PaletteSnapshot = CaptureContentBitmap(owner);
+                };
+            }
+            owner.PaletteSnapshotTimer.Stop();
+            owner.PaletteSnapshotTimer.Start();
+        }
+
         private static void ToggleColorPalette(Comp c)
         {
             if (c == null) return;
@@ -2994,7 +3020,17 @@ namespace ELanguageWPF
             // 这会强制整窗重排，正是窗体错误位移/形变的来源。
             // 先抓图时画面上还没有面板，既不用隐藏任何元素，也不用触发布局。
             bool frosted = FrostOn(c);
-            BitmapSource shot = frosted ? CaptureContentBitmap(owner) : null;
+            BitmapSource shot = null;
+            if (frosted)
+            {
+                shot = owner.PaletteSnapshot;
+                if (shot == null)
+                {
+                    // 首次还没有预抓图时才现场抓一次；之后都用后台缓存。
+                    shot = CaptureContentBitmap(owner);
+                    owner.PaletteSnapshot = shot;
+                }
+            }
 
             Border backdrop = new Border();
             backdrop.Background = Brushes.Transparent;
@@ -3105,6 +3141,8 @@ namespace ELanguageWPF
             c.PaletteBackdrop = null;
             if (s_openPalette == c)
                 s_openPalette = null;
+            if (s_comps.TryGetValue(c.OwnerId, out owner))
+                SchedulePaletteSnapshot(owner);
         }
         // 在面板插入窗口之前抓取整块窗口内容。此时画面上还只有窗口本身的元素，
         // 不需要隐藏任何东西，也不触发 UpdateLayout，所以不会引起窗口重排。
@@ -3129,6 +3167,102 @@ namespace ELanguageWPF
             catch (Exception ex)
             {
                 Bridge.Log("palette capture: " + ex.Message);
+                return null;
+            }
+        }
+
+        // 后台截图：用 PrintWindow 直接把窗口已经渲染好的内容读出来，
+        // 不走 WPF 的 RenderTargetBitmap/UpdateLayout，不会在点击面板时触发重排。
+        private static BitmapSource CaptureWindowContentPrint(Comp owner)
+        {
+            try
+            {
+                if (owner == null || owner.Win == null)
+                    return null;
+                IntPtr hwnd = new WindowInteropHelper(owner.Win).Handle;
+                if (hwnd == IntPtr.Zero)
+                    return null;
+
+                RECT r;
+                if (!NativeMethods.GetWindowRect(hwnd, out r))
+                    return null;
+                int w = r.Right - r.Left;
+                int h = r.Bottom - r.Top;
+                if (w < 8 || h < 8)
+                    return null;
+
+                double dpi = 1.0;
+                try { dpi = VisualTreeHelper.GetDpi(owner.Win).DpiScaleX; } catch { }
+                if (dpi <= 0.1)
+                    dpi = 1.0;
+
+                int margin = Math.Max(0, (int)Math.Round(owner.Margin * dpi));
+                int cw = w - margin * 2;
+                int ch = h - margin * 2;
+                if (cw < 4 || ch < 4)
+                    return null;
+
+                using (System.Drawing.Bitmap full = new System.Drawing.Bitmap(w, h,
+                           System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    bool ok;
+                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(full))
+                    {
+                        IntPtr hdc = g.GetHdc();
+                        ok = NativeMethods.PrintWindow(hwnd, hdc, 2);   // PW_RENDERFULLCONTENT
+                        g.ReleaseHdc(hdc);
+                    }
+                    if (!ok)
+                        return null;
+
+                    if (Environment.GetEnvironmentVariable("ELWP_DEBUG_PALETTE") == "1")
+                    {
+                        try
+                        {
+                            full.Save(Path.Combine(Path.GetTempPath(), "ELWP-palette-print.png"),
+                                      System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                        catch { }
+                    }
+
+                    using (System.Drawing.Bitmap crop = full.Clone(
+                               new System.Drawing.Rectangle(margin, margin, cw, ch),
+                               System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                    {
+                        System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, cw, ch);
+                        System.Drawing.Imaging.BitmapData data = crop.LockBits(rect,
+                            System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        byte[] pixels = new byte[data.Stride * ch];
+                        Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+                        crop.UnlockBits(data);
+
+                        // 全透明/全同色通常意味着 PrintWindow 没取到内容，退回 WPF 渲染。
+                        bool anyAlpha = false;
+                        bool same = true;
+                        byte r0 = pixels.Length > 3 ? pixels[0] : (byte)0;
+                        byte g0 = pixels.Length > 3 ? pixels[1] : (byte)0;
+                        byte b0 = pixels.Length > 3 ? pixels[2] : (byte)0;
+                        for (int i = 0; i < pixels.Length; i += 4)
+                        {
+                            if (pixels[i + 3] != 0)
+                                anyAlpha = true;
+                            if (pixels[i] != r0 || pixels[i + 1] != g0 || pixels[i + 2] != b0)
+                                same = false;
+                        }
+                        if (!anyAlpha || same)
+                            return null;
+
+                        BitmapSource src = BitmapSource.Create(cw, ch, 96 * dpi, 96 * dpi,
+                            PixelFormats.Bgra32, null, pixels, data.Stride);
+                        src.Freeze();
+                        return src;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("palette print: " + ex.Message);
                 return null;
             }
         }
@@ -4840,6 +4974,7 @@ namespace ELanguageWPF
                 ApplyWindowGeometry(c);
                 ApplyAero(c);
                 RefreshBackdrop(c);
+                SchedulePaletteSnapshot(c);
             }
             else
             {
@@ -7111,6 +7246,11 @@ namespace ELanguageWPF
                 {
                     c.EffectTimer.Stop();
                     c.EffectTimer = null;
+                }
+                if (c.PaletteSnapshotTimer != null)
+                {
+                    c.PaletteSnapshotTimer.Stop();
+                    c.PaletteSnapshotTimer = null;
                 }
                 if (c.Win != null)
                 {
