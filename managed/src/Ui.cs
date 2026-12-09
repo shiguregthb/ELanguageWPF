@@ -98,6 +98,7 @@ namespace ELanguageWPF
             // 窗口投影/外发光：CPU 生成的“外部阴影图”缓存
             public Brush EffectBrush;
             public string EffectKey;
+            public DispatcherTimer EffectTimer;
             public Grid Root;
             public Canvas Canvas;
             public Grid TitleBar;
@@ -362,6 +363,7 @@ namespace ELanguageWPF
             }
 
             w.Show();
+            ScheduleWindowEffect(c);
             try { w.Activate(); }
             catch { }
             ApplyAero(c);
@@ -376,7 +378,7 @@ namespace ELanguageWPF
             {
                 ApplyFrostGeometry(c);
                 ApplyTitleClip(c);
-                RefreshWindowEffectImage(c);
+                ScheduleWindowEffect(c);
                 RestartBackdropTimer(c);
             };
             w.DpiChanged += delegate
@@ -6237,14 +6239,36 @@ namespace ELanguageWPF
                 c.Tint.Margin = margin;
         }
 
+        // 合并短时间内的多次几何/属性变化，只生成一次特效图。
+        private static void ScheduleWindowEffect(Comp c)
+        {
+            if (c == null || c.Win == null)
+                return;
+            // 普通窗口（无投影/外发光）不排特效任务，避免每次几何变化都起定时器。
+            if (c.Prop.Effect != Const.EF_SHADOW && c.Prop.Effect != Const.EF_GLOW)
+                return;
+            if (c.EffectTimer == null)
+            {
+                c.EffectTimer = new DispatcherTimer();
+                c.EffectTimer.Interval = TimeSpan.FromMilliseconds(50);
+                c.EffectTimer.Tick += delegate
+                {
+                    c.EffectTimer.Stop();
+                    RefreshWindowEffectImage(c);
+                };
+            }
+            c.EffectTimer.Stop();
+            c.EffectTimer.Start();
+        }
+
         // 生成“只画在窗口外”的投影/发光图：
-        // 1) 在 1/4 分辨率画一个圆角矩形剪影（投影按方向/深度偏移，发光不偏移）；
+        // 1) 1/6 分辨率画圆角剪影（投影按方向/深度偏移，发光不偏移）；
         // 2) box blur；
-        // 3) 把窗口自身的圆角区域清成透明。
-        // 结果贴在背景层下面的 Glow 上，只有窗口外面那一圈会被看到。
+        // 3) 用 Region 把窗口自身的圆角区域裁掉，只留外侧。
+        // 图像坐标按“图像→窗口”的实际缩放换算，贴回窗口时不会错位。
         private static void RefreshWindowEffectImage(Comp c)
         {
-            if (c == null || c.Win == null || c.Glow == null)
+            if (c == null || c.Win == null || c.Glow == null || !c.Win.IsVisible)
                 return;
 
             int effect = c.Prop.Effect;
@@ -6298,31 +6322,40 @@ namespace ELanguageWPF
 
         private static BitmapSource BuildWindowEffectImage(Comp c, int width, int height, double dpi)
         {
-            const int div = 4;
-            int sw = Math.Max(2, width / div);
-            int sh = Math.Max(2, height / div);
-            int m = Math.Max(0, (int)Math.Round(c.Margin * dpi / div));
-            int fw = Math.Max(1, sw - 2 * m);
-            int fh = Math.Max(1, sh - 2 * m);
+            const int div = 6;
+            int sw = Math.Max(2, (int)Math.Ceiling(width / (double)div));
+            int sh = Math.Max(2, (int)Math.Ceiling(height / (double)div));
 
-            double radius = U(c, Math.Max(0, c.Prop.Radius)) * dpi / div;
-            radius = Math.Max(0, Math.Min(radius, Math.Min(fw, fh) / 2.0));
+            // 图像会被 Stretch=Fill 拉到窗口大小；所有坐标按这个实际缩放换算，
+            // 保证圆角、边距和阴影偏移贴回窗口时和 Backdrop 完全对齐。
+            double sx = (double)sw / width;
+            double sy = (double)sh / height;
+
+            double marginX = c.Margin * dpi * sx;
+            double marginY = c.Margin * dpi * sy;
+            double fw = Math.Max(1.0, width * sx - 2 * marginX);
+            double fh = Math.Max(1.0, height * sy - 2 * marginY);
+
+            double radiusPx = U(c, Math.Max(0, c.Prop.Radius)) * dpi;
+            double rx = Math.Max(0, Math.Min(radiusPx * sx, fw / 2));
+            double ry = Math.Max(0, Math.Min(radiusPx * sy, fh / 2));
 
             int alpha = (int)Math.Round(
                 Math.Max(0, Math.Min(100, c.Prop.EffectOpacity)) / 100.0 *
                 Math.Max(0, Math.Min(255, c.Prop.EffectAlpha)));
             Color color = ColorOf(c.Prop.EffectColor);
-            int blur = Math.Max(1, (int)Math.Round(
-                Math.Max(1, c.Prop.EffectBlur) * dpi / (div * 1.5)));
 
-            int dx = 0;
-            int dy = 0;
+            double blurPx = Math.Max(1, c.Prop.EffectBlur) * dpi;
+            int blur = Math.Max(1, (int)Math.Round(blurPx * Math.Min(sx, sy) / 1.5));
+
+            double dx = 0;
+            double dy = 0;
             if (c.Prop.Effect == Const.EF_SHADOW)
             {
                 double ang = c.Prop.EffectDir * Math.PI / 180.0;
-                double depth = Math.Max(0, c.Prop.EffectDepth) * dpi / div;
-                dx = (int)Math.Round(Math.Cos(ang) * depth);
-                dy = (int)Math.Round(Math.Sin(ang) * depth);
+                double depth = Math.Max(0, c.Prop.EffectDepth) * dpi;
+                dx = Math.Cos(ang) * depth * sx;
+                dy = Math.Sin(ang) * depth * sy;
             }
 
             try
@@ -6334,7 +6367,7 @@ namespace ELanguageWPF
                     {
                         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                         using (System.Drawing.Drawing2D.GraphicsPath path =
-                               RoundedRectPath(m + dx, m + dy, fw, fh, radius))
+                               RoundedRectPath(marginX + dx, marginY + dy, fw, fh, rx, ry))
                         using (System.Drawing.SolidBrush brush = new System.Drawing.SolidBrush(
                                    System.Drawing.Color.FromArgb((byte)alpha, color.R, color.G, color.B)))
                         {
@@ -6344,59 +6377,52 @@ namespace ELanguageWPF
 
                     BlurBitmap(bmp, blur, false);
 
-                    System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
-                    System.Drawing.Imaging.BitmapData data = bmp.LockBits(rect,
-                        System.Drawing.Imaging.ImageLockMode.ReadOnly,
-                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    byte[] pixels = new byte[data.Stride * sh];
-                    Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-                    bmp.UnlockBits(data);
-
-                    // 窗口内部（按窗口自身的圆角形状）逐像素清透明：
-                    // 阴影/发光沿圆角外侧走，四角不会多出方角，也不会留黑块。
-                    using (System.Drawing.Drawing2D.GraphicsPath frame =
-                           RoundedRectPath(m, m, fw, fh, radius))
+                    using (System.Drawing.Bitmap masked = new System.Drawing.Bitmap(sw, sh,
+                               System.Drawing.Imaging.PixelFormat.Format32bppArgb))
                     {
-                        for (int y = 0; y < sh; y++)
+                        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(masked))
                         {
-                            int row = y * data.Stride;
-                            for (int x = 0; x < sw; x++)
+                            g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                            using (System.Drawing.Drawing2D.GraphicsPath frame =
+                                   RoundedRectPath(marginX, marginY, fw, fh, rx, ry))
+                            using (System.Drawing.Region outside =
+                                   new System.Drawing.Region(
+                                       new System.Drawing.RectangleF(0, 0, sw, sh)))
                             {
-                                if (!frame.IsVisible(x + 0.5f, y + 0.5f))
-                                    continue;
-                                int o = row + x * 4;
-                                pixels[o] = 0;
-                                pixels[o + 1] = 0;
-                                pixels[o + 2] = 0;
-                                pixels[o + 3] = 0;
+                                using (System.Drawing.Region inside =
+                                       new System.Drawing.Region(frame))
+                                {
+                                    outside.Exclude(inside);
+                                }
+                                g.SetClip(outside, System.Drawing.Drawing2D.CombineMode.Replace);
+                                g.DrawImageUnscaled(bmp, 0, 0);
                             }
                         }
-                    }
 
-                    if (Environment.GetEnvironmentVariable("ELWP_DEBUG_EFFECT_IMAGE") == "1")
-                    {
-                        try
+                        System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
+                        System.Drawing.Imaging.BitmapData data = masked.LockBits(rect,
+                            System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        byte[] pixels = new byte[data.Stride * sh];
+                        Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+                        masked.UnlockBits(data);
+
+                        if (Environment.GetEnvironmentVariable("ELWP_DEBUG_EFFECT_IMAGE") == "1")
                         {
-                            using (System.Drawing.Bitmap dbg = new System.Drawing.Bitmap(sw, sh,
-                                       System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                            try
                             {
-                                System.Drawing.Rectangle dr = new System.Drawing.Rectangle(0, 0, sw, sh);
-                                System.Drawing.Imaging.BitmapData dd = dbg.LockBits(dr,
-                                    System.Drawing.Imaging.ImageLockMode.WriteOnly,
-                                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                                Marshal.Copy(pixels, 0, dd.Scan0, pixels.Length);
-                                dbg.UnlockBits(dd);
-                                dbg.Save(Path.Combine(Path.GetTempPath(), "ELWP-effect-debug.png"),
-                                         System.Drawing.Imaging.ImageFormat.Png);
+                                masked.Save(Path.Combine(Path.GetTempPath(),
+                                            "ELWP-effect-debug.png"),
+                                            System.Drawing.Imaging.ImageFormat.Png);
                             }
+                            catch { }
                         }
-                        catch { }
-                    }
 
-                    BitmapSource src = BitmapSource.Create(sw, sh, 96, 96,
-                        PixelFormats.Bgra32, null, pixels, data.Stride);
-                    src.Freeze();
-                    return src;
+                        BitmapSource src = BitmapSource.Create(sw, sh, 96, 96,
+                            PixelFormats.Bgra32, null, pixels, data.Stride);
+                        src.Freeze();
+                        return src;
+                    }
                 }
             }
             catch (Exception ex)
@@ -6407,19 +6433,21 @@ namespace ELanguageWPF
         }
 
         private static System.Drawing.Drawing2D.GraphicsPath RoundedRectPath(
-            int x, int y, int w, int h, double r)
+            double x, double y, double w, double h, double rx, double ry)
         {
             System.Drawing.Drawing2D.GraphicsPath path = new System.Drawing.Drawing2D.GraphicsPath();
-            if (r <= 0.5)
+            if (rx <= 0.5 && ry <= 0.5)
             {
-                path.AddRectangle(new System.Drawing.Rectangle(x, y, w, h));
+                path.AddRectangle(new System.Drawing.RectangleF(
+                    (float)x, (float)y, (float)w, (float)h));
                 return path;
             }
-            float d = (float)Math.Min(r * 2, Math.Min(w, h));
-            path.AddArc(x, y, d, d, 180, 90);
-            path.AddArc(x + w - d, y, d, d, 270, 90);
-            path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
-            path.AddArc(x, y + h - d, d, d, 90, 90);
+            float dX = (float)Math.Min(rx * 2, w);
+            float dY = (float)Math.Min(ry * 2, h);
+            path.AddArc((float)x, (float)y, dX, dY, 180, 90);
+            path.AddArc((float)(x + w - dX), (float)y, dX, dY, 270, 90);
+            path.AddArc((float)(x + w - dX), (float)(y + h - dY), dX, dY, 0, 90);
+            path.AddArc((float)x, (float)(y + h - dY), dX, dY, 90, 90);
             path.CloseFigure();
             return path;
         }
@@ -6885,7 +6913,7 @@ namespace ELanguageWPF
             c.Win.Width = Math.Max(1, w / s + 2 * c.Margin);
             c.Win.Height = Math.Max(1, h / s + 2 * c.Margin);
             ApplyFrostGeometry(c);
-            RefreshWindowEffectImage(c);
+            ScheduleWindowEffect(c);
 
             foreach (Comp child in s_comps.Values)
             {
@@ -6952,7 +6980,10 @@ namespace ELanguageWPF
             if (c.Kind == Const.K_WINDOW)
             {
                 if (c.Visible)
+                {
                     c.Win.Show();
+                    ScheduleWindowEffect(c);
+                }
                 else
                     c.Win.Hide();
             }
@@ -7016,6 +7047,11 @@ namespace ELanguageWPF
 
             if (c.Kind == Const.K_WINDOW)
             {
+                if (c.EffectTimer != null)
+                {
+                    c.EffectTimer.Stop();
+                    c.EffectTimer = null;
+                }
                 if (c.Win != null)
                 {
                     c.CloseRequested = true;
