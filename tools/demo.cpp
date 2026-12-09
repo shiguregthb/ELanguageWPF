@@ -898,6 +898,8 @@ int main(int argc, char** argv)
         {
             SetTextProp(37, g_units[1], 1, "名称:120,类型:80,说明:220");
             SetIntProp(37, g_units[1], 35, (int)RGB(232, 240, 250));   // 交替背景色
+            SetBoolProp(37, g_units[1], 36, TRUE);                     // 可编辑
+            SetBoolProp(37, g_units[1], 37, TRUE);                     // 显示行号
             PLIB_DATA_TYPE_INFO tt = &g_lib->m_pDataType[37];
             MDATA_INF targs[3];
             MDATA_INF tret;

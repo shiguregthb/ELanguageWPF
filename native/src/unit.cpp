@@ -9,6 +9,9 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <vector>
+#include <string>
+#include <algorithm>
 
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "comdlg32.lib")
@@ -997,6 +1000,8 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.listSelected = 0;
         u->prop.viewMode = 1;
         u->prop.tableAltBg = RGB(247, 247, 247);
+        u->prop.tableEditable = 0;
+        u->prop.tableRowNo = 0;
         CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "名称\t说明\n项目一\t示例\n项目二\t示例");
         CopyGbk(u->prop.viewColumns, sizeof(u->prop.viewColumns), "名称:160,说明:260");
         break;
@@ -2088,6 +2093,8 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 33: return P_LABEL_FROST;
         case 34: return P_FROST_BLUR;
         case 35: return P_TABLE_ALT_BG;
+        case 36: return P_TABLE_EDITABLE;
+        case 37: return P_TABLE_ROWNO;
         }
         break;
     case K_POPUP:
@@ -2275,6 +2282,8 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_VIEW_COLUMNS:   v->m_szText = u->prop.viewColumns; return TRUE;
     case P_VIEW_MODE:      v->m_int = u->prop.viewMode; return TRUE;
     case P_TABLE_ALT_BG:   v->m_clr = u->prop.tableAltBg; return TRUE;
+    case P_TABLE_EDITABLE: v->m_int = u->prop.tableEditable; return TRUE;
+    case P_TABLE_ROWNO:    v->m_int = u->prop.tableRowNo; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -4064,6 +4073,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_VIEW_MODE:     u->prop.viewMode = v->m_int; ival = u->prop.viewMode; break;
     case P_TABLE_ALT_BG:  u->prop.tableAltBg = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_TABLE_EDITABLE: u->prop.tableEditable = v->m_bool ? 1 : 0; ival = u->prop.tableEditable; break;
+    case P_TABLE_ROWNO:    u->prop.tableRowNo = v->m_bool ? 1 : 0; ival = u->prop.tableRowNo; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;
@@ -8792,8 +8803,91 @@ extern "C" void __cdecl Cmd_TableFind(PMDATA_INF pRet, INT nArgCount, PMDATA_INF
     pRet->m_dtDataType = SDT_INT;
 }
 
-extern "C" void __cdecl Cmd_GetViewColumnCount(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+extern "C" void __cdecl Cmd_TableGetCell(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
+    CUnit* u = UnitFromArg(pArgInf);
+    INT row = (nArgCount > 1) ? pArgInf[1].m_int : 0;
+    INT col = (nArgCount > 2) ? pArgInf[2].m_int : 0;
+    char cell[512] = { 0 };
+    if (u && u->kind == K_TABLE)
+        TableCell(u, row, col, cell, sizeof(cell));
+    pRet->m_pText = CloneGbkText(cell);
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_TableSetCell(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_TABLE || nArgCount < 4 || u->viewDataFile[0]) return;
+    INT row = pArgInf[1].m_int;
+    INT col = pArgInf[2].m_int;
+    const char* value = pArgInf[3].m_pText ? pArgInf[3].m_pText : "";
+    static char lines[256][512];
+    INT count = ListSplit(u, lines, 256);
+    if (row < 0 || row >= count) return;
+    char cells[64][256];
+    INT cellCount = 0;
+    char* p = lines[row];
+    while (p && *p && cellCount < 64)
+    {
+        char* next = strchr(p, '\t');
+        if (next) *next = 0;
+        CopyGbk(cells[cellCount++], sizeof(cells[0]), p);
+        p = next ? next + 1 : NULL;
+    }
+    if (col < 0 || col >= cellCount) return;
+    CopyGbk(cells[col], sizeof(cells[0]), value);
+    lines[row][0] = 0;
+    size_t pos = 0;
+    for (INT i = 0; i < cellCount; i++)
+    {
+        size_t n = strlen(cells[i]);
+        if (pos + n + 2 >= sizeof(lines[0])) break;
+        if (i > 0) lines[row][pos++] = '\t';
+        memcpy(lines[row] + pos, cells[i], n);
+        pos += n;
+        lines[row][pos] = 0;
+    }
+    ListJoin(u, lines, count);
+    ListChanged(u);
+}
+
+extern "C" void __cdecl Cmd_TableSort(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_TABLE || u->viewDataFile[0]) return;
+    INT col = (nArgCount > 1) ? pArgInf[1].m_int : 0;
+    BOOL asc = (nArgCount > 2) ? (pArgInf[2].m_bool != 0) : TRUE;
+    static char lines[256][512];
+    INT count = ListSplit(u, lines, 256);
+    std::vector<std::string> v;
+    for (INT i = 0; i < count; i++) v.push_back(lines[i]);
+    std::stable_sort(v.begin(), v.end(), [u, col, asc](const std::string& a, const std::string& b)
+    {
+        char ca[256] = { 0 }, cb[256] = { 0 };
+        const char* pa = a.c_str();
+        const char* pb = b.c_str();
+        for (INT i = 0; i < col; i++)
+        {
+            pa = pa ? strchr(pa, '\t') : NULL;
+            pb = pb ? strchr(pb, '\t') : NULL;
+            if (pa) pa++;
+            if (pb) pb++;
+        }
+        if (pa) { const char* e = strchr(pa, '\t'); size_t n = e ? (size_t)(e - pa) : strlen(pa); if (n > 255) n = 255; memcpy(ca, pa, n); }
+        if (pb) { const char* e = strchr(pb, '\t'); size_t n = e ? (size_t)(e - pb) : strlen(pb); if (n > 255) n = 255; memcpy(cb, pb, n); }
+        int r = strcmp(ca, cb);
+        return asc ? (r < 0) : (r > 0);
+    });
+    for (INT i = 0; i < count; i++)
+        CopyGbk(lines[i], sizeof(lines[i]), v[i].c_str());
+    ListJoin(u, lines, count);
+    ListChanged(u);
+}
+
+extern "C" void __cdecl Cmd_GetViewColumnCount(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf){
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     VIEWCOL cols[128];

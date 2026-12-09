@@ -721,6 +721,53 @@ static void TestListView(PLIB_INFO li, HWND parent)
     DestroyWindow((HWND)h);
     Pump(30);
 }
+static void TestTable(PLIB_INFO li, HWND parent)
+{
+    printf("== table cell commands ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[37];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!create || !notify) { Fail("table interface"); return; }
+    HUNIT h = create(NULL, 0, 0, parent, 958, NULL, 20, 20, 200, 120, 1, 958, NULL, TRUE);
+    if (!h) { Fail("table create"); return; }
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"b\t2\na\t1";
+    notify(h, 0, &v, NULL);
+
+    MDATA_INF args[4];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 958;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[22]](&ret, 3, args);      // 取单元格
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "b") != 0) Fail("table get cell");
+    if (ret.m_pText) free(ret.m_pText);
+
+    args[3].m_pText = (LPTSTR)"c";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[23]](&ret, 4, args);      // 置单元格
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[22]](&ret, 3, args);
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "c") != 0) Fail("table set cell");
+    if (ret.m_pText) free(ret.m_pText);
+
+    args[1].m_int = 0;
+    args[2].m_bool = TRUE;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[24]](&ret, 3, args);      // 排序
+    args[1].m_int = 0;
+    args[2].m_int = 0;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[22]](&ret, 3, args);
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "a") != 0) Fail("table sort");
+    if (ret.m_pText) free(ret.m_pText);
+
+    DestroyWindow((HWND)h);
+    Pump(30);
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -1213,6 +1260,7 @@ int main(int argc, char** argv)
     TestLoading(li, parent);
     TestListBox(li, parent);
     TestListView(li, parent);
+    TestTable(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

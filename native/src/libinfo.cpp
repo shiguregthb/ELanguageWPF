@@ -104,6 +104,9 @@ extern "C" void __cdecl Cmd_TableFilter(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableClearFilter(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableMatch(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableFind(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableGetCell(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableSetCell(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableSort(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -761,7 +764,9 @@ static UNIT_PROPERTY s_viewProps[] =
     ATTACHED_LAYOUT_PROPS,
     { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     FROST_PROPS,
-    { _WT("交替背景色"), _WT("altRowColor"), _WT("数据表格奇数行背景"), UD_COLOR, _PROP_OS(OS_ALL), NULL }
+    { _WT("交替背景色"), _WT("altRowColor"), _WT("数据表格奇数行背景"), UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("可编辑"), _WT("editable"), _WT("数据表格允许双击编辑单元格"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示行号"), _WT("showRowNo"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL }
 };
 
 static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
@@ -1216,6 +1221,22 @@ static ARG_INFO s_tableFindArgs[] =
     { _WT("起始行"), _WT("从 0 开始"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
     { _WT("列"), _WT("-1=所有列"), 0, 0, SDT_INT, -1, AS_HAS_DEFAULT_VALUE },
 };
+static ARG_INFO s_rowColArgs[] =
+{
+    { _WT("行"), _WT("行索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("列"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+};
+static ARG_INFO s_rowColTextArgs[] =
+{
+    { _WT("行"), _WT("行索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("列"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("文本"), _WT("单元格文本"), 0, 0, SDT_TEXT, 0, 0 },
+};
+static ARG_INFO s_sortArgs[] =
+{
+    { _WT("列"), _WT("排序列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("升序"), _WT("真=升序 假=降序"), 0, 0, SDT_BOOL, 1, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_indexBinArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1357,6 +1378,9 @@ static CMD_INFO s_cmds[] =
     { _WT("取消筛选"), _WT("TableClearFilter"), _WT("清除数据表格筛选"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("匹配"), _WT("TableMatch"), _WT("在指定列查找值：模式 0=精确 1=包含；返回行索引或 -1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_tableMatchArgs },
     { _WT("查找"), _WT("TableFind"), _WT("从起始行查找文本；列=-1 时查所有列；返回行索引或 -1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_tableFindArgs },
+    { _WT("取单元格文本"), _WT("TableGetCell"), _WT("返回指定行/列单元格文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_rowColArgs },
+    { _WT("置单元格文本"), _WT("TableSetCell"), _WT("设置指定行/列单元格文本（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 3, s_rowColTextArgs },
+    { _WT("排序"), _WT("TableSort"), _WT("按列排序：参数 2 真=升序 假=降序（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_sortArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1491,6 +1515,9 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TableClearFilter,
     Cmd_TableMatch,
     Cmd_TableFind,
+    Cmd_TableGetCell,
+    Cmd_TableSetCell,
+    Cmd_TableSort,
 };
 
 static const char* const s_cmdNames[] =
@@ -1625,6 +1652,9 @@ static const char* const s_cmdNames[] =
     "Cmd_TableClearFilter",
     "Cmd_TableMatch",
     "Cmd_TableFind",
+    "Cmd_TableGetCell",
+    "Cmd_TableSetCell",
+    "Cmd_TableSort",
     NULL,
 };
 
@@ -1665,7 +1695,7 @@ static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
-static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129 };
+static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1964,15 +1994,15 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示"),
         17, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
         1, s_listEvents,
-        44, s_viewProps,
+        46, s_viewProps,
         Interface_ListView,
         0, NULL,
     },
     {
         _WT("WPF数据表格"), _WT("WpfTable"), _WT("只读多列数据表格，支持虚表导入/列管理/统计筛选"),
-        22, s_tableCmdIdx, LDT_WIN_UNIT, 1038,
+        25, s_tableCmdIdx, LDT_WIN_UNIT, 1038,
         1, s_listEvents,
-        44, s_viewProps,
+        46, s_viewProps,
         Interface_Table,
         0, NULL,
     },

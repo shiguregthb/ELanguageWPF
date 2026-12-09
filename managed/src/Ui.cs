@@ -3179,11 +3179,13 @@ namespace ELanguageWPF
 
             DataGrid dg = new DataGrid();
             dg.AutoGenerateColumns = false;
-            dg.IsReadOnly = true;
+            dg.IsReadOnly = c.Prop.TableEditable == 0;
             dg.CanUserAddRows = false;
             dg.CanUserDeleteRows = false;
             dg.CanUserResizeColumns = false;
-            dg.HeadersVisibility = DataGridHeadersVisibility.Column;
+            dg.HeadersVisibility = c.Prop.TableRowNo != 0
+                ? DataGridHeadersVisibility.All
+                : DataGridHeadersVisibility.Column;
             dg.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
             dg.Background = Brushes.Transparent;
             dg.BorderThickness = new Thickness(0);
@@ -3209,6 +3211,25 @@ namespace ELanguageWPF
                 dg.Columns.Add(col);
             }
             dg.ItemsSource = data;
+            dg.LoadingRow += delegate(object sender, DataGridRowEventArgs e)
+            {
+                if (c.Prop.TableRowNo != 0)
+                    e.Row.Header = (e.Row.GetIndex() + 1).ToString();
+            };
+            dg.CellEditEnding += delegate(object sender, DataGridCellEditEndingEventArgs e)
+            {
+                if (e.Row.Item is ViewRow)
+                {
+                    ViewRow row = (ViewRow)e.Row.Item;
+                    int ci = e.Column.DisplayIndex;
+                    TextBox tb = e.EditingElement as TextBox;
+                    if (tb != null && ci >= 0 && ci < row.Cells.Length)
+                    {
+                        row.Cells[ci] = tb.Text;
+                        row.Text = string.Join("    ", row.Cells);
+                    }
+                }
+            };
             if (data.Count > 0)
                 dg.SelectedIndex = Math.Max(-1, Math.Min(data.Count - 1, c.Prop.ListSelected));
             dg.SelectionChanged += delegate
@@ -5630,6 +5651,8 @@ namespace ELanguageWPF
                 case Const.P_VIEW_COLUMNS:   CopyString(ref c.Prop.ViewColumns, text); break;
                 case Const.P_VIEW_MODE:      c.Prop.ViewMode = cmd.IntValue; break;
                 case Const.P_TABLE_ALT_BG:   c.Prop.TableAltBg = (uint)cmd.IntValue; break;
+                case Const.P_TABLE_EDITABLE: c.Prop.TableEditable = cmd.IntValue; break;
+                case Const.P_TABLE_ROWNO:    c.Prop.TableRowNo = cmd.IntValue; break;
                 case Const.P_TABLE_FILTER:
                     c.TableFilterKey = "";
                     c.TableFilterCol = -1;

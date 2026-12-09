@@ -395,6 +395,8 @@ namespace ELanguageWPF
         public byte[] ViewColumns;
         public int ViewMode;
         public uint TableAltBg;
+        public int TableEditable;
+        public int TableRowNo;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -659,6 +661,8 @@ namespace ELanguageWPF
         public const int P_VIEW_IMPORT = 181;
         public const int P_TABLE_ALT_BG = 182;
         public const int P_TABLE_FILTER = 183;
+        public const int P_TABLE_EDITABLE = 184;
+        public const int P_TABLE_ROWNO = 185;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 38
+#define ELWP_BLOB_VERSION 39
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        175
+#define ELWP_BUILD        176
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -270,7 +270,9 @@ enum ELWP_PROP
     P_VIEW_MODE       = 180,
     P_VIEW_IMPORT     = 181,
     P_TABLE_ALT_BG    = 182,
-    P_TABLE_FILTER    = 183
+    P_TABLE_FILTER    = 183,
+    P_TABLE_EDITABLE  = 184,
+    P_TABLE_ROWNO     = 185
 };
 
 enum ELWP_EFFECT
@@ -513,6 +515,10 @@ struct UnitBlob
 
     // ---- v38：数据表格 ----
     COLORREF tableAltBg;        // 行交替背景色
+
+    // ---- v39：数据表格编辑/行号 ----
+    INT      tableEditable;
+    INT      tableRowNo;
 };
 #pragma pack(pop)
 
