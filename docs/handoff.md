@@ -1,4 +1,4 @@
-# 会话交接（build 182）
+# 会话交接（build 183）
 
 > 新会话直接读本文件 + `docs/status.md` + `docs/components.md` 即可继续。
 > 本文件只记录“当前状态 / 约定 / 下一步”，详细历史看 `git log` 与 `docs/progress.md`。
@@ -9,10 +9,10 @@
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
 | 分支 | `20261209` |
-| 构建号 | **0.1.0.182** |
+| 构建号 | **0.1.0.183** |
 | 类型/命令 | **42 类型 / 177 命令** |
 | 属性块 | **v41** |
-| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll`，均 182） |
+| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll`，均 183） |
 | IDE 复测 | 待用户完全重启易语言后验证 |
 
 已实现 kind 0–41：
@@ -49,7 +49,7 @@
   超出部分不随工程保存。
 - 验证：`demo bind` 1000 行、5 条/页、200 页、WPF 点击下一页；`fnesim` TestLargeDataSet 1000 行/第 10 页。
 
-## 2.1 本轮完成：D06–D08 对话框（build 182）
+## 2.1 本轮完成：D06–D08 对话框 + 超时（build 182–183）
 
 - 新增 7 个全局命令（不新增类型）：
   `WPF信息框` / `WPF警告框` / `WPF错误框` / `WPF询问框` /
@@ -58,10 +58,13 @@
 - WPF 桥可用：WPF 线程弹 `MessageBox` / `OpenFileDialog` / `SaveFileDialog` / `FolderBrowserDialog`；
   原生回退：`MessageBoxW` / `GetOpenFileNameW` / `GetSaveFileNameW` / `SHBrowseForFolderW`。
 - `ELWP_TEST_DIALOG=1` 自动返回默认结果，供 `fnesim` 无人值守测试。
-- 验证：`fnetest` 42/177、`fnesim` TestDialogs、`smoke` PASS；WPF 消息框链路手工验证返回 1。
+- build 183 增加消息框 `超时` 参数（毫秒，0=不超时）：到点自动关闭并返回 2（取消）。
+  WPF 用自绘模态窗口 + `DispatcherTimer`；原生回退用 `MessageBoxTimeoutW` 并按实际耗时兜底。
+- 验证：`fnetest` 42/177、`fnesim` TestDialogs、`smoke` PASS；`demo dialog` WPF/原生超时均返回 2。
 
 ### 近期完成（倒序）
 
+- build 183 消息框超时自动取消（WPF 自绘定时弹窗 + 原生 MessageBoxTimeoutW）
 - build 182 D06–D08 对话框全局命令（WPF 同步弹窗 + 原生回退）
 - build 181 C07 数据绑定 + C08 虚拟化列表（绑定/分页联动/1000 行）
 - build 180 C06 `WPF数据集合`（行列/单元格/增删改/排序）
@@ -97,7 +100,7 @@ M2（C01–C08）已完成；M3 已完成 D06/D07/D08。建议下一项：
 
 ## 5. 待办 / 已知问题
 
-1. 用户在易语言中复测 build 182：数据绑定（列表/表格/分页条）、1000 行翻页、WPF 分页条点击、`数据源ID/分页条ID` 设计期绑定；`WPF信息框` / `WPF打开文件` / `WPF选择文件夹`。
+1. 用户在易语言中复测 build 183：数据绑定（列表/表格/分页条）、1000 行翻页、WPF 分页条点击、`数据源ID/分页条ID` 设计期绑定；`WPF信息框` 超时自动取消 / `WPF打开文件` / `WPF选择文件夹`。
 2. 绑定单向：表格 `置单元格文本/排序` 不写回数据集合；分页条只联动显式绑定它的视图。
 3. 绑定视图的 `项目` 文本是当前页预览（原生回退用），不是全量数据。
 4. 数据集合超出属性块 4096 字节的运行期行不随工程保存。

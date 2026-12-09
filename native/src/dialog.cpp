@@ -109,8 +109,26 @@ static void PutUtf8(char* dst, size_t cap, const std::string& s)
     dst[n] = 0;
 }
 
-static INT RunMessage(INT type, INT buttons, INT n, PMDATA_INF a)
+typedef INT (WINAPI *PFN_MSGBOX_TIMEOUT)(HWND, LPCWSTR, LPCWSTR, UINT, WORD, DWORD);
+
+static PFN_MSGBOX_TIMEOUT GetMessageBoxTimeout()
 {
+    static PFN_MSGBOX_TIMEOUT fn = NULL;
+    static BOOL tried = FALSE;
+    if (!tried)
+    {
+        tried = TRUE;
+        HMODULE user32 = GetModuleHandleA("user32.dll");
+        if (user32 != NULL)
+            fn = (PFN_MSGBOX_TIMEOUT)GetProcAddress(user32, "MessageBoxTimeoutW");
+    }
+    return fn;
+}
+
+static INT RunMessage(INT type, INT buttons, INT timeout, INT n, PMDATA_INF a)
+{
+    if (timeout < 0)
+        timeout = 0;
     if (DialogTestMode())
         return type == 3 ? 6 : 1;   // 询问框默认按“是”
 
@@ -122,6 +140,7 @@ static INT RunMessage(INT type, INT buttons, INT n, PMDATA_INF a)
     ZeroMemory(&req, sizeof(req));
     req.type = type;
     req.buttons = buttons;
+    req.timeout = timeout;
     PutUtf8(req.title, sizeof(req.title), ToUtf8(title));
     PutUtf8(req.text, sizeof(req.text), ToUtf8(text));
     if (BridgeShowDialog(&req))
@@ -136,6 +155,23 @@ static INT RunMessage(INT type, INT buttons, INT n, PMDATA_INF a)
     if (buttons == 1) flags |= MB_YESNO;
     else if (buttons == 2) flags |= MB_YESNOCANCEL;
     else flags |= MB_OK;
+
+    // Win32 MessageBox 没有超时参数；用 user32 的 MessageBoxTimeoutW（存在则用）。
+    if (timeout > 0)
+    {
+        PFN_MSGBOX_TIMEOUT fn = GetMessageBoxTimeout();
+        if (fn != NULL)
+        {
+            DWORD start = GetTickCount();
+            INT r = fn(NULL, ToWide(text).c_str(), ToWide(title).c_str(), flags, 0, (DWORD)timeout);
+            DWORD elapsed = GetTickCount() - start;
+            // MessageBoxTimeoutW 的超时返回值随版本不同（0 / 32000 / 默认按钮）；
+            // 用实际耗时兜底：到达超时时间一律按“取消”返回。
+            if (r == 0 || r == 32000 || elapsed >= (DWORD)timeout)
+                return 2;
+            return r;
+        }
+    }
 
     return (INT)MessageBoxW(NULL, ToWide(text).c_str(), ToWide(title).c_str(), flags);
 }
@@ -230,26 +266,30 @@ static std::string RunFileDialog(INT type, INT n, PMDATA_INF a)
 
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    pRet->m_int = RunMessage(0, 0, n, a);
+    INT timeout = (n > 2 && a != NULL) ? a[2].m_int : 0;
+    pRet->m_int = RunMessage(0, 0, timeout, n, a);
     pRet->m_dtDataType = SDT_INT;
 }
 
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    pRet->m_int = RunMessage(1, 0, n, a);
+    INT timeout = (n > 2 && a != NULL) ? a[2].m_int : 0;
+    pRet->m_int = RunMessage(1, 0, timeout, n, a);
     pRet->m_dtDataType = SDT_INT;
 }
 
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    pRet->m_int = RunMessage(2, 0, n, a);
+    INT timeout = (n > 2 && a != NULL) ? a[2].m_int : 0;
+    pRet->m_int = RunMessage(2, 0, timeout, n, a);
     pRet->m_dtDataType = SDT_INT;
 }
 
 extern "C" void __cdecl Cmd_WpfQuestion(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
     INT buttons = (n > 2 && a != NULL) ? a[2].m_int : 0;
-    pRet->m_int = RunMessage(3, buttons, n, a);
+    INT timeout = (n > 3 && a != NULL) ? a[3].m_int : 0;
+    pRet->m_int = RunMessage(3, buttons, timeout, n, a);
     pRet->m_dtDataType = SDT_INT;
 }
 

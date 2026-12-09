@@ -1240,12 +1240,14 @@ static ARG_INFO s_dialogMsgArgs[] =
 {
     { _WT("内容"), _WT("消息框正文"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("标题"), _WT("消息框标题；不填用默认标题"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("超时"), _WT("毫秒；0=不超时，到点自动关闭并返回 2（取消）"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
 static ARG_INFO s_dialogQuestionArgs[] =
 {
     { _WT("内容"), _WT("询问框正文"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("标题"), _WT("询问框标题；不填用默认标题"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
     { _WT("按钮"), _WT("0=确定 1=是/否 2=是/否/取消"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("超时"), _WT("毫秒；0=不超时，到点自动关闭并返回 2（取消）"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
 static ARG_INFO s_openFileArgs[] =
 {
@@ -1533,10 +1535,10 @@ static CMD_INFO s_cmds[] =
     { _WT("刷新绑定"), _WT("RefreshBinding"), _WT("立即从数据集合重新读取行/列；返回视图行数或分页条总条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("解除绑定"), _WT("UnbindDataSet"), _WT("解除与数据集合/分页条的绑定，并清空绑定视图的虚拟数据"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取绑定数据源"), _WT("GetBindSource"), _WT("返回当前绑定的数据集合句柄；未绑定返回 0"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF信息框"), _WT("WpfInfo"), _WT("弹出信息框；返回 1=确定"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 2, s_dialogMsgArgs },
-    { _WT("WPF警告框"), _WT("WpfWarning"), _WT("弹出警告框；返回 1=确定"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 2, s_dialogMsgArgs },
-    { _WT("WPF错误框"), _WT("WpfError"), _WT("弹出错误框；返回 1=确定"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 2, s_dialogMsgArgs },
-    { _WT("WPF询问框"), _WT("WpfQuestion"), _WT("弹出询问框；按钮 0=确定 1=是/否 2=是/否/取消；返回 1 确定 / 2 取消 / 6 是 / 7 否"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogQuestionArgs },
+    { _WT("WPF信息框"), _WT("WpfInfo"), _WT("弹出信息框；返回 1=确定；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
+    { _WT("WPF警告框"), _WT("WpfWarning"), _WT("弹出警告框；返回 1=确定；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
+    { _WT("WPF错误框"), _WT("WpfError"), _WT("弹出错误框；返回 1=确定；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
+    { _WT("WPF询问框"), _WT("WpfQuestion"), _WT("弹出询问框；按钮 0=确定 1=是/否 2=是/否/取消；返回 1 确定 / 2 取消 / 6 是 / 7 否；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 4, s_dialogQuestionArgs },
     { _WT("WPF打开文件"), _WT("WpfOpenFile"), _WT("打开文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_openFileArgs },
     { _WT("WPF保存文件"), _WT("WpfSaveFile"), _WT("保存文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_saveFileArgs },
     { _WT("WPF选择文件夹"), _WT("WpfSelectFolder"), _WT("选择文件夹对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_folderArgs },

@@ -1,3 +1,21 @@
+## 2026-12-10 · build 183：消息框超时自动取消
+
+- `WPF信息框` / `WPF警告框` / `WPF错误框` 增加第 3 参数 `超时`（毫秒）；
+- `WPF询问框` 增加第 4 参数 `超时`（毫秒）；
+- `超时` 0=不启用；到点自动关闭并返回 **2（取消）**；
+- WPF 侧：`MessageBox` 没有超时参数，改用自绘 WPF 模态窗口（图标/正文/按钮）+ `DispatcherTimer`；
+- 原生回退：`MessageBoxTimeoutW`（user32 未文档化 API），并用实际耗时兜底映射为 2；
+- `DialogRequest` 增加 `timeout` 字段，原生/托管结构体同步；
+- 修复 C# 匿名方法不能捕获 `ref` 参数的问题（`ShowTimedMessage` 改为按值接收并返回结果）。
+
+### 验证
+
+- `fnetest` 42 类型 / 177 命令 PASS；
+- `fnesim` TestDialogs（带超时参数）PASS；
+- `smoke` PASS；
+- `demo dialog`：WPF 超时 1 秒返回 2；设置 `ELWP_NO_WPF=1` 后原生回退同样返回 2；
+- 构建号 183，属性块仍 v41。
+
 ## 2026-12-10 · build 182：D06 消息框 / D07 文件对话框 / D08 文件夹选择
 
 - 新增 7 个全局命令（不新增组件类型）：

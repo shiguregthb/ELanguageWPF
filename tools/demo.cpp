@@ -385,6 +385,7 @@ int main(int argc, char** argv)
     BOOL bindMode = (lstrcmpA(mode, "bind") == 0);
     BOOL bindNativeMode = (lstrcmpA(mode, "bindnative") == 0);
     if (bindNativeMode) { nativeOnly = TRUE; bindMode = TRUE; }
+    BOOL dialogMode = (lstrcmpA(mode, "dialog") == 0);
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -1133,6 +1134,22 @@ int main(int argc, char** argv)
 
             SetTextProp(16, g_units[4], 0, "数据绑定：WPF数据集合 1000 行 → 数据表格 + 分页条（每页 5 条，虚拟化）");
         }
+    }
+    else if (dialogMode)
+    {
+        // D06 消息框：超时 1 秒自动关闭，验证“超时自动取消”返回 2。
+        Make(0, host, 40, 40, 520, 320, 101, design);
+        Pump(500);
+
+        MDATA_INF dargs[3];
+        MDATA_INF dret;
+        ZeroMemory(dargs, sizeof(dargs));
+        dargs[0].m_pText = (LPTSTR)"这条消息 1 秒后自动关闭";
+        dargs[1].m_pText = (LPTSTR)"WPF 超时消息框";
+        dargs[2].m_int = 1000;
+        ZeroMemory(&dret, sizeof(dret));
+        g_lib->m_pCmdsFunc[170](&dret, 3, dargs);          // WPF信息框(超时 1000ms)
+        printf("dialog timeout result: %d\n", dret.m_int);
     }
     else if (listMode)
     {
@@ -2110,7 +2127,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);

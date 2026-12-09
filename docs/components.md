@@ -1,4 +1,4 @@
-# 组件规格（build 182：4 个基础组件 + A05–A16 布局/交互 + B01–B19 基础控件 + C01–C08 列表/数据/绑定 + D06–D08 对话框全局命令）
+# 组件规格（build 183：4 个基础组件 + A05–A16 布局/交互 + B01–B19 基础控件 + C01–C08 列表/数据/绑定 + D06–D08 对话框全局命令/超时）
 
 > build 155 注册 **34 个组件**：4 个基础组件 + 12 个布局/容器/交互组件 + 标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接/提示/分隔线/日期选择/日历/颜色选择器，共 34 类型 / 104 命令（含 13 个全局 Unicode/字节集命令）。
 
@@ -1363,18 +1363,19 @@ WPF `TreeView`，原生回退标准 `LISTBOX`（缩进文本），设计期 GDI�
 
 | 命令 | 参数 | 返回 | 说明 |
 | --- | --- | --- | --- |
-| `WPF信息框` | 内容, 标题 | 整数 | 信息图标；1=确定 |
-| `WPF警告框` | 内容, 标题 | 整数 | 警告图标；1=确定 |
-| `WPF错误框` | 内容, 标题 | 整数 | 错误图标；1=确定 |
-| `WPF询问框` | 内容, 标题, 按钮 | 整数 | 按钮 0=确定 1=是/否 2=是/否/取消；返回 1 确定 / 2 取消 / 6 是 / 7 否 |
+| `WPF信息框` | 内容, 标题, 超时 | 整数 | 信息图标；1=确定；超时毫秒>0 时到点自动关闭返回 2 |
+| `WPF警告框` | 内容, 标题, 超时 | 整数 | 警告图标；1=确定；超时返回 2 |
+| `WPF错误框` | 内容, 标题, 超时 | 整数 | 错误图标；1=确定；超时返回 2 |
+| `WPF询问框` | 内容, 标题, 按钮, 超时 | 整数 | 按钮 0=确定 1=是/否 2=是/否/取消；返回 1 确定 / 2 取消 / 6 是 / 7 否；超时返回 2 |
 | `WPF打开文件` | 标题, 过滤器, 初始目录 | 文本 | 过滤器格式 `文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*`；取消返回空文本 |
 | `WPF保存文件` | 标题, 过滤器, 默认文件名 | 文本 | 默认文件名可带路径；取消返回空文本 |
 | `WPF选择文件夹` | 标题, 初始目录 | 文本 | 取消返回空文本 |
 
 实现：
 
-- WPF：`System.Windows.MessageBox`、`Microsoft.Win32.OpenFileDialog` / `SaveFileDialog`、`System.Windows.Forms.FolderBrowserDialog`；
-- 原生回退：`MessageBoxW`、`GetOpenFileNameW`、`GetSaveFileNameW`、`SHBrowseForFolderW`；
+- WPF：普通消息框用 `System.Windows.MessageBox`；带超时的消息框用自绘 WPF 模态窗口 + `DispatcherTimer`（`MessageBox` 本身不支持超时）；文件对话框用 `Microsoft.Win32.OpenFileDialog` / `SaveFileDialog`、`System.Windows.Forms.FolderBrowserDialog`；
+- 原生回退：`MessageBoxW` / `MessageBoxTimeoutW`、`GetOpenFileNameW`、`GetSaveFileNameW`、`SHBrowseForFolderW`；
+- `超时` 单位毫秒，0=不超时；到点自动关闭并按“取消”返回 2（WPF 用计时器，原生用 `MessageBoxTimeoutW` 并按实际耗时兜底）；
 - 自动化测试：设置环境变量 `ELWP_TEST_DIALOG=1` 时不弹窗，信息/警告/错误返回 1、询问返回 6、文件/文件夹返回空文本。
 
 ## 跨层属性号（propId）

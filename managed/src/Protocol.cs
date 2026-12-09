@@ -449,6 +449,7 @@ namespace ELanguageWPF
         public byte[] Initial;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
         public byte[] ResultText;
+        public int Timeout;
     }
 
     internal static class Const

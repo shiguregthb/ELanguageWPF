@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 41
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        182
+#define ELWP_BUILD        183
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -742,6 +742,7 @@ struct DialogRequest
     char filter[512];
     char initial[520];
     char resultText[520];
+    INT  timeout;       // 毫秒；>0 时到点自动关闭并返回 2（取消）；追加在末尾以便旧 Core.dll 兼容
 };
 #pragma pack(pop)
 

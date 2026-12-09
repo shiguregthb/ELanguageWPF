@@ -771,28 +771,30 @@ static void TestTable(PLIB_INFO li, HWND parent)
 static void TestDialogs(PLIB_INFO li)
 {
     printf("== dialog commands ==\n");
-    MDATA_INF args[3];
+    MDATA_INF args[4];
     MDATA_INF ret;
 
     ZeroMemory(args, sizeof(args));
     args[0].m_pText = (LPTSTR)"对话框内容";
     args[1].m_pText = (LPTSTR)"对话框标题";
+    args[2].m_int = 1000;                            // 超时 1 秒
     ZeroMemory(&ret, sizeof(ret));
-    li->m_pCmdsFunc[170](&ret, 2, args);            // WPF信息框
+    li->m_pCmdsFunc[170](&ret, 3, args);            // WPF信息框
     if (ret.m_int != 1) Fail("dialog info result");
     ZeroMemory(&ret, sizeof(ret));
-    li->m_pCmdsFunc[171](&ret, 2, args);            // WPF警告框
+    li->m_pCmdsFunc[171](&ret, 3, args);            // WPF警告框
     if (ret.m_int != 1) Fail("dialog warning result");
     ZeroMemory(&ret, sizeof(ret));
-    li->m_pCmdsFunc[172](&ret, 2, args);            // WPF错误框
+    li->m_pCmdsFunc[172](&ret, 3, args);            // WPF错误框
     if (ret.m_int != 1) Fail("dialog error result");
 
     ZeroMemory(args, sizeof(args));
     args[0].m_pText = (LPTSTR)"是否继续？";
     args[1].m_pText = (LPTSTR)"询问";
     args[2].m_int = 1;
+    args[3].m_int = 2000;                            // 超时 2 秒
     ZeroMemory(&ret, sizeof(ret));
-    li->m_pCmdsFunc[173](&ret, 3, args);            // WPF询问框
+    li->m_pCmdsFunc[173](&ret, 4, args);            // WPF询问框
     if (ret.m_int != 6) Fail("dialog question result");
 
     ZeroMemory(args, sizeof(args));

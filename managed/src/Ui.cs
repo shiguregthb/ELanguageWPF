@@ -6169,6 +6169,144 @@ namespace ELanguageWPF
             Array.Copy(b, 0, bytes, 0, n);
         }
 
+        // 带超时的消息框：WPF MessageBox 没有超时参数，用自绘模态窗口 + DispatcherTimer。
+        private static int ShowTimedMessage(DialogRequest req, string title, string text)
+        {
+            Window w = new Window();
+            w.Title = string.IsNullOrEmpty(title) ? "提示" : title;
+            w.WindowStyle = WindowStyle.SingleBorderWindow;
+            w.ResizeMode = ResizeMode.NoResize;
+            w.SizeToContent = SizeToContent.WidthAndHeight;
+            w.ShowInTaskbar = false;
+            w.Topmost = true;
+            w.Background = Brushes.White;
+            w.FontFamily = UiFont;
+            w.MinWidth = U(null, 320);
+            w.MaxWidth = U(null, 620);
+
+            StackPanel root = new StackPanel();
+            root.Margin = new Thickness(U(null, 20), U(null, 18), U(null, 20), U(null, 16));
+            StackPanel row = new StackPanel();
+            row.Orientation = Orientation.Horizontal;
+
+            TextBlock icon = new TextBlock();
+            icon.FontSize = U(null, 28);
+            icon.Margin = new Thickness(0, 0, U(null, 12), 0);
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            if (req.Type == 1) { icon.Text = "!"; icon.Foreground = new SolidColorBrush(Color.FromRgb(240, 160, 30)); }
+            else if (req.Type == 2) { icon.Text = "×"; icon.Foreground = new SolidColorBrush(Color.FromRgb(220, 60, 60)); }
+            else if (req.Type == 3) { icon.Text = "?"; icon.Foreground = new SolidColorBrush(Color.FromRgb(30, 111, 184)); }
+            else { icon.Text = "i"; icon.Foreground = new SolidColorBrush(Color.FromRgb(30, 111, 184)); }
+
+            TextBlock msg = new TextBlock();
+            msg.Text = string.IsNullOrEmpty(text) ? " " : text;
+            msg.TextWrapping = TextWrapping.Wrap;
+            msg.MaxWidth = U(null, 520);
+            msg.FontSize = U(null, 14);
+            msg.VerticalAlignment = VerticalAlignment.Center;
+
+            row.Children.Add(icon);
+            row.Children.Add(msg);
+            root.Children.Add(row);
+
+            StackPanel buttons = new StackPanel();
+            buttons.Orientation = Orientation.Horizontal;
+            buttons.HorizontalAlignment = HorizontalAlignment.Right;
+            buttons.Margin = new Thickness(0, U(null, 18), 0, 0);
+
+            Action<int> finish = delegate(int result)
+            {
+                req.Result = result;
+                try { w.Close(); }
+                catch { }
+            };
+
+            Action<string, int> addButton = delegate(string label, int result)
+            {
+                Button b = new Button();
+                b.Content = label;
+                b.MinWidth = U(null, 80);
+                b.Padding = new Thickness(U(null, 12), U(null, 3), U(null, 12), U(null, 3));
+                b.Margin = new Thickness(U(null, 8), 0, 0, 0);
+                b.FontFamily = UiFont;
+                b.FontSize = U(null, 13);
+                b.Click += delegate { finish(result); };
+                buttons.Children.Add(b);
+            };
+
+            if (req.Type == 3 && req.Buttons == 1)
+            {
+                addButton("是", 6);
+                addButton("否", 7);
+            }
+            else if (req.Type == 3 && req.Buttons == 2)
+            {
+                addButton("是", 6);
+                addButton("否", 7);
+                addButton("取消", 2);
+            }
+            else
+            {
+                addButton("确定", 1);
+            }
+            root.Children.Add(buttons);
+            w.Content = root;
+
+            req.Result = 2;
+            DispatcherTimer timer = null;
+            if (req.Timeout > 0)
+            {
+                timer = new DispatcherTimer();
+                timer.Interval = TimeSpan.FromMilliseconds(req.Timeout);
+                timer.Tick += delegate
+                {
+                    timer.Stop();
+                    finish(2);   // 超时按“取消”返回
+                };
+                timer.Start();
+            }
+            w.Closed += delegate
+            {
+                if (timer != null)
+                    timer.Stop();
+                if (req.Result == 0)
+                    req.Result = 2;
+            };
+
+            try
+            {
+                Window owner = null;
+                if (Application.Current != null)
+                {
+                    for (int i = Application.Current.Windows.Count - 1; i >= 0; i--)
+                    {
+                        Window candidate = Application.Current.Windows[i];
+                        if (candidate != null && candidate.IsVisible && candidate != w)
+                        {
+                            owner = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (owner != null)
+                {
+                    w.Owner = owner;
+                    w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+                }
+                else
+                {
+                    w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+                }
+                w.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("timed dialog: " + ex.Message);
+                req.Result = 2;
+            }
+            return req.Result;
+        }
+
         // D06/D07/D08：原生同步请求的 WPF 消息框/文件对话框。
         internal static void ShowDialog(ref DialogRequest req)
         {
@@ -6179,6 +6317,13 @@ namespace ELanguageWPF
 
             if (req.Type <= 3)
             {
+                if (req.Timeout > 0)
+                {
+                    req.Result = ShowTimedMessage(req, title, text);
+                    Bridge.Log("dialog type=" + req.Type + " timeout=" + req.Timeout + " result=" + req.Result);
+                    return;
+                }
+
                 MessageBoxButton button = MessageBoxButton.OK;
                 if (req.Type == 3 && req.Buttons == 1)
                     button = MessageBoxButton.YesNo;
@@ -8366,7 +8511,7 @@ namespace ELanguageWPF
 
         private static double U(Comp c, double px)
         {
-            double s = c.Scale <= 0 ? 1.0 : c.Scale;
+            double s = (c == null || c.Scale <= 0) ? 1.0 : c.Scale;
             return px / s;
         }
 
