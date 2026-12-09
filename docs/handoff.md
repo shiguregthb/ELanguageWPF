@@ -162,6 +162,7 @@ M2（C01–C08）已完成；M3 只剩 **D04 工具栏**，之后进入 M4（媒
 ## 6. 最近提交
 
 ```text
+ef327a6 feat: D09 WPF托盘图标（build 188）
 a866ac4 feat: D10 WPF通知条（build 187）
 9eca50e feat: D05 WPF状态栏（build 186）
 eafa6f9 feat: D03 右键菜单（复用 WPF菜单，build 185）
