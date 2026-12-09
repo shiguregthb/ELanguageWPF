@@ -2841,15 +2841,24 @@ namespace ELanguageWPF
 
         private static FrameworkElement BuildColorPicker(Comp c)
         {
-            Color col = ColorOf(c.Prop.ColorValue);
-            int alpha = Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
-            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            if (c.Prop.ColorPanelMode != 0)
+            {
+                Border panelRoot = new Border();
+                panelRoot.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                panelRoot.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
+                panelRoot.BorderThickness = new Thickness(c.Prop.LabelBorderless != 0 ? 0 : 1);
+                panelRoot.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+                panelRoot.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+                panelRoot.Child = BuildColorPanelContent(c, null, null, null);
+                return panelRoot;
+            }
 
+            Color col = ColorOf(c.Prop.ColorValue);
             Border root = new Border();
             root.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
             root.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
             root.BorderThickness = new Thickness(c.Prop.LabelBorderless != 0 ? 0 : 1);
-            root.CornerRadius = new CornerRadius(radius);
+            root.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
             root.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
             root.Cursor = Cursors.Hand;
 
@@ -2857,7 +2866,6 @@ namespace ELanguageWPF
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // 色块：白底 + ARGB 颜色叠加，透明度低时能看到变淡。
             Border swatch = new Border();
             swatch.Width = U(c, 30);
             swatch.Height = U(c, 20);
@@ -2867,7 +2875,8 @@ namespace ELanguageWPF
             swatch.BorderThickness = new Thickness(1);
             Border fill = new Border();
             fill.CornerRadius = new CornerRadius(2);
-            fill.Background = new SolidColorBrush(Color.FromArgb((byte)alpha, col.R, col.G, col.B));
+            fill.Background = new SolidColorBrush(Color.FromArgb(
+                (byte)Math.Max(0, Math.Min(255, c.Prop.ColorAlpha)), col.R, col.G, col.B));
             swatch.Child = fill;
             g.Children.Add(swatch);
 
@@ -2883,7 +2892,7 @@ namespace ELanguageWPF
 
             Popup pop = new Popup();
             pop.PlacementTarget = root;
-            pop.Placement = PlacementMode.Bottom;
+            pop.Placement = PlacementMode.Relative;
             pop.StaysOpen = false;
             pop.AllowsTransparency = true;
 
@@ -2894,29 +2903,461 @@ namespace ELanguageWPF
             box.CornerRadius = new CornerRadius(U(c, 6));
             box.Padding = new Thickness(U(c, 8));
             box.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.25 };
+            box.Child = BuildColorPanelContent(c, pop, fill, hex);
+            pop.Child = box;
+
+            Action openPalette = delegate
+            {
+                // 组件在子窗口里，Popup 的相对定位在部分宿主下会跑偏；用屏幕坐标绝对定位。
+                double s = c.Scale <= 0 ? 1.0 : c.Scale;
+                Point sp = root.PointToScreen(new Point(0, root.ActualHeight + U(c, 4)));
+                pop.Placement = PlacementMode.Absolute;
+                pop.HorizontalOffset = sp.X;
+                pop.VerticalOffset = sp.Y;
+                pop.IsOpen = true;
+            };
+            c.OpenPalette = openPalette;
+            root.MouseLeftButtonUp += delegate { openPalette(); };
+            return root;
+        }
+
+        // 色环取色：外圈色相环 + 内嵌饱和度/明度方块，拖动实时更新。
+        private sealed class ColorWheel : Grid
+        {
+            private readonly double size;
+            private readonly double innerR;
+            private readonly double outerR;
+            private readonly double side;
+            private readonly Canvas canvas;
+            private readonly Image svImage;
+            private readonly System.Windows.Shapes.Ellipse ringDot;
+            private readonly System.Windows.Shapes.Ellipse svDot;
+            private readonly Action<Color, bool> onChange;
+            private double hue;
+            private double sat;
+            private double val;
+            private bool draggingRing;
+            private bool draggingSv;
+
+            public ColorWheel(double px, Color initial, Action<Color, bool> onChange)
+            {
+                this.size = Math.Max(40, px);
+                this.onChange = onChange;
+                Width = size;
+                Height = size;
+                Background = Brushes.Transparent;
+                outerR = size / 2.0 - 1;
+                innerR = Math.Max(6, outerR - Math.Max(10, size * 0.15));
+                side = Math.Max(10, innerR * 1.32);
+
+                canvas = new Canvas();
+                canvas.Width = size;
+                canvas.Height = size;
+                canvas.IsHitTestVisible = false;
+                Children.Add(canvas);
+
+                Image ring = new Image();
+                ring.Width = size;
+                ring.Height = size;
+                ring.Source = MakeHueRing((int)Math.Ceiling(size * 2), innerR * 2, outerR * 2);
+                canvas.Children.Add(ring);
+
+                svImage = new Image();
+                svImage.Width = side;
+                svImage.Height = side;
+                double svX = (size - side) / 2.0;
+                Canvas.SetLeft(svImage, svX);
+                Canvas.SetTop(svImage, svX);
+                canvas.Children.Add(svImage);
+
+                ringDot = new System.Windows.Shapes.Ellipse();
+                ringDot.Width = U25(size);
+                ringDot.Height = U25(size);
+                ringDot.Stroke = Brushes.White;
+                ringDot.StrokeThickness = 2;
+                ringDot.Fill = Brushes.Transparent;
+                ringDot.Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.45 };
+                canvas.Children.Add(ringDot);
+
+                svDot = new System.Windows.Shapes.Ellipse();
+                svDot.Width = U25(size);
+                svDot.Height = U25(size);
+                svDot.Stroke = Brushes.White;
+                svDot.StrokeThickness = 2;
+                svDot.Fill = Brushes.Transparent;
+                svDot.Effect = new DropShadowEffect { BlurRadius = 3, ShadowDepth = 0, Opacity = 0.45 };
+                canvas.Children.Add(svDot);
+
+                RgbToHsv(initial, out hue, out sat, out val);
+                UpdateSvImage();
+                UpdateMarkers();
+
+                MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+                {
+                    Point p = e.GetPosition(this);
+                    double cx = size / 2.0;
+                    double dx = p.X - cx;
+                    double dy = p.Y - cx;
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    if (d >= innerR - 4 && d <= outerR + 4)
+                    {
+                        draggingRing = true;
+                        SetHue(Math.Atan2(dy, dx) * 180.0 / Math.PI);
+                    }
+                    else
+                    {
+                        double svLeft = (size - side) / 2.0;
+                        if (p.X >= svX - 2 && p.X <= svX + side + 2 &&
+                            p.Y >= svLeft - 2 && p.Y <= svLeft + side + 2)
+                        {
+                            draggingSv = true;
+                            SetSv(p.X - svLeft, p.Y - svLeft);
+                        }
+                    }
+                    if (draggingRing || draggingSv)
+                    {
+                        CaptureMouse();
+                        e.Handled = true;
+                    }
+                };
+                MouseMove += delegate(object sender, MouseEventArgs e)
+                {
+                    if (!draggingRing && !draggingSv)
+                        return;
+                    Point p = e.GetPosition(this);
+                    double cx = size / 2.0;
+                    if (draggingRing)
+                        SetHue(Math.Atan2(p.Y - cx, p.X - cx) * 180.0 / Math.PI);
+                    else
+                        SetSv(p.X - (size - side) / 2.0, p.Y - (size - side) / 2.0);
+                };
+                MouseLeftButtonUp += delegate
+                {
+                    if (!draggingRing && !draggingSv)
+                        return;
+                    draggingRing = false;
+                    draggingSv = false;
+                    ReleaseMouseCapture();
+                    if (onChange != null)
+                        onChange(CurrentColor(), true);
+                };
+                LostMouseCapture += delegate
+                {
+                    draggingRing = false;
+                    draggingSv = false;
+                };
+            }
+
+            private static double U25(double px)
+            {
+                return Math.Max(8, px * 0.075);
+            }
+
+            private Color CurrentColor()
+            {
+                return HsvToRgb(hue, sat, val);
+            }
+
+            private void SetHue(double deg)
+            {
+                hue = ((deg % 360) + 360) % 360;
+                UpdateSvImage();
+                UpdateMarkers();
+                if (onChange != null)
+                    onChange(CurrentColor(), false);
+            }
+
+            private void SetSv(double x, double y)
+            {
+                double max = Math.Max(1, side - 1);
+                sat = Math.Max(0, Math.Min(1, x / max));
+                val = Math.Max(0, Math.Min(1, 1 - y / max));
+                UpdateMarkers();
+                if (onChange != null)
+                    onChange(CurrentColor(), false);
+            }
+
+            private void UpdateSvImage()
+            {
+                svImage.Source = MakeSvSquare((int)Math.Ceiling(side * 2), hue);
+            }
+
+            private void UpdateMarkers()
+            {
+                double cx = size / 2.0;
+                double rad = (innerR + outerR) / 2.0;
+                double ang = hue * Math.PI / 180.0;
+                double dot = U25(size);
+                Canvas.SetLeft(ringDot, cx + Math.Cos(ang) * rad - dot / 2);
+                Canvas.SetTop(ringDot, cx + Math.Sin(ang) * rad - dot / 2);
+
+                double svX = (size - side) / 2.0;
+                Canvas.SetLeft(svDot, svX + sat * (side - 1) - dot / 2);
+                Canvas.SetTop(svDot, svX + (1 - val) * (side - 1) - dot / 2);
+            }
+        }
+
+        private static BitmapSource MakeHueRing(int px, double innerR, double outerR)
+        {
+            byte[] buf = new byte[px * px * 4];
+            double cx = (px - 1) / 2.0;
+            double outer2 = outerR * outerR;
+            double inner2 = innerR * innerR;
+            for (int y = 0; y < px; y++)
+            {
+                for (int x = 0; x < px; x++)
+                {
+                    double dx = x - cx;
+                    double dy = y - cx;
+                    double d2 = dx * dx + dy * dy;
+                    if (d2 < inner2 || d2 > outer2)
+                        continue;
+                    double ang = Math.Atan2(dy, dx) * 180.0 / Math.PI;
+                    Color col = HsvToRgb(ang, 1, 1);
+                    int k = (y * px + x) * 4;
+                    buf[k] = col.B;
+                    buf[k + 1] = col.G;
+                    buf[k + 2] = col.R;
+                    buf[k + 3] = 255;
+                }
+            }
+            return BitmapSource.Create(px, px, 96, 96, PixelFormats.Bgra32, null, buf, px * 4);
+        }
+
+        private static BitmapSource MakeSvSquare(int px, double hue)
+        {
+            if (px < 2) px = 2;
+            byte[] buf = new byte[px * px * 4];
+            for (int y = 0; y < px; y++)
+            {
+                double v = 1.0 - (double)y / (px - 1);
+                for (int x = 0; x < px; x++)
+                {
+                    double s = (double)x / (px - 1);
+                    Color col = HsvToRgb(hue, s, v);
+                    int k = (y * px + x) * 4;
+                    buf[k] = col.B;
+                    buf[k + 1] = col.G;
+                    buf[k + 2] = col.R;
+                    buf[k + 3] = 255;
+                }
+            }
+            return BitmapSource.Create(px, px, 96, 96, PixelFormats.Bgra32, null, buf, px * 4);
+        }
+
+        private static Color HsvToRgb(double h, double s, double v)
+        {
+            h = ((h % 360) + 360) % 360;
+            double c = v * s;
+            double x = c * (1 - Math.Abs((h / 60.0) % 2 - 1));
+            double m = v - c;
+            double r = 0, g = 0, b = 0;
+            int seg = (int)(h / 60) % 6;
+            switch (seg)
+            {
+                case 0: r = c; g = x; break;
+                case 1: r = x; g = c; break;
+                case 2: g = c; b = x; break;
+                case 3: g = x; b = c; break;
+                case 4: r = x; b = c; break;
+                default: r = c; b = x; break;
+            }
+            return Color.FromRgb((byte)Math.Round((r + m) * 255),
+                                 (byte)Math.Round((g + m) * 255),
+                                 (byte)Math.Round((b + m) * 255));
+        }
+
+        private static void RgbToHsv(Color color, out double h, out double s, out double v)
+        {
+            double r = color.R / 255.0;
+            double g = color.G / 255.0;
+            double b = color.B / 255.0;
+            double max = Math.Max(r, Math.Max(g, b));
+            double min = Math.Min(r, Math.Min(g, b));
+            double d = max - min;
+            v = max;
+            s = max <= 0 ? 0 : d / max;
+            if (d <= 0)
+            {
+                h = 0;
+                return;
+            }
+            if (max == r)
+                h = 60 * (((g - b) / d) % 6);
+            else if (max == g)
+                h = 60 * ((b - r) / d + 2);
+            else
+                h = 60 * ((r - g) / d + 4);
+            if (h < 0) h += 360;
+        }
+
+        // 取色面板内容：色环 + 预览/十六进制/RGB + 预设色板 + 透明度。
+        // pop 为 null 时是面板模式（内容直接铺在组件里），否则放在弹出层里。
+        private static StackPanel BuildColorPanelContent(Comp c, Popup pop, Border outerFill, TextBlock outerHex)
+        {
+            Color col = ColorOf(c.Prop.ColorValue);
+            int alpha = Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
+            bool compact = pop != null;
+            Action<Color> apply = delegate(Color nc)
+            {
+                if (pop != null) pop.IsOpen = false;
+                SetColorValue(c, nc);
+            };
+
+            TextBox hexInput = new TextBox();
+            TextBox[] rgbBoxes = new TextBox[3];
+            Border previewFill = new Border();
+
+            Action<Color, bool> wheelChanged = delegate(Color nc, bool final)
+            {
+                c.Prop.ColorValue = ToColorRef(nc);
+                byte a = (byte)Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
+                string hx = HexOf(nc);
+                if (hexInput != null) hexInput.Text = hx;
+                if (rgbBoxes[0] != null)
+                {
+                    rgbBoxes[0].Text = nc.R.ToString();
+                    rgbBoxes[1].Text = nc.G.ToString();
+                    rgbBoxes[2].Text = nc.B.ToString();
+                }
+                if (previewFill != null)
+                    previewFill.Background = new SolidColorBrush(Color.FromArgb(a, nc.R, nc.G, nc.B));
+                if (outerFill != null)
+                    outerFill.Background = new SolidColorBrush(Color.FromArgb(a, nc.R, nc.G, nc.B));
+                if (outerHex != null)
+                    outerHex.Text = hx;
+                if (final)
+                    Raise(c.Id, Const.EV_TEXT, 0, hx);
+            };
 
             StackPanel panel = new StackPanel();
+
+            Grid top = new Grid();
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            double wheelSize = compact ? U(c, 140) : U(c, 104);
+            ColorWheel wheel = new ColorWheel(wheelSize, col, wheelChanged);
+            Grid.SetColumn(wheel, 0);
+            top.Children.Add(wheel);
+
+            StackPanel right = new StackPanel();
+            right.Margin = new Thickness(U(c, 10), 0, 0, 0);
+
+            Border previewBox = new Border();
+            previewBox.Width = U(c, 44);
+            previewBox.Height = U(c, 44);
+            previewBox.CornerRadius = new CornerRadius(U(c, 6));
+            previewBox.Background = Brushes.White;
+            previewBox.BorderBrush = new SolidColorBrush(Color.FromRgb(220, 220, 220));
+            previewBox.BorderThickness = new Thickness(1);
+            previewFill.CornerRadius = new CornerRadius(U(c, 5));
+            previewFill.Background = new SolidColorBrush(Color.FromArgb((byte)alpha, col.R, col.G, col.B));
+            previewBox.Child = previewFill;
+            right.Children.Add(previewBox);
+
+            StackPanel hexRow = new StackPanel();
+            hexRow.Orientation = Orientation.Horizontal;
+            hexRow.Margin = new Thickness(0, U(c, 6), 0, 0);
+            hexInput.Text = HexOf(col);
+            hexInput.Width = U(c, 92);
+            hexInput.FontSize = Math.Max(6, U(c, 12));
+            hexInput.VerticalContentAlignment = VerticalAlignment.Center;
+            Button hexApply = IconButton(c, "应用十六进制色值", "M 2,8 L 6,12 L 14,3", delegate
+            {
+                Color customColor;
+                if (TryParseColor(hexInput.Text, out customColor))
+                    apply(customColor);
+            });
+            hexRow.Children.Add(hexInput);
+            hexRow.Children.Add(hexApply);
+            right.Children.Add(hexRow);
+
+            StackPanel rgbRow = new StackPanel();
+            rgbRow.Orientation = Orientation.Horizontal;
+            rgbRow.Margin = new Thickness(0, U(c, 6), 0, 0);
+            int[] rgbValues = { col.R, col.G, col.B };
+            string[] rgbLabels = { "R", "G", "B" };
+            for (int i = 0; i < 3; i++)
+            {
+                TextBlock rl = new TextBlock();
+                rl.Text = rgbLabels[i];
+                rl.FontSize = Math.Max(6, U(c, 11));
+                rl.Foreground = Brushes.Gray;
+                rl.VerticalAlignment = VerticalAlignment.Center;
+                rl.Margin = new Thickness(0, 0, U(c, 2), 0);
+                rgbRow.Children.Add(rl);
+                TextBox tb = new TextBox();
+                tb.Text = rgbValues[i].ToString();
+                tb.Width = U(c, 40);
+                tb.FontSize = Math.Max(6, U(c, 12));
+                tb.VerticalContentAlignment = VerticalAlignment.Center;
+                tb.Margin = new Thickness(0, 0, U(c, 4), 0);
+                rgbRow.Children.Add(tb);
+                rgbBoxes[i] = tb;
+            }
+            Button rgbApply = IconButton(c, "应用 RGB 颜色", "M 2,8 L 6,12 L 14,3", delegate
+            {
+                int rr, gg, bb;
+                if (!int.TryParse(rgbBoxes[0].Text, out rr)) rr = 0;
+                if (!int.TryParse(rgbBoxes[1].Text, out gg)) gg = 0;
+                if (!int.TryParse(rgbBoxes[2].Text, out bb)) bb = 0;
+                rr = Math.Max(0, Math.Min(255, rr));
+                gg = Math.Max(0, Math.Min(255, gg));
+                bb = Math.Max(0, Math.Min(255, bb));
+                apply(Color.FromRgb((byte)rr, (byte)gg, (byte)bb));
+            });
+            rgbRow.Children.Add(rgbApply);
+            right.Children.Add(rgbRow);
+
+            StackPanel pickRow = new StackPanel();
+            pickRow.Orientation = Orientation.Horizontal;
+            pickRow.Margin = new Thickness(0, U(c, 6), 0, 0);
+            Button pickButton = IconButton(c, "屏幕取色：单击屏幕任意位置",
+                "M 8,2.5 A 5.5,5.5 0 1 0 8,13.5 A 5.5,5.5 0 1 0 8,2.5 " +
+                "M 8,0 L 8,2.5 M 8,13.5 L 8,16 M 0,8 L 2.5,8 M 13.5,8 L 16,8",
+                delegate
+                {
+                    if (pop != null) pop.IsOpen = false;
+                    StartScreenPick(c);
+                });
+            TextBlock pickText = new TextBlock();
+            pickText.Text = "屏幕取色";
+            pickText.FontSize = Math.Max(6, U(c, 11));
+            pickText.Foreground = Brushes.Gray;
+            pickText.VerticalAlignment = VerticalAlignment.Center;
+            pickText.Margin = new Thickness(U(c, 4), 0, 0, 0);
+            pickRow.Children.Add(pickButton);
+            pickRow.Children.Add(pickText);
+            right.Children.Add(pickRow);
+
+            Grid.SetColumn(right, 1);
+            top.Children.Add(right);
+            panel.Children.Add(top);
+
+            Border sep = new Border();
+            sep.Height = 1;
+            sep.Background = new SolidColorBrush(Color.FromRgb(232, 232, 232));
+            sep.Margin = new Thickness(0, U(c, 8), 0, U(c, 6));
+            panel.Children.Add(sep);
+
             WrapPanel colors = new WrapPanel();
-            colors.Width = U(c, 216);
+            if (compact) colors.Width = U(c, 216);
             List<Color> palette = ParseColorPresets(c.Prop.ColorPresets);
             foreach (Color pc in palette)
             {
                 Border chip = new Border();
-                chip.Width = U(c, 22);
-                chip.Height = U(c, 22);
+                chip.Width = U(c, 20);
+                chip.Height = U(c, 20);
                 chip.Margin = new Thickness(U(c, 2));
-                chip.CornerRadius = new CornerRadius(U(c, 3));
+                chip.CornerRadius = new CornerRadius(U(c, 5));
                 chip.Background = new SolidColorBrush(pc);
-                chip.BorderBrush = new SolidColorBrush(Color.FromRgb(205, 205, 205));
+                chip.BorderBrush = new SolidColorBrush(Color.FromRgb(228, 228, 228));
                 chip.BorderThickness = new Thickness(1);
                 chip.Cursor = Cursors.Hand;
                 chip.ToolTip = HexOf(pc);
                 Color picked = pc;
-                chip.MouseLeftButtonUp += delegate
-                {
-                    pop.IsOpen = false;
-                    SetColorValue(c, picked);
-                };
+                chip.MouseLeftButtonUp += delegate { apply(picked); };
                 colors.Children.Add(chip);
             }
             panel.Children.Add(colors);
@@ -2925,7 +3366,7 @@ namespace ELanguageWPF
             {
                 StackPanel alphaRow = new StackPanel();
                 alphaRow.Orientation = Orientation.Horizontal;
-                alphaRow.Margin = new Thickness(0, U(c, 8), 0, 0);
+                alphaRow.Margin = new Thickness(0, U(c, 6), 0, 0);
                 TextBlock label = new TextBlock();
                 label.Text = "透明度";
                 label.FontSize = Math.Max(6, U(c, 11));
@@ -2948,7 +3389,9 @@ namespace ELanguageWPF
                     c.Prop.ColorAlpha = a;
                     value.Text = a.ToString();
                     Color cur = ColorOf(c.Prop.ColorValue);
-                    fill.Background = new SolidColorBrush(Color.FromArgb((byte)a, cur.R, cur.G, cur.B));
+                    previewFill.Background = new SolidColorBrush(Color.FromArgb((byte)a, cur.R, cur.G, cur.B));
+                    if (outerFill != null)
+                        outerFill.Background = new SolidColorBrush(Color.FromArgb((byte)a, cur.R, cur.G, cur.B));
                 };
                 alphaRow.Children.Add(label);
                 alphaRow.Children.Add(slider);
@@ -2956,110 +3399,36 @@ namespace ELanguageWPF
                 panel.Children.Add(alphaRow);
             }
 
-            // ---- 自定义取色面板：十六进制 / RGB / 屏幕取色 ----
-            Border sep = new Border();
-            sep.Height = 1;
-            sep.Background = new SolidColorBrush(Color.FromRgb(226, 226, 226));
-            sep.Margin = new Thickness(0, U(c, 8), 0, U(c, 6));
-            panel.Children.Add(sep);
-
-            StackPanel custom = new StackPanel();
-            TextBlock title = new TextBlock();
-            title.Text = "自定义取色";
-            title.FontSize = Math.Max(6, U(c, 11));
-            title.Foreground = Brushes.Gray;
-            custom.Children.Add(title);
-
-            StackPanel hexRow = new StackPanel();
-            hexRow.Orientation = Orientation.Horizontal;
-            hexRow.Margin = new Thickness(0, U(c, 4), 0, 0);
-            TextBox hexInput = new TextBox();
-            hexInput.Text = HexOf(col);
-            hexInput.Width = U(c, 92);
-            hexInput.FontSize = Math.Max(6, U(c, 12));
-            hexInput.VerticalContentAlignment = VerticalAlignment.Center;
-            Button hexApply = new Button();
-            hexApply.Content = "应用";
-            hexApply.FontSize = Math.Max(6, U(c, 12));
-            hexApply.Width = U(c, 56);
-            hexApply.Margin = new Thickness(U(c, 6), 0, 0, 0);
-            hexApply.Click += delegate
-            {
-                Color custom_color;
-                if (TryParseColor(hexInput.Text, out custom_color))
-                {
-                    pop.IsOpen = false;
-                    SetColorValue(c, custom_color);
-                }
-            };
-            hexRow.Children.Add(hexInput);
-            hexRow.Children.Add(hexApply);
-            custom.Children.Add(hexRow);
-
-            StackPanel rgbRow = new StackPanel();
-            rgbRow.Orientation = Orientation.Horizontal;
-            rgbRow.Margin = new Thickness(0, U(c, 4), 0, 0);
-            TextBox[] rgbBoxes = new TextBox[3];
-            int[] rgbValues = { col.R, col.G, col.B };
-            string[] rgbLabels = { "R", "G", "B" };
-            for (int i = 0; i < 3; i++)
-            {
-                TextBlock rl = new TextBlock();
-                rl.Text = rgbLabels[i];
-                rl.FontSize = Math.Max(6, U(c, 11));
-                rl.Foreground = Brushes.Gray;
-                rl.VerticalAlignment = VerticalAlignment.Center;
-                rl.Margin = new Thickness(0, 0, U(c, 2), 0);
-                rgbRow.Children.Add(rl);
-                TextBox tb = new TextBox();
-                tb.Text = rgbValues[i].ToString();
-                tb.Width = U(c, 40);
-                tb.FontSize = Math.Max(6, U(c, 12));
-                tb.VerticalContentAlignment = VerticalAlignment.Center;
-                tb.Margin = new Thickness(0, 0, U(c, 4), 0);
-                rgbRow.Children.Add(tb);
-                rgbBoxes[i] = tb;
-            }
-            Button rgbApply = new Button();
-            rgbApply.Content = "应用RGB";
-            rgbApply.FontSize = Math.Max(6, U(c, 12));
-            rgbApply.Width = U(c, 90);
-            rgbApply.Margin = new Thickness(U(c, 2), 0, 0, 0);
-            rgbApply.Click += delegate
-            {
-                int rr, gg, bb;
-                if (!int.TryParse(rgbBoxes[0].Text, out rr)) rr = 0;
-                if (!int.TryParse(rgbBoxes[1].Text, out gg)) gg = 0;
-                if (!int.TryParse(rgbBoxes[2].Text, out bb)) bb = 0;
-                rr = Math.Max(0, Math.Min(255, rr));
-                gg = Math.Max(0, Math.Min(255, gg));
-                bb = Math.Max(0, Math.Min(255, bb));
-                pop.IsOpen = false;
-                SetColorValue(c, Color.FromRgb((byte)rr, (byte)gg, (byte)bb));
-            };
-            rgbRow.Children.Add(rgbApply);
-            custom.Children.Add(rgbRow);
-
-            Button pickButton = new Button();
-            pickButton.Content = "屏幕取色";
-            pickButton.FontSize = Math.Max(6, U(c, 12));
-            pickButton.Width = U(c, 110);
-            pickButton.HorizontalAlignment = HorizontalAlignment.Left;
-            pickButton.Margin = new Thickness(0, U(c, 6), 0, 0);
-            pickButton.Click += delegate
-            {
-                pop.IsOpen = false;
-                StartScreenPick(c);
-            };
-            custom.Children.Add(pickButton);
-            panel.Children.Add(custom);
-
-            box.Child = panel;
-            pop.Child = box;
-            c.OpenPalette = delegate { pop.IsOpen = true; };
-            root.MouseLeftButtonUp += delegate { pop.IsOpen = true; };
-            return root;
+            return panel;
         }
+
+        private static Button IconButton(Comp c, string tip, string geometry, Action click)
+        {
+            Button b = new Button();
+            b.Width = U(c, 40);
+            b.Height = U(c, 30);
+            b.Padding = new Thickness(0);
+            b.Margin = new Thickness(U(c, 4), 0, 0, 0);
+            b.ToolTip = tip;
+            b.Background = Brushes.Transparent;
+            b.BorderThickness = new Thickness(0);
+            b.Cursor = Cursors.Hand;
+            System.Windows.Shapes.Path icon = new System.Windows.Shapes.Path();
+            icon.Data = Geometry.Parse(geometry);
+            icon.Stretch = Stretch.Uniform;
+            icon.Width = U(c, 18);
+            icon.Height = U(c, 18);
+            icon.Stroke = new SolidColorBrush(Color.FromRgb(80, 80, 80));
+            icon.StrokeThickness = U(c, 1.5);
+            icon.StrokeStartLineCap = PenLineCap.Round;
+            icon.StrokeEndLineCap = PenLineCap.Round;
+            icon.StrokeLineJoin = PenLineJoin.Round;
+            b.Content = icon;
+            b.Click += delegate { click(); };
+            return b;
+        }
+
+
 
         private static bool TryParseColor(string text, out Color color)
         {
@@ -4076,6 +4445,7 @@ namespace ELanguageWPF
                 case Const.P_COLOR_ALPHA:    c.Prop.ColorAlpha = cmd.IntValue; break;
                 case Const.P_COLOR_SHOWALPHA: c.Prop.ColorShowAlpha = cmd.IntValue; break;
                 case Const.P_COLOR_PRESETS:  CopyString(ref c.Prop.ColorPresets, text); break;
+                case Const.P_COLOR_PANEL:    c.Prop.ColorPanelMode = cmd.IntValue; break;
                 case Const.P_COLOR_OPEN:
                     if (c.OpenPalette != null) c.OpenPalette();
                     return;

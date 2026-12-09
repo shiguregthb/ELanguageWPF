@@ -357,6 +357,7 @@ namespace ELanguageWPF
         public int ColorShowAlpha;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
         public byte[] ColorPresets;
+        public int ColorPanelMode;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -598,6 +599,7 @@ namespace ELanguageWPF
         public const int P_COLOR_SHOWALPHA = 162;
         public const int P_COLOR_PRESETS = 163;
         public const int P_COLOR_OPEN = 164;
+        public const int P_COLOR_PANEL = 165;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

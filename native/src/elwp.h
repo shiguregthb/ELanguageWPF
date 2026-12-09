@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 29
+#define ELWP_BLOB_VERSION 30
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        153
+#define ELWP_BUILD        154
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -241,7 +241,8 @@ enum ELWP_PROP
     P_COLOR_ALPHA     = 161,
     P_COLOR_SHOWALPHA = 162,
     P_COLOR_PRESETS   = 163,
-    P_COLOR_OPEN      = 164   // 虚拟属性：打开调色板
+    P_COLOR_OPEN      = 164,   // 虚拟属性：打开调色板
+    P_COLOR_PANEL     = 165    // 面板模式：整块面板直接显示在组件里
 };
 
 enum ELWP_EFFECT
@@ -453,6 +454,7 @@ struct UnitBlob
     INT      colorAlpha;      // 0-255
     INT      colorShowAlpha;  // 调色板显示透明度滑杆
     char     colorPresets[512];
+    INT      colorPanelMode;  // 1 = 整块面板直接显示在组件里
 };
 #pragma pack(pop)
 
@@ -613,6 +615,13 @@ INT  DateDaysInMonth(INT y, INT m);
 INT  DateWeekdayMon(INT y, INT m, INT d);
 // 命中测试：返回 FALSE 表示点在空白/表头但无日期；navDir = -1 上一月 / +1 下一月 / 0 无。
 BOOL CalendarHitTest(CUnit* u, INT x, INT y, char* outDate, size_t cap, INT* navDir);
+
+// 颜色选择器「面板模式」布局：色块格子 + 两个图标按钮 + 预览区。
+// 返回色块数量；按钮/预览矩形为组件客户区坐标。
+INT  ColorPanelLayout(CUnit* u, const RECT& rc, RECT cells[16],
+                      RECT* pickBtn, RECT* sysBtn, RECT* preview);
+// 取「预设色板」里的颜色（空则用内置 16 色）。
+INT  ColorPickerPalette(CUnit* u, COLORREF* out, INT max);
 
 BOOL BridgeActive();
 HWND BridgeMessageWindow();

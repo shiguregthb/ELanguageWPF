@@ -500,7 +500,46 @@ static void TestColorPicker(PLIB_INFO li, HWND parent)
     if (!get(h, 3, &r) || r.m_szText == NULL || strstr(r.m_szText, "#112233") == NULL)
         Fail("color picker presets");
 
+    ZeroMemory(&v, sizeof(v));
+    v.m_bool = TRUE;
+    notify(h, 19, &v, NULL);                               // 面板模式
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 19, &r) || r.m_bool != TRUE) Fail("color picker panel mode");
+
     DestroyWindow((HWND)h);
+    Pump(30);
+
+    // 面板模式：点击第一个色块应直接取色并触发事件。
+    HUNIT hr = create(NULL, 0, 0, parent, 954, NULL, 20, 20, 260, 240, 2, 954, NULL, FALSE);
+    if (!hr) { Fail("color picker panel create"); return; }
+    g_map[g_mapCount].formId = 2;
+    g_map[g_mapCount].unitId = 954;
+    g_map[g_mapCount].hUnit = hr;
+    g_mapCount++;
+    UNIT_PROPERTY_VALUE pv;
+    ZeroMemory(&pv, sizeof(pv));
+    pv.m_bool = TRUE;
+    notify(hr, 19, &pv, NULL);
+    Pump(60);
+    HWND wnd = GetWindow(parent, GW_CHILD);
+    while (wnd && GetWindowLongPtrA(wnd, GWLP_ID) != (LONG_PTR)954)
+        wnd = GetWindow(wnd, GW_HWNDNEXT);
+    if (wnd == NULL)
+    {
+        Fail("color picker panel window");
+    }
+    else
+    {
+        g_events = 0;
+        g_lastText[0] = 0;
+        SendMessageA(wnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(18, 18));
+        SendMessageA(wnd, WM_LBUTTONUP, 0, MAKELPARAM(18, 18));
+        if (g_events == 0 || g_lastIndex != 0 || strcmp(g_lastText, "#F44336") != 0)
+            Fail("color picker panel swatch click");
+        else
+            printf("  color picker panel swatch = %s\n", g_lastText);
+    }
+    DestroyChildren(parent);
     Pump(30);
     printf("  color picker commands ok\n");
 }

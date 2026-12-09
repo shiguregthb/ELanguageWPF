@@ -867,12 +867,13 @@ int main(int argc, char** argv)
     else if (colorPickMode)
     {
         // B18 颜色选择器：色块 / 预设色板 + 透明度 / 自定义色板
-        Make(0, host, 40, 40, 560, 400, 101, design);
-        Make(33, host, 70, 80, 260, 40, 2601, design);
-        Make(33, host, 70, 150, 260, 40, 2602, design);
-        Make(33, host, 70, 220, 260, 40, 2603, design);
-        Make(16, host, 70, 320, 360, 26, 2604, design);
-        if (!design && g_unitCount >= 5)
+        Make(0, host, 40, 40, 900, 620, 101, design);
+        Make(33, host, 170, 70, 260, 40, 2601, design);
+        Make(33, host, 170, 130, 260, 40, 2602, design);
+        Make(33, host, 170, 190, 260, 40, 2603, design);
+        Make(33, host, 560, 70, 300, 300, 2605, design);
+        Make(16, host, 170, 490, 560, 26, 2604, design);
+        if (!design && g_unitCount >= 6)
         {
             SetIntProp(33, g_units[1], 0, (int)RGB(58, 110, 165));
             SetIntProp(33, g_units[2], 0, (int)RGB(244, 67, 54));
@@ -881,7 +882,9 @@ int main(int argc, char** argv)
             SetTextProp(33, g_units[2], 3, "#123456\n#654321\n#00AAFF\n#FFAA00");
             SetIntProp(33, g_units[3], 0, (int)RGB(76, 175, 80));
             SetIntProp(33, g_units[3], 4, 20);                  // 字号
-            SetTextProp(16, g_units[4], 0, "颜色选择器：点击色块打开调色板");
+            SetBoolProp(33, g_units[4], 19, TRUE);              // 面板模式
+            SetIntProp(33, g_units[4], 0, (int)RGB(156, 39, 176));
+            SetTextProp(16, g_units[5], 0, "颜色选择器：左列弹出面板，右侧为面板模式");
 
             PLIB_DATA_TYPE_INFO ct = &g_lib->m_pDataType[33];
             MDATA_INF cargs[2];

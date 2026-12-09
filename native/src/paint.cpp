@@ -1296,11 +1296,128 @@ static void PaintSeparator(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(line);
 }
 
+// 面板模式的布局：色块格子 + 右侧预览/两个图标按钮（屏幕取色、系统调色板）。
+INT ColorPanelLayout(CUnit* u, const RECT& rc, RECT cells[16],
+                     RECT* pickBtn, RECT* sysBtn, RECT* preview)
+{
+    const INT pad = 8;
+    const INT cell = 24;
+    COLORREF pal[16];
+    INT n = ColorPickerPalette(u, pal, 16);
+
+    for (INT i = 0; i < n && i < 16; i++)
+    {
+        INT x = rc.left + pad + (i % 8) * cell;
+        INT y = rc.top + pad + (i / 8) * cell;
+        RECT r = { x, y, x + 20, y + 20 };
+        cells[i] = r;
+    }
+
+    INT w = rc.right - rc.left;
+    INT bx = rc.left + pad + 8 * cell + 6;
+    if (bx + 64 > rc.right - pad)
+        bx = rc.right - pad - 64;
+    if (bx < rc.left + pad)
+        bx = rc.left + pad;
+
+    if (preview != NULL)
+    {
+        RECT r = { bx, rc.top + pad, bx + 64, rc.top + pad + 26 };
+        *preview = r;
+    }
+    if (pickBtn != NULL)
+    {
+        RECT r = { bx, rc.top + pad + 44, bx + 28, rc.top + pad + 68 };
+        *pickBtn = r;
+    }
+    if (sysBtn != NULL)
+    {
+        RECT r = { bx + 32, rc.top + pad + 44, bx + 60, rc.top + pad + 68 };
+        *sysBtn = r;
+    }
+    return n;
+}
+
+static void PaintColorIconCrosshair(HDC dc, const RECT& r, COLORREF color)
+{
+    INT cx = (r.left + r.right) / 2;
+    INT cy = (r.top + r.bottom) / 2;
+    INT rad = (r.right - r.left) / 2 - 6;
+    if (rad < 3) rad = 3;
+    HPEN pen = CreatePen(PS_SOLID, 2, color);
+    HGDIOBJ old = SelectObject(dc, pen);
+    Ellipse(dc, cx - rad, cy - rad, cx + rad, cy + rad);
+    MoveToEx(dc, cx, r.top + 2, NULL);
+    LineTo(dc, cx, cy - rad - 1);
+    MoveToEx(dc, cx, cy + rad + 1, NULL);
+    LineTo(dc, cx, r.bottom - 2);
+    MoveToEx(dc, r.left + 2, cy, NULL);
+    LineTo(dc, cx - rad - 1, cy);
+    MoveToEx(dc, cx + rad + 1, cy, NULL);
+    LineTo(dc, r.right - 2, cy);
+    SelectObject(dc, old);
+    DeleteObject(pen);
+}
+
+static void PaintColorIconGrid(HDC dc, const RECT& r, COLORREF color)
+{
+    INT pad = 6;
+    INT w = (r.right - r.left) - pad * 2;
+    INT h = (r.bottom - r.top) - pad * 2;
+    INT gap = 3;
+    INT bw = (w - gap) / 2;
+    INT bh = (h - gap) / 2;
+    HBRUSH b = CreateSolidBrush(color);
+    RECT r1 = { r.left + pad, r.top + pad, r.left + pad + bw, r.top + pad + bh };
+    RECT r2 = { r1.right + gap, r1.top, r1.right + gap + bw, r1.top + bh };
+    RECT r3 = { r1.left, r1.bottom + gap, r1.right, r1.bottom + gap + bh };
+    RECT r4 = { r2.left, r3.top, r2.right, r3.bottom };
+    FillRect(dc, &r1, b);
+    FillRect(dc, &r2, b);
+    FillRect(dc, &r3, b);
+    FillRect(dc, &r4, b);
+    DeleteObject(b);
+}
+
 static void PaintColorPicker(CUnit* u, HDC dc, const RECT& rc)
 {
     COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
     COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
     DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    char hex[16];
+    sprintf_s(hex, sizeof(hex), "#%02X%02X%02X",
+              GetRValue(u->prop.colorValue), GetGValue(u->prop.colorValue), GetBValue(u->prop.colorValue));
+
+    if (u->prop.colorPanelMode)
+    {
+        RECT cells[16], pickBtn, sysBtn, preview;
+        INT n = ColorPanelLayout(u, rc, cells, &pickBtn, &sysBtn, &preview);
+        COLORREF pal[16];
+        ColorPickerPalette(u, pal, 16);
+        for (INT i = 0; i < n && i < 16; i++)
+        {
+            HBRUSH b = CreateSolidBrush(pal[i]);
+            FillRect(dc, &cells[i], b);
+            DeleteObject(b);
+            FrameRect(dc, &cells[i], (HBRUSH)GetStockObject(GRAY_BRUSH));
+        }
+
+        HBRUSH pb = CreateSolidBrush(u->prop.colorValue);
+        FillRect(dc, &preview, pb);
+        DeleteObject(pb);
+        FrameRect(dc, &preview, (HBRUSH)GetStockObject(GRAY_BRUSH));
+
+        HFONT f = MakeFont(u->prop.fontSize, 0);
+        RECT tr = { preview.left, preview.bottom + 2, preview.right, preview.bottom + 16 };
+        DrawTextIn(dc, tr, hex, u->prop.fg, f, FALSE);
+        DeleteObject(f);
+
+        COLORREF iconColor = MixColor(u->prop.fg, RGB(255, 255, 255), 20);
+        PaintColorIconCrosshair(dc, pickBtn, iconColor);
+        PaintColorIconGrid(dc, sysBtn, iconColor);
+        return;
+    }
 
     INT pad = u->prop.padding;
     INT size = rc.bottom - rc.top - pad * 2;
@@ -1318,9 +1435,6 @@ static void PaintColorPicker(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(b);
     DeleteObject(p);
 
-    char hex[16];
-    sprintf_s(hex, sizeof(hex), "#%02X%02X%02X",
-              GetRValue(u->prop.colorValue), GetGValue(u->prop.colorValue), GetBValue(u->prop.colorValue));
     HFONT f = MakeFont(u->prop.fontSize, 0);
     RECT tr = { sw.right + 8, rc.top, rc.right - pad - 18, rc.bottom };
     DrawTextIn(dc, tr, hex, u->prop.fg, f, TRUE);

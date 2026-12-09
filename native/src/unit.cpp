@@ -600,6 +600,7 @@ static void ClampProps(CUnit* u)
     if (u->prop.calMode > 2) u->prop.calMode = 2;
     u->prop.colorAlpha = u->prop.colorAlpha < 0 ? 0 : (u->prop.colorAlpha > 255 ? 255 : u->prop.colorAlpha);
     u->prop.colorShowAlpha = u->prop.colorShowAlpha ? 1 : 0;
+    u->prop.colorPanelMode = u->prop.colorPanelMode ? 1 : 0;
     ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
@@ -1016,6 +1017,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.colorValue = RGB(58, 110, 165);
         u->prop.colorAlpha = 255;
         u->prop.colorShowAlpha = 0;
+        u->prop.colorPanelMode = 0;
         CopyGbk(u->prop.colorPresets, sizeof(u->prop.colorPresets),
                 "#F44336\n#E91E63\n#9C27B0\n#3F51B5\n#2196F3\n#00BCD4\n#009688\n#4CAF50\n"
                 "#FFC107\n#FF9800\n#FF5722\n#795548\n#607D8B\n#000000\n#FFFFFF\n#3A6EA5");
@@ -1898,6 +1900,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 16: return P_PAGE;
         case 17: return P_LABEL_FROST;
         case 18: return P_FROST_BLUR;
+        case 19: return P_COLOR_PANEL;
         }
         break;
     case K_POPUP:
@@ -2175,6 +2178,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_COLOR_ALPHA:    v->m_int = u->prop.colorAlpha; return TRUE;
     case P_COLOR_SHOWALPHA:v->m_bool = u->prop.colorShowAlpha ? TRUE : FALSE; return TRUE;
     case P_COLOR_PRESETS:  v->m_szText = u->prop.colorPresets; return TRUE;
+    case P_COLOR_PANEL:    v->m_bool = u->prop.colorPanelMode ? TRUE : FALSE; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -3206,7 +3210,7 @@ static HDC      s_pickDC = NULL;
 static INT      s_pickX = 0, s_pickY = 0, s_pickW = 0, s_pickH = 0;
 static ATOM     s_pickClass = 0;
 
-static INT ColorPanelPalette(CUnit* u, COLORREF* out, INT max)
+INT ColorPickerPalette(CUnit* u, COLORREF* out, INT max)
 {
     INT n = 0;
     const char* p = u ? u->prop.colorPresets : "";
@@ -3411,7 +3415,7 @@ static LRESULT CALLBACK ColorPanelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         FillRect(dc, &rc, GetSysColorBrush(COLOR_WINDOW));
         CUnit* u = s_cpUnit;
         COLORREF pal[16];
-        INT n = ColorPanelPalette(u, pal, 16);
+        INT n = ColorPickerPalette(u, pal, 16);
         for (INT i = 0; i < n; i++)
         {
             INT x = 8 + (i % 8) * 26;
@@ -3450,7 +3454,7 @@ static LRESULT CALLBACK ColorPanelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
             INT row = (y - 8) / 26;
             INT idx = row * 8 + col;
             COLORREF pal[16];
-            INT n = ColorPanelPalette(s_cpUnit, pal, 16);
+            INT n = ColorPickerPalette(s_cpUnit, pal, 16);
             if (col >= 0 && col < 8 && row >= 0 && row < 2 && idx < n)
             {
                 COLORREF c = pal[idx];
@@ -3927,6 +3931,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         text = v->m_szText;
         CopyApiText(u->prop.colorPresets, sizeof(u->prop.colorPresets), text);
         break;
+    case P_COLOR_PANEL:    u->prop.colorPanelMode = v->m_bool ? 1 : 0; ival = u->prop.colorPanelMode; break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -4586,6 +4591,42 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
             if (u->kind == K_COLORPICKER && PointIn(hwnd, x, y))
             {
+                if (u->prop.colorPanelMode)
+                {
+                    RECT rcClient;
+                    GetClientRect(hwnd, &rcClient);
+                    RECT cells[16], pickBtn, sysBtn, preview;
+                    INT n = ColorPanelLayout(u, rcClient, cells, &pickBtn, &sysBtn, &preview);
+                    COLORREF pal[16];
+                    INT pn = ColorPickerPalette(u, pal, 16);
+                    POINT pt = { x, y };
+                    BOOL handled = FALSE;
+                    for (INT i = 0; i < n && i < pn; i++)
+                    {
+                        if (PtInRect(&cells[i], pt))
+                        {
+                            ApplyColorValue(u, pal[i]);
+                            handled = TRUE;
+                            break;
+                        }
+                    }
+                    if (!handled && PtInRect(&pickBtn, pt))
+                    {
+                        StartScreenPick(u);
+                        handled = TRUE;
+                    }
+                    if (!handled && PtInRect(&sysBtn, pt))
+                    {
+                        COLORREF c = u->prop.colorValue;
+                        HWND root = GetAncestor(hwnd, GA_ROOT);
+                        if (PickSystemColor(root ? root : hwnd, &c))
+                            ApplyColorValue(u, c);
+                        handled = TRUE;
+                    }
+                    if (!handled)
+                        OpenColorPanel(u);   // 预览/RGB 区域：打开详细面板
+                    return 0;
+                }
                 OpenColorPanel(u);
                 return 0;
             }

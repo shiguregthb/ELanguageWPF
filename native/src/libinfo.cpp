@@ -785,7 +785,8 @@ static UNIT_PROPERTY s_colorProps[] =
     { _WT("字号"),       _WT("fontSize"),  _WT("颜色文本字号"), UD_INT, _PROP_OS(OS_ALL), NULL },
     LAYOUT_SKIN_PROPS,
     ATTACHED_LAYOUT_PROPS,
-    FROST_PROPS
+    FROST_PROPS,
+    { _WT("面板模式"), _WT("panelMode"), _WT("真=直接在组件里显示整块取色面板"), UD_BOOL, _PROP_OS(OS_ALL), NULL }
 };
 
 static UNIT_PROPERTY s_groupProps[] =
@@ -1706,7 +1707,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF颜色选择器"), _WT("WpfColorPicker"), _WT("颜色选择器：色块 + 预设色板/系统调色板"),
         5, s_colorCmdIdx, LDT_WIN_UNIT, 1034,
         1, s_colorEvents,
-        27, s_colorProps,
+        28, s_colorProps,
         Interface_ColorPicker,
         0, NULL,
     },
