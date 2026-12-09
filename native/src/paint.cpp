@@ -159,7 +159,7 @@ static INT MenuLayout(CUnit* u, HDC dc, INT* xs, INT* ws, INT max)
 
 INT HitMenuItem(CUnit* u, INT x, INT y)
 {
-    if (u == NULL)
+    if (u == NULL || u->prop.menuMode != 0)
         return -1;
     RECT rc;
     GetClientRect(u->hwnd, &rc);
@@ -802,6 +802,9 @@ static void PaintLayout(CUnit* u, HDC dc, const RECT& rc)
 
 static void PaintMenu(CUnit* u, HDC dc, const RECT& rc)
 {
+    if (u != NULL && u->prop.menuMode != 0)
+        return;   // 右键菜单模式：组件本身不绘制，由 WPF ContextMenu 显示
+
     DrawSkin(dc, rc, u->prop.menuBg, MixColor(u->prop.menuBg, RGB(0, 0, 0), 8),
              u->prop.menuRadius);
 

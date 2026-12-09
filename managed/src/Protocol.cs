@@ -410,6 +410,11 @@ namespace ELanguageWPF
         public int BindAutoRefresh;
         public uint BindPagerFormId;
         public uint BindPagerUnitId;
+
+        // v42：右键菜单（D03，复用 WPF菜单）
+        public int MenuMode;
+        public uint CtxTargetFormId;
+        public uint CtxTargetUnitId;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -712,6 +717,10 @@ namespace ELanguageWPF
         public const int P_BIND_AUTO_REFRESH = 194;
         public const int P_BIND_PAGER = 195;
         public const int P_BIND_PAGER_ID = 196;
+        public const int P_MENU_MODE = 197;
+        public const int P_CONTEXT_TARGET = 198;
+        public const int P_CONTEXT_TARGET_ID = 199;
+        public const int P_CONTEXT_OPEN = 200;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

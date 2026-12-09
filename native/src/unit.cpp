@@ -416,6 +416,34 @@ static CUnit* UnitFromArg(PMDATA_INF pArgInf)
     return UnitByIds(pArgInf[0].m_unit.m_dwFormID, pArgInf[0].m_unit.m_dwUnitID);
 }
 
+// 右键菜单：把设计期「目标组件ID」解析成运行期句柄，发给托管侧挂 ContextMenu。
+static void SyncContextMenuTarget(CUnit* menu)
+{
+    if (menu == NULL || menu->kind != K_MENU || menu->prop.menuMode == 0)
+        return;
+    CUnit* target = UnitByIds(menu->prop.ctxTargetFormId, menu->prop.ctxTargetUnitId);
+    if (menu->bridgeId)
+        BridgeSet(menu, P_CONTEXT_TARGET, target ? (INT)(INT_PTR)target->hwnd : 0, "");
+}
+
+static void NotifyContextMenusForTarget(CUnit* target)
+{
+    if (target == NULL || target->kind == K_MENU)
+        return;
+    CUnit* units[ELWP_MAX_UNITS];
+    INT n = SnapshotUnits(units, ELWP_MAX_UNITS);
+    for (INT i = 0; i < n; i++)
+    {
+        CUnit* menu = units[i];
+        if (menu == NULL || menu->kind != K_MENU || menu->prop.menuMode == 0)
+            continue;
+        if (menu->prop.ctxTargetFormId == target->formId &&
+            menu->prop.ctxTargetUnitId == target->unitId &&
+            menu->bridgeId)
+            BridgeSet(menu, P_CONTEXT_TARGET, (INT)(INT_PTR)target->hwnd, "");
+    }
+}
+
 static BOOL IsLayoutKind(INT kind)
 {
     return kind >= K_GRID && kind <= K_CANVAS;
@@ -486,6 +514,7 @@ static void ClampProps(CUnit* u)
     if (u->prop.menuOpacity < 0) u->prop.menuOpacity = 0;
     if (u->prop.menuOpacity > 100) u->prop.menuOpacity = 100;
     u->prop.menuBlur = u->prop.menuBlur ? 1 : 0;
+    u->prop.menuMode = u->prop.menuMode ? 1 : 0;
     u->prop.fontBold = u->prop.fontBold ? 1 : 0;
     u->prop.fontItalic = u->prop.fontItalic ? 1 : 0;
     u->prop.fontUnderline = u->prop.fontUnderline ? 1 : 0;
@@ -742,6 +771,9 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.bg = RGB(255, 255, 255);
         u->prop.fg = RGB(64, 64, 64);
         u->prop.radius = 8;
+        u->prop.menuMode = 0;
+        u->prop.ctxTargetFormId = 0;
+        u->prop.ctxTargetUnitId = 0;
         break;
     case K_GRID:
     case K_STACK:
@@ -1270,6 +1302,9 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 21: return P_DOCK_EDGE;
         case 22: return P_PAGE;
         case 23: return P_FROST_BLUR;
+        case 24: return P_MENU_MODE;
+        case 25: return P_CONTEXT_TARGET;
+        case 26: return P_CONTEXT_TARGET_ID;
         }
         break;
     case K_GRID:
@@ -2355,6 +2390,14 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_BIND_PAGER:     v->m_int = BindingPagerHwnd(u); return TRUE;
     case P_BIND_PAGER_ID:  v->m_int = (INT)u->prop.bindPagerUnitId; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
+    case P_MENU_MODE:      v->m_int = u->prop.menuMode; return TRUE;
+    case P_CONTEXT_TARGET:
+    {
+        CUnit* target = UnitByIds(u->prop.ctxTargetFormId, u->prop.ctxTargetUnitId);
+        v->m_int = target ? (INT)(INT_PTR)target->hwnd : 0;
+        return TRUE;
+    }
+    case P_CONTEXT_TARGET_ID: v->m_int = (INT)u->prop.ctxTargetUnitId; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
     case P_FONT_ITALIC:    v->m_bool = u->prop.fontItalic ? TRUE : FALSE; return TRUE;
@@ -4169,6 +4212,30 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_PAGER_TOTAL:    u->prop.pagerTotal = v->m_int; ival = u->prop.pagerTotal; break;
     case P_PAGER_PAGES:    u->prop.pagerPages = v->m_int; ival = u->prop.pagerPages; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
+    case P_MENU_MODE:
+        u->prop.menuMode = v->m_int ? 1 : 0;
+        ival = u->prop.menuMode;
+        break;
+    case P_CONTEXT_TARGET:
+    {
+        HWND h = (HWND)(INT_PTR)v->m_int;
+        CUnit* target = h ? UnitByHwnd(h) : NULL;
+        u->prop.ctxTargetFormId = target ? target->formId : 0;
+        u->prop.ctxTargetUnitId = target ? target->unitId : 0;
+        ival = target ? (INT)(INT_PTR)target->hwnd : 0;
+        break;
+    }
+    case P_CONTEXT_TARGET_ID:
+    {
+        INT id = v->m_int;
+        u->prop.ctxTargetFormId = id > 0 ? u->formId : 0;
+        u->prop.ctxTargetUnitId = id > 0 ? (DWORD)id : 0;
+        CUnit* target = UnitByIds(u->prop.ctxTargetFormId, u->prop.ctxTargetUnitId);
+        ival = (INT)u->prop.ctxTargetUnitId;
+        if (u->bridgeId)
+            BridgeSet(u, P_CONTEXT_TARGET, target ? (INT)(INT_PTR)target->hwnd : 0, "");
+        break;
+    }
     case P_FONT_NAME:
         text = v->m_szText;
         CopyApiText(u->prop.fontName, sizeof(u->prop.fontName), text);
@@ -5944,6 +6011,11 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     else if (IsBindViewKind(kind) || kind == K_PAGER)
         BindingSync(u);
 
+    if (kind == K_MENU)
+        SyncContextMenuTarget(u);
+    else
+        NotifyContextMenusForTarget(u);
+
     InvalidateRect(u->hwnd, NULL, TRUE);
     Trace("create kind=%d design=%d hwnd=%p eunit=%p bridge=%d",
           kind, blInDesignMode, (void*)u->hwnd, (void*)u->eunit, u->bridgeId);
@@ -6933,6 +7005,20 @@ extern "C" void __cdecl Cmd_GetMenuHandle(PMDATA_INF pRet, INT nArgCount, PMDATA
     CUnit* u = UnitFromArg(pArgInf);
     pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
     pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_PopupContextMenu(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    BOOL ok = FALSE;
+    if (u != NULL && u->kind == K_MENU && u->prop.menuMode != 0 && u->bridgeId)
+    {
+        BridgeSet(u, P_CONTEXT_OPEN, 0, "");
+        ok = TRUE;
+    }
+    pRet->m_bool = ok;
+    pRet->m_dtDataType = SDT_BOOL;
 }
 
 extern "C" void __cdecl Cmd_GetGridHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

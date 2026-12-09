@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 41
+#define ELWP_BLOB_VERSION 42
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        184
+#define ELWP_BUILD        185
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -288,7 +288,12 @@ enum ELWP_PROP
     P_BIND_AUTO_COLUMNS = 193,   // 绑定后自动套用数据集合的列定义
     P_BIND_AUTO_REFRESH = 194,   // 数据集合变化时自动刷新
     P_BIND_PAGER        = 195,   // 分页条句柄（运行期）
-    P_BIND_PAGER_ID     = 196    // 分页条组件 ID（设计期/同一窗体内）
+    P_BIND_PAGER_ID     = 196,   // 分页条组件 ID（设计期/同一窗体内）
+    // v42：右键菜单（D03，复用 WPF菜单）
+    P_MENU_MODE         = 197,   // 0 菜单栏 / 1 右键菜单
+    P_CONTEXT_TARGET    = 198,   // 目标组件句柄（运行期）
+    P_CONTEXT_TARGET_ID = 199,   // 目标组件 ID（设计期/同一窗体内）
+    P_CONTEXT_OPEN      = 200    // 虚拟属性：立即弹出右键菜单
 };
 
 enum ELWP_EFFECT
@@ -550,6 +555,11 @@ struct UnitBlob
     INT      bindAutoRefresh;   // 数据集合变化时自动刷新
     DWORD    bindPagerFormId;   // 绑定分页条所属窗体
     DWORD    bindPagerUnitId;   // 绑定分页条组件 ID
+
+    // ---- v42：右键菜单（D03，复用 WPF菜单） ----
+    INT      menuMode;          // 0 菜单栏 / 1 右键菜单
+    DWORD    ctxTargetFormId;   // 目标组件所属窗体
+    DWORD    ctxTargetUnitId;   // 目标组件 ID
 };
 #pragma pack(pop)
 

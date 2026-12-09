@@ -144,6 +144,7 @@ extern "C" void __cdecl Cmd_BindDataSet(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RefreshBinding(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_UnbindDataSet(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetBindSource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PopupContextMenu(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -345,7 +346,10 @@ static UNIT_PROPERTY s_menuProps[] =
     { _WT("斜体"),   _WT("fontItalic"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("下划线"), _WT("fontUnderline"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
-    FROST_BLUR_PROP
+    FROST_BLUR_PROP,
+    { _WT("菜单模式"), _WT("menuMode"), _WT("0=菜单栏 1=右键菜单"), UD_PICK_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("目标组件"), _WT("contextTarget"), _WT("右键菜单绑定的组件句柄（运行期）"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("目标组件ID"), _WT("contextTargetId"), _WT("右键菜单绑定的组件 ID（同一窗体）"), UD_INT, _PROP_OS(OS_ALL), NULL }
 };
 
 // ---------------------------------------------------------------------------
@@ -1542,6 +1546,7 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF打开文件"), _WT("WpfOpenFile"), _WT("打开文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_openFileArgs },
     { _WT("WPF保存文件"), _WT("WpfSaveFile"), _WT("保存文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_saveFileArgs },
     { _WT("WPF选择文件夹"), _WT("WpfSelectFolder"), _WT("选择文件夹对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_folderArgs },
+    { _WT("弹出右键菜单"), _WT("PopupContextMenu"), _WT("在目标组件当前位置弹出右键菜单（WPF）"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1723,6 +1728,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_WpfOpenFile,
     Cmd_WpfSaveFile,
     Cmd_WpfSelectFolder,
+    Cmd_PopupContextMenu,
 };
 
 static const char* const s_cmdNames[] =
@@ -1904,13 +1910,14 @@ static const char* const s_cmdNames[] =
     "Cmd_WpfOpenFile",
     "Cmd_WpfSaveFile",
     "Cmd_WpfSelectFolder",
+    "Cmd_PopupContextMenu",
     NULL,
 };
 
 static INT s_winCmdIdx[]    = { 0, 10 };
 static INT s_panelCmdIdx[]  = { 1 };
 static INT s_buttonCmdIdx[] = { 2, 11 };
-static INT s_menuCmdIdx[]   = { 3, 9 };
+static INT s_menuCmdIdx[]   = { 3, 9, 177 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -1980,10 +1987,10 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
     },
     {
-        _WT("WPF菜单"), _WT("WpfMenu"), _WT("WPF 菜单栏"),
-        2, s_menuCmdIdx, LDT_WIN_UNIT, 1004,
+        _WT("WPF菜单"), _WT("WpfMenu"), _WT("WPF 菜单栏/右键菜单（勾选/禁用/分隔线/图标）"),
+        3, s_menuCmdIdx, LDT_WIN_UNIT, 1004,
         1, s_menuEvents,
-        32, s_menuProps,
+        35, s_menuProps,
         Interface_Menu,
         0, NULL,
     },

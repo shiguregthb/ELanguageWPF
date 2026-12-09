@@ -87,6 +87,9 @@ namespace ELanguageWPF
             public ScaleTransform SpinPulse;
             public ListBox ListBox;
             public ListView ViewList;
+            public ContextMenu ContextMenu;
+            public Comp ContextTarget;
+            public int ContextTargetHandle;
             public bool SuppressListEvent;
             public string[] VirtualRows;
             public int VirtualStructure;
@@ -219,6 +222,9 @@ namespace ELanguageWPF
                 RelayoutWindow(c.Id);
             else
                 RelayoutOwner(c);
+
+            if (c.Kind == Const.K_MENU)
+                ApplyContextMenu(c);
 
             Raise(c.Id, Const.EV_READY, 0, null);
         }
@@ -5395,6 +5401,14 @@ namespace ELanguageWPF
 
         private static FrameworkElement BuildMenu(Comp c)
         {
+            if (c.Prop.MenuMode != 0)
+            {
+                Border hidden = new Border();
+                hidden.Visibility = Visibility.Collapsed;
+                hidden.IsHitTestVisible = false;
+                return hidden;
+            }
+
             Grid root = new Grid();
 
             Border bg = new Border();
@@ -5626,6 +5640,130 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static Comp CompByHwnd(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero)
+                return null;
+            foreach (Comp c in s_comps.Values)
+                if (c.Hwnd == hwnd)
+                    return c;
+            return null;
+        }
+
+        private static FrameworkElement ContextHost(Comp target)
+        {
+            if (target == null)
+                return null;
+            if (target.Kind == Const.K_WINDOW)
+                return target.Win;
+            return target.Element;
+        }
+
+        private static void DetachContextMenu(Comp c)
+        {
+            if (c == null)
+                return;
+            FrameworkElement host = ContextHost(c.ContextTarget);
+            if (host != null && c.ContextMenu != null && ReferenceEquals(host.ContextMenu, c.ContextMenu))
+                host.ContextMenu = null;
+            c.ContextMenu = null;
+            c.ContextTarget = null;
+        }
+
+        private static void ApplyContextMenu(Comp c)
+        {
+            if (c == null || c.Kind != Const.K_MENU)
+                return;
+            DetachContextMenu(c);
+            if (c.Prop.MenuMode == 0 || c.ContextTargetHandle == 0)
+                return;
+
+            Comp target = CompByHwnd(new IntPtr(c.ContextTargetHandle));
+            FrameworkElement host = ContextHost(target);
+            if (host == null)
+            {
+                Bridge.Log("context menu id=" + c.Id + " target not found hwnd=" + c.ContextTargetHandle);
+                return;
+            }
+
+            ContextMenu cm = BuildContextMenu(c);
+            if (cm == null)
+                return;
+            cm.PlacementTarget = host;
+            host.ContextMenu = cm;
+            c.ContextMenu = cm;
+            c.ContextTarget = target;
+        }
+
+        private static object BuildContextMenuItem(Comp c, MenuEntry entry, int topIndex, string path)
+        {
+            if (entry.IsSeparator)
+                return new Separator();
+
+            MenuItem item = new MenuItem();
+            item.Header = entry.Text;
+            item.IsEnabled = entry.Enabled;
+            item.IsCheckable = entry.Checked;
+            item.IsChecked = entry.Checked;
+            item.FontFamily = UiFont;
+            item.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+
+            if (!string.IsNullOrEmpty(entry.IconPath))
+            {
+                Border icon = new Border();
+                icon.Width = U(c, 16);
+                icon.Height = U(c, 16);
+                icon.Background = LoadImageBrush(entry.IconPath, 1);
+                item.Icon = icon;
+            }
+
+            if (entry.Children.Count > 0)
+            {
+                foreach (MenuEntry child in entry.Children)
+                {
+                    string childPath = path + "/" + child.Text;
+                    object childItem = BuildContextMenuItem(c, child, topIndex, childPath);
+                    if (childItem is MenuItem)
+                        item.Items.Add(childItem);
+                    else if (childItem != null)
+                        item.Items.Add(childItem);
+                }
+            }
+            else
+            {
+                string leafPath = path;
+                item.Click += delegate
+                {
+                    Raise(c.Id, Const.EV_MENU, topIndex, leafPath);
+                };
+            }
+            return item;
+        }
+
+        private static ContextMenu BuildContextMenu(Comp c)
+        {
+            List<MenuEntry> entries = ParseMenuTree(Text.FromBytes(c.Prop.MenuItems));
+            ContextMenu cm = new ContextMenu();
+            cm.Background = new SolidColorBrush(ColorOf(c.Prop.MenuBg));
+            cm.Foreground = new SolidColorBrush(ColorOf(c.Prop.MenuFg));
+            cm.BorderBrush = new SolidColorBrush(Mix(ColorOf(c.Prop.MenuBg), Colors.Black, 0.12));
+            cm.BorderThickness = new Thickness(U(c, 1));
+            cm.Padding = new Thickness(U(c, 4));
+            cm.FontFamily = UiFont;
+            cm.FontSize = U(c, Math.Max(6, c.Prop.MenuFontSize));
+            cm.HasDropShadow = true;
+            cm.Placement = PlacementMode.MousePoint;
+            cm.Closed += delegate { cm.Placement = PlacementMode.MousePoint; };
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                object item = BuildContextMenuItem(c, entries[i], i, entries[i].Text);
+                if (item != null)
+                    cm.Items.Add(item);
+            }
+            return cm;
+        }
+
         private static ImageBrush LoadImageBrush(Comp c)
         {
             return LoadImageBrush(Text.FromBytes(c.Prop.ImageFile), c.Prop.ImageMode);
@@ -5758,6 +5896,28 @@ namespace ELanguageWPF
                 case Const.P_MENU_ALIGN:
                     c.Prop.MenuOrient = (c.Prop.MenuOrient & ~0x30) | ((cmd.IntValue & 3) << 4);
                     break;
+                case Const.P_MENU_MODE:
+                    c.Prop.MenuMode = cmd.IntValue != 0 ? 1 : 0;
+                    break;
+                case Const.P_CONTEXT_TARGET:
+                    c.ContextTargetHandle = cmd.IntValue;
+                    ApplyContextMenu(c);
+                    return;
+                case Const.P_CONTEXT_TARGET_ID:
+                    c.Prop.CtxTargetUnitId = (uint)cmd.IntValue;
+                    return;
+                case Const.P_CONTEXT_OPEN:
+                    if (c.ContextMenu != null)
+                    {
+                        FrameworkElement host = ContextHost(c.ContextTarget);
+                        if (host != null)
+                        {
+                            c.ContextMenu.PlacementTarget = host;
+                            c.ContextMenu.Placement = PlacementMode.Bottom;
+                        }
+                        c.ContextMenu.IsOpen = true;
+                    }
+                    return;
                 case Const.P_FONT_NAME:      CopyString(ref c.Prop.FontName, text); break;
                 case Const.P_FONT_BOLD:      c.Prop.FontBold = cmd.IntValue; break;
                 case Const.P_FONT_ITALIC:    c.Prop.FontItalic = cmd.IntValue; break;
@@ -6000,6 +6160,8 @@ namespace ELanguageWPF
                     c.SuppressListEvent = true;
                 RebuildChild(c);
                 RelayoutOwner(c);
+                if (c.Kind == Const.K_MENU)
+                    ApplyContextMenu(c);
             }
         }
 
@@ -8495,6 +8657,11 @@ namespace ELanguageWPF
             if (!s_comps.TryGetValue(bridgeId, out c))
                 return;
             CloseColorPalette(c);
+            if (c.Kind == Const.K_MENU)
+                DetachContextMenu(c);
+            foreach (Comp other in s_comps.Values)
+                if (other != c && other.Kind == Const.K_MENU && other.ContextTarget == c)
+                    DetachContextMenu(other);
 
             s_comps.Remove(bridgeId);
             s_orphans.Remove(c);

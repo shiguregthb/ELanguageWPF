@@ -826,6 +826,48 @@ static void TestDialogs(PLIB_INFO li)
     printf("  dialog commands ok\n");
 }
 
+static void TestContextMenu(PLIB_INFO li, HWND parent)
+{
+    printf("== context menu props ==\n");
+    PLIB_DATA_TYPE_INFO tb = &li->m_pDataType[2];
+    PLIB_DATA_TYPE_INFO tm = &li->m_pDataType[3];
+    PFN_CREATE_UNIT cb = (PFN_CREATE_UNIT)tb->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT cm = (PFN_CREATE_UNIT)tm->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED nm = (PFN_NOTIFY_PROPERTY_CHANGED)tm->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA gm = (PFN_GET_PROPERTY_DATA)tm->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    if (!cb || !cm || !nm || !gm) { Fail("context menu interface"); return; }
+
+    HUNIT hb = cb(NULL, 0, 0, parent, 980, NULL, 20, 30, 120, 40, 1, 980, NULL, TRUE);
+    HUNIT hm = cm(NULL, 0, 0, parent, 981, NULL, 20, 80, 200, 30, 1, 981, NULL, TRUE);
+    if (!hb || !hm) { Fail("context menu create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 1;
+    nm(hm, 24, &v, NULL);              // 菜单模式=右键
+    UNIT_PROPERTY_VALUE r;
+    ZeroMemory(&r, sizeof(r));
+    if (!gm(hm, 24, &r) || r.m_int != 1) Fail("context menu mode");
+
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 980;
+    nm(hm, 26, &v, NULL);              // 目标组件ID
+    ZeroMemory(&r, sizeof(r));
+    if (!gm(hm, 25, &r) || r.m_int != (INT)(INT_PTR)hb) Fail("context target id -> handle");
+    ZeroMemory(&r, sizeof(r));
+    if (!gm(hm, 26, &r) || r.m_int != 980) Fail("context target id kept");
+
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = (INT)(INT_PTR)hb;
+    nm(hm, 25, &v, NULL);              // 目标组件句柄
+    ZeroMemory(&r, sizeof(r));
+    if (!gm(hm, 25, &r) || r.m_int != (INT)(INT_PTR)hb) Fail("context target handle kept");
+
+    DestroyChildren(parent);
+    Pump(30);
+    printf("  context menu props ok\n");
+}
+
 static void TestBinding(PLIB_INFO li, HWND parent)
 {
     printf("== data binding ==\n");
@@ -1104,6 +1146,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         // 下面 TestBinding 会按真实句柄完整测试。
         if ((index == 36 || index == 37) && (idx == 38 || idx == 42)) continue;
         if (index == 40 && idx == 9) continue;
+        // 菜单模式/目标组件是右键菜单专用，句柄属性用假 HWND 没有意义。
+        if (index == 3 && (idx == 24 || idx == 25 || idx == 26)) continue;
         customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
@@ -1527,6 +1571,7 @@ int main(int argc, char** argv)
     ShowWindow(parent, SW_SHOW);
 
     TestDialogs(li);
+    TestContextMenu(li, parent);
     TestV5Blob(li, parent);
     TestTabPages(li, parent);
     TestPagePersist(li, parent);
