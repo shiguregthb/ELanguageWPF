@@ -601,6 +601,7 @@ static void ClampProps(CUnit* u)
     u->prop.colorAlpha = u->prop.colorAlpha < 0 ? 0 : (u->prop.colorAlpha > 255 ? 255 : u->prop.colorAlpha);
     u->prop.colorShowAlpha = u->prop.colorShowAlpha ? 1 : 0;
     u->prop.colorPanelMode = u->prop.colorPanelMode ? 1 : 0;
+    u->prop.solidRegion = u->prop.solidRegion ? 1 : 0;
     ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
@@ -672,6 +673,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.fg = RGB(31, 31, 31);
         u->prop.border = RGB(224, 224, 224);
         u->prop.radius = 8;
+        u->prop.padding = 12;   // 磨砂边宽（仅边框 / 实体区域模式的边框厚度）
         u->prop.hideHost = 1;
         u->prop.effect = EF_SHADOW;
         CopyGbk(u->prop.title, sizeof(u->prop.title), "WPF 窗口");
@@ -1070,6 +1072,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 27: return P_FONT_BOLD;
         case 28: return P_FONT_ITALIC;
         case 29: return P_FONT_UNDERLINE;
+        case 30: return P_SOLID_REGION;
         }
         break;
     case K_PANEL:
@@ -2073,6 +2076,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_BLUR:      v->m_bool = u->prop.menuBlur ? TRUE : FALSE; return TRUE;
     case P_MENU_IN_TITLE:  v->m_bool = (u->prop.menuOrient & 2) ? TRUE : FALSE; return TRUE;
     case P_FROST_SCOPE:    v->m_int = (u->prop.menuOrient & 8) ? 1 : 0; return TRUE;
+    case P_SOLID_REGION:   v->m_bool = u->prop.solidRegion ? TRUE : FALSE; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -3721,6 +3725,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_BLUR:       u->prop.menuBlur = v->m_bool ? 1 : 0; ival = u->prop.menuBlur; break;
     case P_MENU_IN_TITLE:   u->prop.menuOrient = (u->prop.menuOrient & ~2) | (v->m_bool ? 2 : 0); ival = (u->prop.menuOrient & 2) ? 1 : 0; break;
     case P_FROST_SCOPE:     u->prop.menuOrient = (u->prop.menuOrient & ~8) | (v->m_int ? 8 : 0); ival = (u->prop.menuOrient & 8) ? 1 : 0; break;
+    case P_SOLID_REGION:    u->prop.solidRegion = v->m_bool ? 1 : 0; ival = u->prop.solidRegion; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;

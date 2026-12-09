@@ -361,6 +361,9 @@ namespace ELanguageWPF
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
         public byte[] ColorPresets;
         public int ColorPanelMode;
+
+        // v31：窗口实体区域（内容区不参与磨砂，只处理边框/标题栏）
+        public int SolidRegion;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -603,6 +606,7 @@ namespace ELanguageWPF
         public const int P_COLOR_PRESETS = 163;
         public const int P_COLOR_OPEN = 164;
         public const int P_COLOR_PANEL = 165;
+        public const int P_SOLID_REGION = 166;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

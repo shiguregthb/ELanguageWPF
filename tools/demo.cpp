@@ -264,6 +264,7 @@ int main(int argc, char** argv)
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
+    BOOL aeroSolidMode = (lstrcmpA(mode, "aerosolid") == 0);
     BOOL menuTitleMode = (lstrcmpA(mode, "menutitle") == 0);
     BOOL layoutMode = (lstrcmpA(mode, "layout") == 0);
     BOOL layout2Mode = (lstrcmpA(mode, "layout2") == 0);
@@ -432,7 +433,8 @@ int main(int argc, char** argv)
     ZeroMemory(&wc, sizeof(wc));
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(NULL);
-    wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
+    wc.hbrBackground = aeroSolidMode ? CreateSolidBrush(RGB(64, 120, 200))
+                                     : (HBRUSH)GetStockObject(WHITE_BRUSH);
     wc.lpszClassName = "ELWPDemoHost";
     RegisterClassA(&wc);
 
@@ -440,6 +442,8 @@ int main(int argc, char** argv)
                                 WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                                 80, 80, 900, 620, NULL, NULL, GetModuleHandleA(NULL), NULL);
     ShowWindow(host, SW_SHOW);
+    if (aeroSolidMode)
+        SetForegroundWindow(host);
     UpdateWindow(host);
 
     if (tabStyleMode)
@@ -1534,7 +1538,7 @@ int main(int argc, char** argv)
     }
 
     // 默认保留宿主，便于截图；full 模式测试“铺满宿主客户区”。
-    if (!design && !nativeOnly && !fullMode && !aeroMode && !aero100Mode && !aeroBorderMode && g_units[0])
+    if (!design && !nativeOnly && !fullMode && !aeroMode && !aero100Mode && !aeroBorderMode && !aeroSolidMode && g_units[0])
         SetBoolProp(0, g_units[0], 6, FALSE);   // 隐藏宿主窗体 = 假
 
     if (aeroMode && !design && g_units[0])
@@ -1560,12 +1564,24 @@ int main(int argc, char** argv)
         SetIntProp(0, g_units[0], 24, 18);      // 磨砂边宽
     }
 
+    if (aeroSolidMode && !design && g_units[0])
+    {
+        SetIntProp(0, g_units[0], 7, 1);        // 窗口效果 = 投影
+        SetIntProp(0, g_units[0], 21, 45);
+        SetBoolProp(0, g_units[0], 22, TRUE);
+        SetBoolProp(0, g_units[0], 30, TRUE);   // 实体区域：内容区不磨砂，只磨边框
+        SetIntProp(0, g_units[0], 24, 18);      // 磨砂边宽 = 实体区域到窗口边的距离
+    }
+
     if (menuTitleMode && !design && g_unitCount >= 2)
     {
         SetBoolProp(3, g_units[1], 10, TRUE);   // 置入标题栏
     }
 
     Pump(800);
+    // 磨砂有 2 秒淡入保护，截图前多等一会，确保快照已经贴上。
+    if (aeroSolidMode || aeroBorderMode)
+        Pump(2400);
 
     if (editMode && !design && g_unitCount >= 3)
     {
@@ -1847,6 +1863,7 @@ int main(int argc, char** argv)
                        aeroMode ? "demo-aero.bmp" :
                        aero100Mode ? "demo-aero100.bmp" :
                        aeroBorderMode ? "demo-aeroborder.bmp" :
+                       aeroSolidMode ? "demo-aerosolid.bmp" :
                        menuTitleMode ? "demo-menutitle.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";
     lstrcatA(path, file);

@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 30
+#define ELWP_BLOB_VERSION 31
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        159
+#define ELWP_BUILD        160
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -242,7 +242,9 @@ enum ELWP_PROP
     P_COLOR_SHOWALPHA = 162,
     P_COLOR_PRESETS   = 163,
     P_COLOR_OPEN      = 164,   // 虚拟属性：打开调色板
-    P_COLOR_PANEL     = 165    // 面板模式：整块面板直接显示在组件里
+    P_COLOR_PANEL     = 165,   // 面板模式：整块面板直接显示在组件里
+    // v31：窗口实体区域
+    P_SOLID_REGION    = 166    // 内容区不参与磨砂，只磨标题栏/边框
 };
 
 enum ELWP_EFFECT
@@ -455,6 +457,9 @@ struct UnitBlob
     INT      colorShowAlpha;  // 调色板显示透明度滑杆
     char     colorPresets[512];
     INT      colorPanelMode;  // 1 = 整块面板直接显示在组件里
+
+    // ---- v31：窗口实体区域 ----
+    INT      solidRegion;     // 1 = 内容区为实心背景，只磨标题栏/边框
 };
 #pragma pack(pop)
 

@@ -89,9 +89,8 @@ namespace ELanguageWPF
             public Border[] FrostEdges;
             public Grid FrostTintFrame;
             public Border[] FrostTintEdges;
-            public byte[] BlurPixels;
-            public int BlurW;
-            public int BlurH;
+            // 磨砂快照：整窗模式 1 块，实体区域/仅边框模式 4 块（上、左、右、下）。
+            public List<BlurPatch> BlurPatches;
             public DispatcherTimer BlendTimer;
             public DispatcherTimer BackdropTimer;
             public int LastFadeTick;
@@ -106,6 +105,23 @@ namespace ELanguageWPF
             public StackPanel CaptionPanel;
             public FrameworkElement Element;
             public bool CloseRequested;
+        }
+
+        // 磨砂快照的一小块（物理像素）。仅边框/实体区域模式只需要模糊四条边，
+        // 不再对整窗抓屏，CPU/内存开销随磨砂面积而不是窗口面积增长。
+        private sealed class BlurPatch
+        {
+            public int W;
+            public int H;
+            public int Stride;
+            public byte[] Pixels;
+
+            public bool SameLayout(BlurPatch other)
+            {
+                return other != null && W == other.W && H == other.H &&
+                       Stride == other.Stride && Pixels != null &&
+                       Pixels.Length == other.Pixels.Length;
+            }
         }
 
         private static readonly Dictionary<int, Comp> s_comps = new Dictionary<int, Comp>();
@@ -2918,7 +2934,6 @@ namespace ELanguageWPF
             Comp owner;
             if (!s_comps.TryGetValue(c.OwnerId, out owner) || owner.Canvas == null)
                 return;
-            SyncWindowToNative(owner);
             FrameworkElement anchor = c.Element;
             if (anchor == null)
                 return;
@@ -2934,6 +2949,13 @@ namespace ELanguageWPF
                     hasWinRect = NativeMethods.GetWindowRect(winHwnd, out winBefore);
             }
 
+            // 关键：在面板插入窗口之前先截取窗口内容。
+            // 旧实现是先插入面板，再「隐藏面板 + UpdateLayout + Render」，
+            // 这会强制整窗重排，正是窗体错误位移/形变的来源。
+            // 先抓图时画面上还没有面板，既不用隐藏任何元素，也不用触发布局。
+            bool frosted = FrostOn(c);
+            BitmapSource shot = frosted ? CaptureContentBitmap(owner) : null;
+
             Border backdrop = new Border();
             backdrop.Background = Brushes.Transparent;
             backdrop.Width = Math.Max(1, owner.Canvas.ActualWidth);
@@ -2945,7 +2967,6 @@ namespace ELanguageWPF
             owner.Canvas.Children.Add(backdrop);
 
             Border box = new Border();
-            bool frosted = FrostOn(c);
             box.Background = frosted ? Brushes.Transparent : Brushes.White;
             box.BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200));
             box.BorderThickness = new Thickness(1);
@@ -2992,14 +3013,11 @@ namespace ELanguageWPF
             }
             Canvas.SetLeft(panelEl, left);
             Canvas.SetTop(panelEl, below);
-            if (frosted)
-            {
-                // 等布局完成再截取，避免强制 UpdateLayout 触发窗口重排/位移
-                owner.Win.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
-                {
-                    ApplyPanelFrost(c, owner, host);
-                }));
-            }
+            // 用「面板出现之前的截图」按面板最终位置裁一块做磨砂底：
+            // 全程不隐藏面板、不强制 UpdateLayout，窗口不会因此重排/位移。
+            if (frosted && shot != null)
+                ApplyPanelFrost(c, host, shot, left + owner.Margin, below + owner.Margin,
+                                want.Width, want.Height);
 
 
             c.PalettePanel = panelEl;
@@ -3046,71 +3064,56 @@ namespace ELanguageWPF
             if (s_openPalette == c)
                 s_openPalette = null;
         }
-        // 把 WPF 窗口的 Left/Top/Width/Height 同步成原生窗口真实矩形，
-        // 避免后续布局时 WPF 重设位置造成可见位移。
-        private static void SyncWindowToNative(Comp owner)
-        {
-            if (owner == null || owner.Win == null)
-                return;
-            try
-            {
-                IntPtr hwnd = new WindowInteropHelper(owner.Win).Handle;
-                if (hwnd == IntPtr.Zero)
-                    return;
-                RECT r;
-                if (!NativeMethods.GetWindowRect(hwnd, out r))
-                    return;
-                double s = owner.Scale <= 0 ? 1.0 : owner.Scale;
-                owner.Win.Left = r.Left / s;
-                owner.Win.Top = r.Top / s;
-                owner.Win.Width = Math.Max(1, (r.Right - r.Left) / s);
-                owner.Win.Height = Math.Max(1, (r.Bottom - r.Top) / s);
-            }
-            catch (Exception ex)
-            {
-                Bridge.Log("sync window: " + ex.Message);
-            }
-        }
-        // 面板磨砂：把面板背后的窗口内容截取、模糊后垫在面板下面。
-        private static void ApplyPanelFrost(Comp c, Comp owner, Grid host)
+        // 在面板插入窗口之前抓取整块窗口内容。此时画面上还只有窗口本身的元素，
+        // 不需要隐藏任何东西，也不触发 UpdateLayout，所以不会引起窗口重排。
+        private static BitmapSource CaptureContentBitmap(Comp owner)
         {
             try
             {
                 if (owner == null || owner.Win == null || owner.Win.Content == null)
-                    return;
+                    return null;
                 FrameworkElement content = owner.Win.Content as FrameworkElement;
-                if (content == null || host.ActualWidth < 1 || host.ActualHeight < 1)
+                if (content == null)
+                    return null;
+                int pw = (int)Math.Ceiling(content.ActualWidth);
+                int ph = (int)Math.Ceiling(content.ActualHeight);
+                if (pw < 1 || ph < 1)
+                    return null;
+                RenderTargetBitmap rtb = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
+                rtb.Render(content);
+                rtb.Freeze();
+                return rtb;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("palette capture: " + ex.Message);
+                return null;
+            }
+        }
+
+        // 面板磨砂：把「面板出现之前」的窗口截图按面板最终位置裁剪、模糊后垫在面板下面。
+        private static void ApplyPanelFrost(Comp c, Grid host, BitmapSource shot,
+                                            double left, double top, double width, double height)
+        {
+            try
+            {
+                if (shot == null || host == null || width < 1 || height < 1)
                     return;
-                Point p = host.TransformToAncestor(content).Transform(new Point(0, 0));
-                double w = host.ActualWidth;
-                double h = host.ActualHeight;
-                Visibility old = host.Visibility;
-                int pw = 0, ph = 0;
-                RenderTargetBitmap rtb = null;
-                try
-                {
-                    host.Visibility = Visibility.Hidden;
-                    content.UpdateLayout();
-                    pw = Math.Max(1, (int)Math.Ceiling(content.ActualWidth));
-                    ph = Math.Max(1, (int)Math.Ceiling(content.ActualHeight));
-                    rtb = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
-                    rtb.Render(content);
-                }
-                finally
-                {
-                    host.Visibility = old;
-                }
-                if (rtb == null) return;
-                int x = Math.Max(0, Math.Min(pw - 1, (int)Math.Round(p.X)));
-                int y = Math.Max(0, Math.Min(ph - 1, (int)Math.Round(p.Y)));
-                int cw = Math.Min((int)Math.Round(w), pw - x);
-                int ch = Math.Min((int)Math.Round(h), ph - y);
-                if (cw < 1 || ch < 1) return;
+                int pw = shot.PixelWidth;
+                int ph = shot.PixelHeight;
+                if (pw < 1 || ph < 1)
+                    return;
+                int x = Math.Max(0, Math.Min(pw - 1, (int)Math.Round(left)));
+                int y = Math.Max(0, Math.Min(ph - 1, (int)Math.Round(top)));
+                int cw = Math.Min((int)Math.Round(width), pw - x);
+                int ch = Math.Min((int)Math.Round(height), ph - y);
+                if (cw < 1 || ch < 1)
+                    return;
                 Image img = new Image();
-                img.Source = new CroppedBitmap(rtb, new Int32Rect(x, y, cw, ch));
+                img.Source = new CroppedBitmap(shot, new Int32Rect(x, y, cw, ch));
                 img.Stretch = Stretch.Fill;
-                img.Width = w;
-                img.Height = h;
+                img.Width = width;
+                img.Height = height;
                 img.IsHitTestVisible = false;
                 img.Effect = new BlurEffect { Radius = U(c, Math.Max(1, c.Prop.LabelFrostBlur)) };
                 host.Children.Insert(0, img);
@@ -4703,6 +4706,7 @@ namespace ELanguageWPF
                 case Const.P_COLOR_SHOWALPHA: c.Prop.ColorShowAlpha = cmd.IntValue; break;
                 case Const.P_COLOR_PRESETS:  CopyString(ref c.Prop.ColorPresets, text); break;
                 case Const.P_COLOR_PANEL:    c.Prop.ColorPanelMode = cmd.IntValue; break;
+                case Const.P_SOLID_REGION:   c.Prop.SolidRegion = cmd.IntValue; break;
                 case Const.P_COLOR_OPEN:
                     if (c.OpenPalette != null) c.OpenPalette();
                     return;
@@ -5997,7 +6001,7 @@ namespace ELanguageWPF
                                             bool drawBorder, double radius)
         {
             bool frost = c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0;
-            bool borderOnly = frost && (c.Prop.MenuOrient & 8) != 0;
+            bool borderOnly = frost && IsBorderFrost(c);
             double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
 
             if (borderOnly)
@@ -6162,49 +6166,84 @@ namespace ELanguageWPF
             // 在窗口内部做两遍 box blur（近似高斯），再叠加半透明 tint。
         }
 
-        private static void SetBlurImage(Comp c, int w, int h, byte[] pixels)
+        private static BitmapSource MakeBlurSource(BlurPatch patch)
         {
-            BitmapSource source = BitmapSource.Create(w, h, 96, 96,
-                PixelFormats.Bgra32, null, pixels, w * 4);
+            BitmapSource source = BitmapSource.Create(patch.W, patch.H, 96, 96,
+                PixelFormats.Bgra32, null, patch.Pixels, patch.Stride);
             source.Freeze();
-            ImageBrush brush = new ImageBrush(source);
-            brush.Stretch = Stretch.Fill;
-            if ((c.Prop.MenuOrient & 8) != 0)
+            return source;
+        }
+
+        // 把模糊快照贴到对应位置：整窗模式贴背景层；仅边框/实体区域模式
+        // 上、左、右、下四条边各贴自己那一块，互不拉伸。
+        private static void SetBlurPatches(Comp c, List<BlurPatch> patches)
+        {
+            if (c == null || patches == null || patches.Count == 0)
+                return;
+            if (IsBorderFrost(c) && c.FrostEdges != null && patches.Count >= 4)
             {
-                if (c.FrostFrame != null)
+                for (int i = 0; i < 4; i++)
                 {
-                    foreach (Border edge in c.FrostEdges)
-                        edge.Background = brush;
+                    ImageBrush brush = new ImageBrush(MakeBlurSource(patches[i]));
+                    brush.Stretch = Stretch.Fill;
+                    c.FrostEdges[i].Background = brush;
                 }
+                return;
             }
-            else
+            if (c.Backdrop != null)
             {
+                ImageBrush brush = new ImageBrush(MakeBlurSource(patches[0]));
+                brush.Stretch = Stretch.Fill;
                 c.Backdrop.Background = brush;
             }
         }
 
-        private static void StartBlurBlend(Comp c, int w, int h, byte[] pixels)
+        private static List<BlurPatch> ClonePatches(List<BlurPatch> patches)
         {
+            List<BlurPatch> copy = new List<BlurPatch>(patches.Count);
+            foreach (BlurPatch p in patches)
+            {
+                BlurPatch n = new BlurPatch();
+                n.W = p.W;
+                n.H = p.H;
+                n.Stride = p.Stride;
+                n.Pixels = (byte[])p.Pixels.Clone();
+                copy.Add(n);
+            }
+            return copy;
+        }
+
+        private static bool SamePatchLayout(List<BlurPatch> a, List<BlurPatch> b)
+        {
+            if (a == null || b == null || a.Count != b.Count)
+                return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (!a[i].SameLayout(b[i]))
+                    return false;
+            }
+            return true;
+        }
+
+        private static void StartBlurBlend(Comp c, List<BlurPatch> patches)
+        {
+            if (c == null || patches == null || patches.Count == 0)
+                return;
             if (c.BlendTimer != null)
             {
                 c.BlendTimer.Stop();
                 c.BlendTimer = null;
             }
 
-            bool same = c.BlurPixels != null && c.BlurW == w && c.BlurH == h &&
-                        c.BlurPixels.Length == pixels.Length;
-            if (!same)
+            if (!SamePatchLayout(c.BlurPatches, patches))
             {
-                SetBlurImage(c, w, h, pixels);
-                c.BlurPixels = (byte[])pixels.Clone();
-                c.BlurW = w;
-                c.BlurH = h;
+                SetBlurPatches(c, patches);
+                c.BlurPatches = ClonePatches(patches);
                 c.LastFadeTick = Environment.TickCount;
                 return;
             }
 
-            byte[] old = c.BlurPixels;
-            byte[] blend = new byte[pixels.Length];
+            List<BlurPatch> old = c.BlurPatches;
             int start = Environment.TickCount;
             c.LastFadeTick = start;
             DispatcherTimer timer = new DispatcherTimer();
@@ -6216,17 +6255,27 @@ namespace ELanguageWPF
                 double t = Math.Max(0.0, Math.Min(1.0, elapsed / 2000.0));
                 if (t >= 1.0)
                 {
-                    SetBlurImage(c, w, h, pixels);
-                    c.BlurPixels = (byte[])pixels.Clone();
-                    c.BlurW = w;
-                    c.BlurH = h;
+                    SetBlurPatches(c, patches);
+                    c.BlurPatches = ClonePatches(patches);
                     timer.Stop();
                     c.BlendTimer = null;
                     return;
                 }
-                for (int i = 0; i < pixels.Length; i++)
-                    blend[i] = (byte)(old[i] + (pixels[i] - old[i]) * t);
-                SetBlurImage(c, w, h, blend);
+                List<BlurPatch> blend = new List<BlurPatch>(patches.Count);
+                for (int i = 0; i < patches.Count; i++)
+                {
+                    BlurPatch src = patches[i];
+                    BlurPatch prev = old[i];
+                    BlurPatch n = new BlurPatch();
+                    n.W = src.W;
+                    n.H = src.H;
+                    n.Stride = src.Stride;
+                    n.Pixels = new byte[src.Pixels.Length];
+                    for (int j = 0; j < src.Pixels.Length; j++)
+                        n.Pixels[j] = (byte)(prev.Pixels[j] + (src.Pixels[j] - prev.Pixels[j]) * t);
+                    blend.Add(n);
+                }
+                SetBlurPatches(c, blend);
             };
             timer.Start();
         }
@@ -6243,8 +6292,10 @@ namespace ELanguageWPF
 
         private static bool IsBorderFrost(Comp c)
         {
+            // 「实体区域」= 内容区不参与磨砂，只处理标题栏 + 左右/底部边框，
+            // 与「磨砂范围 = 仅边框」共用同一套环形几何，但截屏时只抓这四块。
             return c != null && c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0 &&
-                   (c.Prop.MenuOrient & 8) != 0;
+                   ((c.Prop.MenuOrient & 8) != 0 || c.Prop.SolidRegion != 0);
         }
 
         private static void RestartBackdropTimer(Comp c)
@@ -6259,6 +6310,88 @@ namespace ELanguageWPF
             c.BackdropTimer.Stop();
             c.BackdropTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(30, delayMs));
             c.BackdropTimer.Start();
+        }
+
+        // 计算需要截取/模糊的物理像素区域。
+        // 整窗磨砂：整个客户区（不含窗口特效 margin）一块；
+        // 仅边框/实体区域：只取「上标题栏 + 左右/下边框」四块，实体内容区完全不参与。
+        private static List<System.Drawing.Rectangle> FrostCaptureRects(Comp c, int width, int height,
+                                                                        double dpiScale)
+        {
+            List<System.Drawing.Rectangle> rects = new List<System.Drawing.Rectangle>();
+            int margin = Math.Max(0, (int)Math.Round(c.Margin * dpiScale));
+            int ox = margin;
+            int oy = margin;
+            int ow = width - margin * 2;
+            int oh = height - margin * 2;
+            if (ow < 1 || oh < 1)
+                return rects;
+
+            if (!IsBorderFrost(c))
+            {
+                rects.Add(new System.Drawing.Rectangle(ox, oy, ow, oh));
+                return rects;
+            }
+
+            int bw = Math.Max(1, (int)Math.Round(U(c, Math.Max(1, c.Prop.Padding)) * dpiScale));
+            int topBand = c.Prop.Borderless == 0
+                ? Math.Max(bw, (int)Math.Round(U(c, 36) * dpiScale))
+                : bw;
+            bw = Math.Min(bw, Math.Max(1, Math.Min(ow, oh) / 2));
+            topBand = Math.Min(topBand, Math.Max(1, oh - bw));
+            int midH = Math.Max(1, oh - topBand - bw);
+
+            // 顺序必须与 Comp.FrostEdges 一致：上、左、右、下。
+            rects.Add(new System.Drawing.Rectangle(ox, oy, ow, topBand));
+            rects.Add(new System.Drawing.Rectangle(ox, oy + topBand, bw, midH));
+            rects.Add(new System.Drawing.Rectangle(ox + ow - bw, oy + topBand, bw, midH));
+            rects.Add(new System.Drawing.Rectangle(ox, oy + oh - bw, ow, bw));
+            return rects;
+        }
+
+        // 只抓一小块屏幕区域，降采样后模糊。小块的宽高按 1/4 缩小，
+        // 模糊计算量约为整窗方案的 (磨砂面积 / 窗口面积) / 16。
+        private static BlurPatch CaptureFrostPatch(int screenX, int screenY,
+                                                   System.Drawing.Rectangle r, int blurRadius)
+        {
+            int rw = Math.Max(1, r.Width);
+            int rh = Math.Max(1, r.Height);
+            BlurPatch patch = new BlurPatch();
+            using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(rw, rh,
+                       System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                {
+                    g.CopyFromScreen(screenX + r.X, screenY + r.Y, 0, 0,
+                        new System.Drawing.Size(rw, rh),
+                        System.Drawing.CopyPixelOperation.SourceCopy);
+                }
+
+                int sw = Math.Max(1, rw / 4);
+                int sh = Math.Max(1, rh / 4);
+                using (System.Drawing.Bitmap small = new System.Drawing.Bitmap(sw, sh,
+                           System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    using (System.Drawing.Graphics sg = System.Drawing.Graphics.FromImage(small))
+                    {
+                        sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                        sg.DrawImage(bmp, 0, 0, sw, sh);
+                    }
+                    BlurBitmap(small, blurRadius);
+
+                    System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
+                    System.Drawing.Imaging.BitmapData data = small.LockBits(rect,
+                        System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    patch.W = sw;
+                    patch.H = sh;
+                    patch.Stride = data.Stride;
+                    patch.Pixels = new byte[data.Stride * sh];
+                    Marshal.Copy(data.Scan0, patch.Pixels, 0, patch.Pixels.Length);
+                    small.UnlockBits(data);
+                }
+            }
+            return patch;
         }
 
         private static void RefreshBackdrop(Comp c)
@@ -6307,6 +6440,10 @@ namespace ELanguageWPF
                 if (width <= 0 || height <= 0)
                     return;
 
+                List<System.Drawing.Rectangle> sources = FrostCaptureRects(c, width, height, dpiScale);
+                if (sources.Count == 0)
+                    return;
+
                 bool demo = Environment.GetEnvironmentVariable("ELWP_DEMO_CAPTURE") == "1";
                 bool excluded = false;
                 if (!demo)
@@ -6316,70 +6453,35 @@ namespace ELanguageWPF
                 }
                 bool hideForCapture = demo || !excluded;
 
-                System.Drawing.Bitmap bmp = null;
-                System.Drawing.Bitmap small = null;
+                List<BlurPatch> patches = new List<BlurPatch>(sources.Count);
                 try
                 {
-                    bmp = new System.Drawing.Bitmap(width, height,
-                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                    if (demo || hideForCapture)
                     {
-                        if (demo)
-                        {
-                            // demo 截图也要看到窗口：先临时透明，抓窗口后面的桌面。
-                            c.Win.Opacity = 0;
-                            c.Win.UpdateLayout();
-                            Thread.Sleep(40);
-                        }
-                        else if (hideForCapture)
-                        {
-                            c.Win.Opacity = 0;
-                            c.Win.UpdateLayout();
-                            Thread.Sleep(20);
-                        }
-                        g.CopyFromScreen(x, y, 0, 0,
-                            new System.Drawing.Size(width, height),
-                            System.Drawing.CopyPixelOperation.SourceCopy);
-                        if (demo || hideForCapture)
-                        {
-                            c.Win.Opacity = 1;
-                            c.Win.UpdateLayout();
-                        }
+                        // 窗口隐藏后再抓：拿到的是窗口后面的桌面/下层窗口。
+                        c.Win.Opacity = 0;
+                        c.Win.UpdateLayout();
+                        Thread.Sleep(demo ? 40 : 20);
                     }
 
-                    // 降到 1/4 分辨率再模糊，CPU 开销降到约 1/16，
-                    // 视觉上仍是窗口内部的磨砂背景。
-                    int sw = Math.Max(1, width / 4);
-                    int sh = Math.Max(1, height / 4);
-                    small = new System.Drawing.Bitmap(sw, sh,
-                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    using (System.Drawing.Graphics sg = System.Drawing.Graphics.FromImage(small))
-                    {
-                        sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-                        sg.DrawImage(bmp, 0, 0, sw, sh);
-                    }
-                    BlurBitmap(small, Math.Max(2, (int)Math.Round(18 * dpiScale / 4)));
-
-                    System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
-                    System.Drawing.Imaging.BitmapData data = small.LockBits(rect,
-                        System.Drawing.Imaging.ImageLockMode.ReadOnly,
-                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    int stride = data.Stride;
-                    byte[] pixels = new byte[stride * sh];
-                    Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
-                    small.UnlockBits(data);
-
-                    StartBlurBlend(c, sw, sh, pixels);
+                    // 只抓需要磨砂的小块；实体区域（窗口内容）完全不截取、不模糊。
+                    int blurRadius = Math.Max(2, (int)Math.Round(18 * dpiScale / 4));
+                    foreach (System.Drawing.Rectangle r in sources)
+                        patches.Add(CaptureFrostPatch(x, y, r, blurRadius));
                 }
                 finally
                 {
-                    if (bmp != null)
-                        bmp.Dispose();
-                    if (small != null)
-                        small.Dispose();
+                    if (demo || hideForCapture)
+                    {
+                        c.Win.Opacity = 1;
+                        c.Win.UpdateLayout();
+                    }
                     if (excluded)
                         NativeMethods.SetWindowDisplayAffinity(hwnd, 0);
                 }
+
+                if (patches.Count == sources.Count)
+                    StartBlurBlend(c, patches);
             }
             catch (Exception ex)
             {
