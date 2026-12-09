@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 39
+#define ELWP_BLOB_VERSION 40
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        178
+#define ELWP_BUILD        179
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -71,7 +71,8 @@ enum ELWP_KIND
     K_LISTVIEW = 36,
     K_TABLE = 37,
     K_TREE = 38,
-    K_DATATOOL = 39
+    K_DATATOOL = 39,
+    K_PAGER = 40
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -274,7 +275,12 @@ enum ELWP_PROP
     P_TABLE_ALT_BG    = 182,
     P_TABLE_FILTER    = 183,
     P_TABLE_EDITABLE  = 184,
-    P_TABLE_ROWNO     = 185
+    P_TABLE_ROWNO     = 185,
+    P_PAGER_MODE      = 186,
+    P_PAGER_PAGE      = 187,
+    P_PAGER_SIZE      = 188,
+    P_PAGER_TOTAL     = 189,
+    P_PAGER_PAGES     = 190
 };
 
 enum ELWP_EFFECT
@@ -521,6 +527,13 @@ struct UnitBlob
     // ---- v39：数据表格编辑/行号 ----
     INT      tableEditable;
     INT      tableRowNo;
+
+    // ---- v40：分页条 ----
+    INT      pagerMode;
+    INT      pagerPage;
+    INT      pagerSize;
+    INT      pagerTotal;
+    INT      pagerPages;
 };
 #pragma pack(pop)
 
@@ -754,4 +767,5 @@ PFN_INTERFACE WINAPI Interface_ListView(INT no);
 PFN_INTERFACE WINAPI Interface_Table(INT no);
 PFN_INTERFACE WINAPI Interface_Tree(INT no);
 PFN_INTERFACE WINAPI Interface_DataTool(INT no);
+PFN_INTERFACE WINAPI Interface_Pager(INT no);
 

@@ -122,6 +122,14 @@ extern "C" void __cdecl Cmd_DataJsonDouble(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataJsonBool(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataJsonExists(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataXmlExists(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerPage(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerSetPage(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerSize(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerSetSize(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerSetTotal(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerSetPages(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PagerPages(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -729,6 +737,20 @@ static UNIT_PROPERTY s_dataProps[] =
     FIXED_PROPS
 };
 
+static UNIT_PROPERTY s_pagerProps[] =
+{
+    FIXED_PROPS,
+    { _WT("分页模式"), _WT("pagerMode"), _WT("0=自动计算 1=外部计算"), UD_PICK_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("当前页"),   _WT("page"),      _WT("0 基"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("每页条数"), _WT("pageSize"),  NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("总条数"),   _WT("total"),     NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("总页数"),   _WT("totalPages"),_WT("外部模式使用"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),  NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("背景色"),   _WT("backColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL }
+};
+
 static UNIT_PROPERTY s_listProps[] =
 {
     FIXED_PROPS,
@@ -757,8 +779,7 @@ static UNIT_PROPERTY s_listProps[] =
     FROST_PROPS
 };
 
-static UNIT_PROPERTY s_viewProps[] =
-{
+static UNIT_PROPERTY s_viewProps[] ={
     FIXED_PROPS,
     { _WT("项目"),     _WT("items"),      _WT("一行一个项目，列之间用 TAB 分隔"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
     { _WT("列定义"),   _WT("columns"),    _WT("名称:120,说明:260"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
@@ -1078,6 +1099,10 @@ static EVENT_ARG_INFO2 s_listArgs[] =
 static EVENT_INFO2 s_listEvents[] =
 {
     { _WT("选择改变"), _WT("列表框选中项变化后触发"), EV_IS_VER2, 2, s_listArgs, _SDT_NULL },
+};
+static EVENT_INFO2 s_pageEvents[] =
+{
+    { _WT("页码改变"), _WT("当前页码变化后触发，参数为 0 基页码"), EV_IS_VER2, 1, s_comboSelArgs, _SDT_NULL },
 };
 
 static EVENT_ARG_INFO2 s_numberArgs[] =
@@ -1421,6 +1446,14 @@ static CMD_INFO s_cmds[] =
     { _WT("取JSON逻辑"), _WT("DataJsonBool"), _WT("按路径取 JSON 布尔值；路径如 data.enabled"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("JSON是否存在"), _WT("DataJsonExists"), _WT("按路径判断 JSON 成员/数组元素是否存在"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("XML是否存在"), _WT("DataXmlExists"), _WT("按路径判断 XML 元素是否存在"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取分页条句柄"), _WT("PagerHandle"), _WT("返回分页条窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取当前页"), _WT("PagerPage"), _WT("返回当前页码（0 基）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置当前页"), _WT("PagerSetPage"), _WT("设置当前页码（0 基）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取每页条数"), _WT("PagerSize"), _WT("返回每页条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置每页条数"), _WT("PagerSetSize"), _WT("设置每页条数"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("置总条数"), _WT("PagerSetTotal"), _WT("设置总条数（自动模式）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("置总页数"), _WT("PagerSetPages"), _WT("设置总页数（外部模式）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取总页数"), _WT("PagerPages"), _WT("返回总页数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1573,6 +1606,14 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_DataJsonBool,
     Cmd_DataJsonExists,
     Cmd_DataXmlExists,
+    Cmd_PagerHandle,
+    Cmd_PagerPage,
+    Cmd_PagerSetPage,
+    Cmd_PagerSize,
+    Cmd_PagerSetSize,
+    Cmd_PagerSetTotal,
+    Cmd_PagerSetPages,
+    Cmd_PagerPages,
 };
 
 static const char* const s_cmdNames[] =
@@ -1725,6 +1766,14 @@ static const char* const s_cmdNames[] =
     "Cmd_DataJsonBool",
     "Cmd_DataJsonExists",
     "Cmd_DataXmlExists",
+    "Cmd_PagerHandle",
+    "Cmd_PagerPage",
+    "Cmd_PagerSetPage",
+    "Cmd_PagerSize",
+    "Cmd_PagerSetSize",
+    "Cmd_PagerSetTotal",
+    "Cmd_PagerSetPages",
+    "Cmd_PagerPages",
     NULL,
 };
 
@@ -1766,6 +1815,7 @@ static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 static INT s_treeCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 133 };
 static INT s_dataCmdIdx[] = { 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147 };
+static INT s_pagerCmdIdx[] = { 148, 149, 150, 151, 152, 153, 154, 155 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
 static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132 };
 
@@ -2092,6 +2142,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
         8, s_dataProps,
         Interface_DataTool,
+        0, NULL,
+    },
+    {
+        _WT("WPF分页条"), _WT("WpfPager"), _WT("分页条：自动/外部两种模式，0 基页码"),
+        8, s_pagerCmdIdx, LDT_WIN_UNIT, 1041,
+        1, s_pageEvents,
+        17, s_pagerProps,
+        Interface_Pager,
         0, NULL,
     },
 };

@@ -713,6 +713,7 @@ namespace ELanguageWPF
                 case Const.K_LISTVIEW: el = WithEffect(BuildListView(c), c); break;
                 case Const.K_TABLE: el = WithEffect(BuildDataGrid(c), c); break;
                 case Const.K_TREE: el = WithEffect(BuildTreeView(c), c); break;
+                case Const.K_PAGER: el = WithEffect(BuildPager(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3336,6 +3337,57 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildPager(Comp c)
+        {
+            int size = c.Prop.PagerSize > 0 ? c.Prop.PagerSize : 20;
+            int pages = c.Prop.PagerMode != 0
+                ? c.Prop.PagerPages
+                : (c.Prop.PagerTotal > 0 ? (c.Prop.PagerTotal + size - 1) / size : 0);
+            int page = Math.Max(0, pages > 0 ? Math.Min(pages - 1, c.Prop.PagerPage) : c.Prop.PagerPage);
+
+            Border frame = new Border();
+            frame.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+            frame.CornerRadius = new CornerRadius(U(c, c.Prop.Radius));
+            frame.Padding = new Thickness(U(c, 4));
+            StackPanel row = new StackPanel();
+            row.Orientation = Orientation.Horizontal;
+            row.VerticalAlignment = VerticalAlignment.Center;
+            Button prev = new Button();
+            prev.Content = "‹";
+            prev.Width = U(c, 28);
+            Button next = new Button();
+            next.Content = "›";
+            next.Width = U(c, 28);
+            TextBlock info = new TextBlock();
+            info.Margin = new Thickness(U(c, 8), 0, U(c, 8), 0);
+            info.VerticalAlignment = VerticalAlignment.Center;
+            info.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            info.FontSize = U(c, Math.Max(8, c.Prop.FontSize));
+            info.Text = pages > 0 ? ("第 " + (page + 1) + " / " + pages + " 页") : "第 1 页";
+            prev.IsEnabled = page > 0;
+            next.IsEnabled = pages == 0 || page + 1 < pages;
+            prev.Click += delegate
+            {
+                if (c.Prop.PagerPage > 0)
+                {
+                    c.Prop.PagerPage--;
+                    Raise(c.Id, Const.EV_SELCHANGE, c.Prop.PagerPage, "");
+                    RebuildChild(c);
+                }
+            };
+            next.Click += delegate
+            {
+                c.Prop.PagerPage++;
+                Raise(c.Id, Const.EV_SELCHANGE, c.Prop.PagerPage, "");
+                RebuildChild(c);
+            };
+            row.Children.Add(prev);
+            row.Children.Add(info);
+            row.Children.Add(next);
+            frame.Child = row;
+            return frame;
+        }
+
         private static string TrimPath(string path)
         {
             return string.IsNullOrEmpty(path) ? string.Empty : path.Trim().Trim('"');
@@ -5738,6 +5790,11 @@ namespace ELanguageWPF
                 case Const.P_TABLE_ALT_BG:   c.Prop.TableAltBg = (uint)cmd.IntValue; break;
                 case Const.P_TABLE_EDITABLE: c.Prop.TableEditable = cmd.IntValue; break;
                 case Const.P_TABLE_ROWNO:    c.Prop.TableRowNo = cmd.IntValue; break;
+                case Const.P_PAGER_MODE:     c.Prop.PagerMode = cmd.IntValue; break;
+                case Const.P_PAGER_PAGE:     c.Prop.PagerPage = cmd.IntValue; break;
+                case Const.P_PAGER_SIZE:     c.Prop.PagerSize = cmd.IntValue; break;
+                case Const.P_PAGER_TOTAL:    c.Prop.PagerTotal = cmd.IntValue; break;
+                case Const.P_PAGER_PAGES:    c.Prop.PagerPages = cmd.IntValue; break;
                 case Const.P_TABLE_FILTER:
                     c.TableFilterKey = "";
                     c.TableFilterCol = -1;

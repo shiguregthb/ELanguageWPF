@@ -973,8 +973,7 @@ static void SetDefaults(CUnit* u, INT kind)
         break;
     case K_LISTBOX:
     case K_TREE:
-        u->prop.bg = RGB(255, 255, 255);
-        u->prop.fg = RGB(31, 31, 31);
+        u->prop.bg = RGB(255, 255, 255);        u->prop.fg = RGB(31, 31, 31);
         u->prop.border = RGB(208, 208, 208);
         u->prop.radius = 6;
         u->prop.padding = 4;
@@ -985,6 +984,16 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.listScroll = 1;
         u->prop.listSelected = 0;
         CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "项目一\n项目二\n项目三");
+        break;
+    case K_PAGER:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.fontSize = 14;
+        u->prop.pagerMode = 0;
+        u->prop.pagerPage = 0;
+        u->prop.pagerSize = 20;
+        u->prop.pagerTotal = 0;
+        u->prop.pagerPages = 0;
         break;
     case K_LISTVIEW:
     case K_TABLE:
@@ -2057,8 +2066,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         break;
     case K_LISTVIEW:
     case K_TABLE:
-        switch (idx)
-        {
+        switch (idx)        {
         case 0: return P_LIST_ITEMS;
         case 1: return P_VIEW_COLUMNS;
         case 2: return P_LIST_SELECTED;
@@ -2097,6 +2105,20 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 35: return P_TABLE_ALT_BG;
         case 36: return P_TABLE_EDITABLE;
         case 37: return P_TABLE_ROWNO;
+        }
+        break;
+    case K_PAGER:
+        switch (idx)
+        {
+        case 0: return P_PAGER_MODE;
+        case 1: return P_PAGER_PAGE;
+        case 2: return P_PAGER_SIZE;
+        case 3: return P_PAGER_TOTAL;
+        case 4: return P_PAGER_PAGES;
+        case 5: return P_FONT_NAME;
+        case 6: return P_FONTSIZE;
+        case 7: return P_FG;
+        case 8: return P_BG;
         }
         break;
     case K_POPUP:
@@ -2286,6 +2308,11 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TABLE_ALT_BG:   v->m_clr = u->prop.tableAltBg; return TRUE;
     case P_TABLE_EDITABLE: v->m_int = u->prop.tableEditable; return TRUE;
     case P_TABLE_ROWNO:    v->m_int = u->prop.tableRowNo; return TRUE;
+    case P_PAGER_MODE:     v->m_int = u->prop.pagerMode; return TRUE;
+    case P_PAGER_PAGE:     v->m_int = u->prop.pagerPage; return TRUE;
+    case P_PAGER_SIZE:     v->m_int = u->prop.pagerSize; return TRUE;
+    case P_PAGER_TOTAL:    v->m_int = u->prop.pagerTotal; return TRUE;
+    case P_PAGER_PAGES:    v->m_int = u->prop.pagerPages; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -4077,6 +4104,11 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TABLE_ALT_BG:  u->prop.tableAltBg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_TABLE_EDITABLE: u->prop.tableEditable = v->m_bool ? 1 : 0; ival = u->prop.tableEditable; break;
     case P_TABLE_ROWNO:    u->prop.tableRowNo = v->m_bool ? 1 : 0; ival = u->prop.tableRowNo; break;
+    case P_PAGER_MODE:     u->prop.pagerMode = v->m_int; ival = u->prop.pagerMode; break;
+    case P_PAGER_PAGE:     u->prop.pagerPage = v->m_int; ival = u->prop.pagerPage; break;
+    case P_PAGER_SIZE:     u->prop.pagerSize = v->m_int; ival = u->prop.pagerSize; break;
+    case P_PAGER_TOTAL:    u->prop.pagerTotal = v->m_int; ival = u->prop.pagerTotal; break;
+    case P_PAGER_PAGES:    u->prop.pagerPages = v->m_int; ival = u->prop.pagerPages; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;
@@ -6059,6 +6091,12 @@ static HUNIT WINAPI Create_DataTool(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_DATATOOL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Pager(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_PAGER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6273,6 +6311,8 @@ static INT WINAPI Receiver_Tree(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 260, 180); }
 static INT WINAPI Receiver_DataTool(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 80, 24); }
+static INT WINAPI Receiver_Pager(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 240, 32); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6372,6 +6412,8 @@ PFN_INTERFACE WINAPI Interface_Tree(INT no)
 { return MakeInterface(no, Create_Tree, (PFN_INTERFACE)Receiver_Tree); }
 PFN_INTERFACE WINAPI Interface_DataTool(INT no)
 { return MakeInterface(no, Create_DataTool, (PFN_INTERFACE)Receiver_DataTool); }
+PFN_INTERFACE WINAPI Interface_Pager(INT no)
+{ return MakeInterface(no, Create_Pager, (PFN_INTERFACE)Receiver_Pager); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

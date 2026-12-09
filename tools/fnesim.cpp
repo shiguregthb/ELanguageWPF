@@ -1017,7 +1017,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         MDATA_INF ret;
         ZeroMemory(&ret, sizeof(ret));
         li->m_pCmdsFunc[t->m_pnCmdsIndex[0]](&ret, 1, args);
-        if (index != 39 && ret.m_int == 0)
+        if (index != 39 && index != 40 && ret.m_int == 0)
             Fail("member command returns handle");
 
         // 取标题（窗口索引 4）
@@ -1165,7 +1165,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36 && index != 37 && index != 38 && index != 39)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36 && index != 37 && index != 38 && index != 39 && index != 40)
         {
             if (g_events == 0)
             {

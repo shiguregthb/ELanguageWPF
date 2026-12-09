@@ -397,6 +397,11 @@ namespace ELanguageWPF
         public uint TableAltBg;
         public int TableEditable;
         public int TableRowNo;
+        public int PagerMode;
+        public int PagerPage;
+        public int PagerSize;
+        public int PagerTotal;
+        public int PagerPages;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -483,6 +488,8 @@ namespace ELanguageWPF
         public const int K_LISTVIEW = 36;
         public const int K_TABLE = 37;
         public const int K_TREE = 38;
+        public const int K_DATATOOL = 39;
+        public const int K_PAGER = 40;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -664,6 +671,11 @@ namespace ELanguageWPF
         public const int P_TABLE_FILTER = 183;
         public const int P_TABLE_EDITABLE = 184;
         public const int P_TABLE_ROWNO = 185;
+        public const int P_PAGER_MODE = 186;
+        public const int P_PAGER_PAGE = 187;
+        public const int P_PAGER_SIZE = 188;
+        public const int P_PAGER_TOTAL = 189;
+        public const int P_PAGER_PAGES = 190;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;
