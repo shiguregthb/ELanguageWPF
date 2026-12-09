@@ -722,6 +722,35 @@ static UNIT_PROPERTY s_listProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_viewProps[] =
+{
+    FIXED_PROPS,
+    { _WT("项目"),     _WT("items"),      _WT("一行一个项目，列之间用 TAB 分隔"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("列定义"),   _WT("columns"),    _WT("名称:120,说明:260"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("选中项"),   _WT("selectedIndex"), NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("多选"),     _WT("multiSelect"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示滚动条"), _WT("showScroll"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示模式"), _WT("viewMode"),   _WT("0=列表 1=详情"), UD_PICK_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),   NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),       NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),     NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"),  NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"),   _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("组件效果"), _WT("effect"),     _WT("0=无 1=投影 2=外发光 3=模糊"), UD_PICK_INT, _PROP_OS(OS_ALL), s_effectPick },
+    { _WT("效果颜色"), _WT("effectColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果模糊"), _WT("effectBlur"), _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果深度"), _WT("effectDepth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果方向"), _WT("effectDir"),  _WT("0-360"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
 static UNIT_PROPERTY s_imageProps[] =
 {
@@ -1548,6 +1577,7 @@ static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
+static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1840,6 +1870,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_listEvents,
         42, s_listProps,
         Interface_ListBox,
+        0, NULL,
+    },
+    {
+        _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示"),
+        10, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
+        1, s_listEvents,
+        43, s_viewProps,
+        Interface_ListView,
         0, NULL,
     },
 };

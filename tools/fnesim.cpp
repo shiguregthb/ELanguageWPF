@@ -651,6 +651,39 @@ static void TestListBox(PLIB_INFO li, HWND parent)
     Pump(30);
 }
 
+static void TestListView(PLIB_INFO li, HWND parent)
+{
+    printf("== listview commands ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[36];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!create || !notify) { Fail("listview interface"); return; }
+    HUNIT h = create(NULL, 0, 0, parent, 957, NULL, 20, 20, 200, 120, 1, 957, NULL, TRUE);
+    if (!h) { Fail("listview create"); return; }
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"Alpha\tA\nBeta\tB";
+    notify(h, 0, &v, NULL);
+    v.m_szText = (LPTSTR)"名称:80,说明:80";
+    notify(h, 1, &v, NULL);
+
+    MDATA_INF args[1];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 957;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
+    if (ret.m_int != 2) Fail("listview count");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[7]](&ret, 1, args);
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
+    if (ret.m_int != 0) Fail("listview clear");
+    DestroyWindow((HWND)h);
+    Pump(30);
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -1048,7 +1081,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36)
         {
             if (g_events == 0)
             {
@@ -1142,6 +1175,7 @@ int main(int argc, char** argv)
     TestColorPicker(li, parent);
     TestLoading(li, parent);
     TestListBox(li, parent);
+    TestListView(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

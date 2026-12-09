@@ -624,6 +624,9 @@ static void ClampProps(CUnit* u)
     if (u->prop.listScroll < 0) u->prop.listScroll = 0;
     if (u->prop.listScroll > 1) u->prop.listScroll = 1;
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
+    ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
+    if (u->prop.viewMode < 0) u->prop.viewMode = 0;
+    if (u->prop.viewMode > 1) u->prop.viewMode = 1;
     ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
@@ -977,6 +980,22 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.listScroll = 1;
         u->prop.listSelected = 0;
         CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "项目一\n项目二\n项目三");
+        break;
+    case K_LISTVIEW:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 4;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.listMulti = 0;
+        u->prop.listScroll = 1;
+        u->prop.listSelected = 0;
+        u->prop.viewMode = 1;
+        CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "名称\t说明\n项目一\t示例\n项目二\t示例");
+        CopyGbk(u->prop.viewColumns, sizeof(u->prop.viewColumns), "名称:160,说明:260");
         break;
     case K_IMAGE:
         u->prop.bg = RGB(255, 255, 255);
@@ -2026,6 +2045,46 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 33: return P_FROST_BLUR;
         }
         break;
+    case K_LISTVIEW:
+        switch (idx)
+        {
+        case 0: return P_LIST_ITEMS;
+        case 1: return P_VIEW_COLUMNS;
+        case 2: return P_LIST_SELECTED;
+        case 3: return P_LIST_MULTI;
+        case 4: return P_LIST_SCROLL;
+        case 5: return P_VIEW_MODE;
+        case 6: return P_FONT_NAME;
+        case 7: return P_FONTSIZE;
+        case 8: return P_FONT_BOLD;
+        case 9: return P_FONT_ITALIC;
+        case 10: return P_FONT_UNDERLINE;
+        case 11: return P_FG;
+        case 12: return P_BG;
+        case 13: return P_BORDER;
+        case 14: return P_RADIUS;
+        case 15: return P_PADDING;
+        case 16: return P_MENU_OPACITY;
+        case 17: return P_DPI_SCALE;
+        case 18: return P_LABEL_BORDERLESS;
+        case 19: return P_BORDER_WIDTH;
+        case 20: return P_EFFECT;
+        case 21: return P_EFFECT_COLOR;
+        case 22: return P_EFFECT_BLUR;
+        case 23: return P_EFFECT_DEPTH;
+        case 24: return P_EFFECT_DIR;
+        case 25: return P_EFFECT_OPACITY;
+        case 26: return P_GRID_ROW;
+        case 27: return P_GRID_COL;
+        case 28: return P_GRID_ROWSPAN;
+        case 29: return P_GRID_COLSPAN;
+        case 30: return P_DOCK_EDGE;
+        case 31: return P_PAGE;
+        case 32: return P_TRANSPARENT_BG;
+        case 33: return P_LABEL_FROST;
+        case 34: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2208,6 +2267,8 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
     case P_LIST_SCROLL:    v->m_int = u->prop.listScroll; return TRUE;
+    case P_VIEW_COLUMNS:   v->m_szText = u->prop.viewColumns; return TRUE;
+    case P_VIEW_MODE:      v->m_int = u->prop.viewMode; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -3990,6 +4051,11 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_LIST_SELECTED: u->prop.listSelected = v->m_int; ival = u->prop.listSelected; break;
     case P_LIST_MULTI:    u->prop.listMulti = v->m_bool ? 1 : 0; ival = u->prop.listMulti; break;
     case P_LIST_SCROLL:   u->prop.listScroll = v->m_bool ? 1 : 0; ival = u->prop.listScroll; break;
+    case P_VIEW_COLUMNS:
+        text = v->m_szText;
+        CopyApiText(u->prop.viewColumns, sizeof(u->prop.viewColumns), text);
+        break;
+    case P_VIEW_MODE:     u->prop.viewMode = v->m_int; ival = u->prop.viewMode; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;
@@ -4213,6 +4279,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     if (u->kind == K_LOADING)
         UpdateLoadingTimer(u);
     if (u->kind == K_LISTBOX && u->listHwnd != NULL)
+        UpdateListChild(u);
+    if (u->kind == K_LISTVIEW && u->listHwnd != NULL)
         UpdateListChild(u);
 
     if (IsEditKind(u->kind))
@@ -4635,7 +4703,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             OpenLinkUrl(u);
             return 0;
         }
-        if (u != NULL && u->kind == K_LISTBOX && u->listHwnd != NULL &&
+        if (u != NULL && (u->kind == K_LISTBOX || u->kind == K_LISTVIEW) && u->listHwnd != NULL &&
             (HWND)lParam == u->listHwnd && HIWORD(wParam) == LBN_SELCHANGE)
         {
             if (u->suppressEditEvent)
@@ -5644,6 +5712,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureProgressChild(u);
     if (kind == K_LISTBOX && !blInDesignMode)
         EnsureListChild(u);
+    if (kind == K_LISTVIEW && !blInDesignMode)
+        EnsureListChild(u);
     if (kind == K_IMAGE && !blInDesignMode)
         EnsureImageChild(u);
     if (kind == K_LINK && !blInDesignMode)
@@ -5932,6 +6002,12 @@ static HUNIT WINAPI Create_ListBox(LPBYTE pAllData, INT nAllDataSize, DWORD dwSt
     return CreateUnitCommon(K_LISTBOX, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_ListView(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_LISTVIEW, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6138,6 +6214,8 @@ static INT WINAPI Receiver_Loading(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 120, 120); }
 static INT WINAPI Receiver_ListBox(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 220, 140); }
+static INT WINAPI Receiver_ListView(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 260, 160); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6229,6 +6307,8 @@ PFN_INTERFACE WINAPI Interface_Loading(INT no)
 { return MakeInterface(no, Create_Loading, (PFN_INTERFACE)Receiver_Loading); }
 PFN_INTERFACE WINAPI Interface_ListBox(INT no)
 { return MakeInterface(no, Create_ListBox, (PFN_INTERFACE)Receiver_ListBox); }
+PFN_INTERFACE WINAPI Interface_ListView(INT no)
+{ return MakeInterface(no, Create_ListView, (PFN_INTERFACE)Receiver_ListView); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
@@ -8254,6 +8334,11 @@ extern "C" void __cdecl Cmd_GetListBoxHandle(PMDATA_INF pRet, INT nArgCount, PMD
     pRet->m_dtDataType = SDT_INT;
 }
 
+static BOOL IsListKind(INT kind)
+{
+    return kind == K_LISTBOX || kind == K_LISTVIEW;
+}
+
 static INT ListCount(CUnit* u)
 {
     if (u == NULL || u->prop.listItems[0] == 0)
@@ -8293,7 +8378,7 @@ extern "C" void __cdecl Cmd_GetListCount(PMDATA_INF pRet, INT nArgCount, PMDATA_
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
-    pRet->m_int = (u && u->kind == K_LISTBOX) ? ListCount(u) : 0;
+    pRet->m_int = (u && IsListKind(u->kind)) ? ListCount(u) : 0;
     pRet->m_dtDataType = SDT_INT;
 }
 
@@ -8301,7 +8386,7 @@ extern "C" void __cdecl Cmd_GetListSelected(PMDATA_INF pRet, INT nArgCount, PMDA
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
-    pRet->m_int = (u && u->kind == K_LISTBOX) ? u->prop.listSelected : -1;
+    pRet->m_int = (u && IsListKind(u->kind)) ? u->prop.listSelected : -1;
     pRet->m_dtDataType = SDT_INT;
 }
 
@@ -8309,7 +8394,7 @@ extern "C" void __cdecl Cmd_SetListSelected(PMDATA_INF pRet, INT nArgCount, PMDA
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTBOX || nArgCount < 2) return;
+    if (u == NULL || !IsListKind(u->kind) || nArgCount < 2) return;
     INT index = pArgInf[1].m_int;
     INT count = ListCount(u);
     if (index < -1) index = -1;
@@ -8368,7 +8453,7 @@ extern "C" void __cdecl Cmd_AddListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     const char* text = CmdTextArg(nArgCount, pArgInf);
-    if (u == NULL || u->kind != K_LISTBOX || text[0] == 0) return;
+    if (u == NULL || !IsListKind(u->kind) || text[0] == 0) return;
     size_t cur = strlen(u->prop.listItems);
     size_t add = strlen(text);
     if (cur + add + 2 < sizeof(u->prop.listItems))
@@ -8383,7 +8468,7 @@ extern "C" void __cdecl Cmd_InsertListItem(PMDATA_INF pRet, INT nArgCount, PMDAT
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTBOX || nArgCount < 3) return;
+    if (u == NULL || !IsListKind(u->kind) || nArgCount < 3) return;
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
     INT index = pArgInf[1].m_int;
@@ -8402,7 +8487,7 @@ extern "C" void __cdecl Cmd_RemoveListItem(PMDATA_INF pRet, INT nArgCount, PMDAT
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTBOX || nArgCount < 2) return;
+    if (u == NULL || !IsListKind(u->kind) || nArgCount < 2) return;
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
     INT index = pArgInf[1].m_int;
@@ -8419,7 +8504,7 @@ extern "C" void __cdecl Cmd_ClearListItems(PMDATA_INF pRet, INT nArgCount, PMDAT
 {
     (void)pRet; (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTBOX) return;
+    if (u == NULL || !IsListKind(u->kind)) return;
     u->prop.listItems[0] = 0;
     u->prop.listSelected = -1;
     ListChanged(u);
@@ -8439,7 +8524,7 @@ extern "C" void __cdecl Cmd_SetListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTBOX || nArgCount < 3) return;
+    if (u == NULL || !IsListKind(u->kind) || nArgCount < 3) return;
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
     INT index = pArgInf[1].m_int;

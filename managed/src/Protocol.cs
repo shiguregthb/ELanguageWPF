@@ -389,6 +389,11 @@ namespace ELanguageWPF
         public int ListSelected;
         public int ListMulti;
         public int ListScroll;
+
+        // v37：列表视图
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 1024)]
+        public byte[] ViewColumns;
+        public int ViewMode;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -472,6 +477,7 @@ namespace ELanguageWPF
         public const int K_COLORPICKER = 33;
         public const int K_LOADING = 34;
         public const int K_LISTBOX = 35;
+        public const int K_LISTVIEW = 36;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -646,6 +652,8 @@ namespace ELanguageWPF
         public const int P_LIST_SELECTED = 176;
         public const int P_LIST_MULTI = 177;
         public const int P_LIST_SCROLL = 178;
+        public const int P_VIEW_COLUMNS = 179;
+        public const int P_VIEW_MODE = 180;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

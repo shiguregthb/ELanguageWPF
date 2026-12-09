@@ -81,6 +81,7 @@ namespace ELanguageWPF
             public RotateTransform SpinRotate;
             public ScaleTransform SpinPulse;
             public ListBox ListBox;
+            public ListView ViewList;
             public bool SuppressListEvent;
 
             public Window Win;
@@ -703,6 +704,7 @@ namespace ELanguageWPF
                 case Const.K_COLORPICKER: el = WithEffect(BuildColorPicker(c), c); break;
                 case Const.K_LOADING: el = WithEffect(BuildLoading(c), c); break;
                 case Const.K_LISTBOX: el = WithEffect(BuildListBox(c), c); break;
+                case Const.K_LISTVIEW: el = WithEffect(BuildListView(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2757,6 +2759,163 @@ namespace ELanguageWPF
             };
             c.ListBox = lb;
             frame.Child = lb;
+            return root;
+        }
+
+        private static FrameworkElement BuildListView(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            List<KeyValuePair<string, double>> cols = new List<KeyValuePair<string, double>>();
+            string colText = Text.FromBytes(c.Prop.ViewColumns);
+            foreach (string part in colText.Split(new char[] { ',', ';', '\n' }))
+            {
+                string s = part.Trim();
+                if (s.Length == 0) continue;
+                int colon = s.LastIndexOf(':');
+                string name = colon > 0 ? s.Substring(0, colon).Trim() : s;
+                double width = 120;
+                if (colon > 0)
+                    double.TryParse(s.Substring(colon + 1).Trim(), out width);
+                if (width < 24) width = 24;
+                cols.Add(new KeyValuePair<string, double>(name, width));
+            }
+            if (cols.Count == 0)
+                cols.Add(new KeyValuePair<string, double>("项目", 240));
+
+            bool details = c.Prop.ViewMode != 0;
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            if (details)
+            {
+                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            }
+            frame.Child = content;
+
+            if (details)
+            {
+                Grid head = new Grid();
+                head.Background = new SolidColorBrush(Color.FromArgb(24, fg.R, fg.G, fg.B));
+                for (int i = 0; i < cols.Count; i++)
+                {
+                    head.ColumnDefinitions.Add(new ColumnDefinition
+                    {
+                        Width = new GridLength(U(c, cols[i].Value))
+                    });
+                    TextBlock h = new TextBlock();
+                    h.Text = cols[i].Key;
+                    h.FontFamily = UiFont;
+                    h.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                    h.FontWeight = FontWeights.SemiBold;
+                    h.Foreground = new SolidColorBrush(fg);
+                    h.Padding = new Thickness(U(c, 4), U(c, 3), U(c, 4), U(c, 3));
+                    Grid.SetColumn(h, i);
+                    head.Children.Add(h);
+                }
+                Grid.SetRow(head, 0);
+                content.Children.Add(head);
+            }
+
+            ListView lv = new ListView();
+            Grid.SetRow(lv, details ? 1 : 0);
+            lv.Background = Brushes.Transparent;
+            lv.BorderThickness = new Thickness(0);
+            lv.Padding = new Thickness(0);
+            lv.Foreground = new SolidColorBrush(fg);
+            lv.FontFamily = UiFont;
+            lv.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            lv.FontWeight = c.Prop.FontBold != 0 ? FontWeights.Bold : FontWeights.Normal;
+            lv.IsEnabled = c.Prop.Enabled != 0;
+            lv.SelectionMode = c.Prop.ListMulti != 0 ? SelectionMode.Extended : SelectionMode.Single;
+            lv.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            lv.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                c.Prop.ListScroll != 0 ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
+
+            string items = Text.FromBytes(c.Prop.ListItems);
+            string[] lines = items.Replace("\r", "").Split('\n');
+            for (int li = 0; li < lines.Length; li++)
+            {
+                if (li == lines.Length - 1 && lines[li].Length == 0) break;
+                string[] cells = lines[li].Split('\t');
+                FrameworkElement rowEl;
+                if (details)
+                {
+                    Grid row = new Grid();
+                    for (int i = 0; i < cols.Count; i++)
+                    {
+                        row.ColumnDefinitions.Add(new ColumnDefinition
+                        {
+                            Width = new GridLength(U(c, cols[i].Value))
+                        });
+                        TextBlock cell = new TextBlock();
+                        cell.Text = i < cells.Length ? cells[i] : "";
+                        cell.FontFamily = UiFont;
+                        cell.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                        cell.Foreground = new SolidColorBrush(fg);
+                        cell.Padding = new Thickness(U(c, 4), U(c, 2), U(c, 4), U(c, 2));
+                        Grid.SetColumn(cell, i);
+                        row.Children.Add(cell);
+                    }
+                    rowEl = row;
+                }
+                else
+                {
+                    TextBlock cell = new TextBlock();
+                    cell.Text = lines[li].Replace("\t", "    ");
+                    cell.FontFamily = UiFont;
+                    cell.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                    cell.Foreground = new SolidColorBrush(fg);
+                    cell.Padding = new Thickness(U(c, 4), U(c, 2), U(c, 4), U(c, 2));
+                    rowEl = cell;
+                }
+                ListViewItem item = new ListViewItem();
+                item.Content = rowEl;
+                item.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                item.Padding = new Thickness(0);
+                lv.Items.Add(item);
+            }
+
+            if (lv.Items.Count > 0)
+            {
+                int sel = Math.Max(-1, Math.Min(lv.Items.Count - 1, c.Prop.ListSelected));
+                lv.SelectedIndex = sel;
+            }
+            lv.SelectionChanged += delegate
+            {
+                if (c.SuppressListEvent)
+                    return;
+                int idx = lv.SelectedIndex;
+                string text = idx >= 0 ? lines[idx].Replace("\t", " ") : "";
+                c.Prop.ListSelected = idx;
+                Raise(c.Id, Const.EV_SELCHANGE, idx, text);
+            };
+            lv.Loaded += delegate
+            {
+                c.SuppressListEvent = true;
+                if (lv.Items.Count > 0)
+                    lv.SelectedIndex = Math.Max(-1, Math.Min(lv.Items.Count - 1, c.Prop.ListSelected));
+                c.SuppressListEvent = false;
+            };
+            c.ViewList = lv;
+            content.Children.Add(lv);
             return root;
         }
 
@@ -5156,6 +5315,8 @@ namespace ELanguageWPF
                 case Const.P_LIST_SELECTED:  c.Prop.ListSelected = cmd.IntValue; break;
                 case Const.P_LIST_MULTI:     c.Prop.ListMulti = cmd.IntValue; break;
                 case Const.P_LIST_SCROLL:    c.Prop.ListScroll = cmd.IntValue; break;
+                case Const.P_VIEW_COLUMNS:   CopyString(ref c.Prop.ViewColumns, text); break;
+                case Const.P_VIEW_MODE:      c.Prop.ViewMode = cmd.IntValue; break;
                 case Const.P_SPIN_PLAYING:
                     c.Prop.SpinPlaying = cmd.IntValue;
                     if (cmd.IntValue != 0)
@@ -5227,7 +5388,7 @@ namespace ELanguageWPF
                     if (s_comps.TryGetValue(c.OwnerId, out owner))
                         c.Scale = c.Prop.DpiScale != 0 ? owner.Scale : 1.0;
                 }
-                if (c.Kind == Const.K_LISTBOX)
+                if (c.Kind == Const.K_LISTBOX || c.Kind == Const.K_LISTVIEW)
                     c.SuppressListEvent = true;
                 RebuildChild(c);
                 RelayoutOwner(c);

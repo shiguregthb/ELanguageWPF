@@ -366,6 +366,11 @@ int main(int argc, char** argv)
     BOOL listNativeMode = (lstrcmpA(mode, "listnative") == 0);
     if (listDesignMode) { design = TRUE; listMode = TRUE; }
     if (listNativeMode) { nativeOnly = TRUE; listMode = TRUE; }
+    BOOL viewMode = (lstrcmpA(mode, "view") == 0);
+    BOOL viewDesignMode = (lstrcmpA(mode, "viewdesign") == 0);
+    BOOL viewNativeMode = (lstrcmpA(mode, "viewnative") == 0);
+    if (viewDesignMode) { design = TRUE; viewMode = TRUE; }
+    if (viewNativeMode) { nativeOnly = TRUE; viewMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -876,6 +881,25 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp13: %I64d\n", tsRet.m_int64);
+        }
+    }
+    else if (viewMode)
+    {
+        // C02 列表视图：详情 / 列表
+        Make(0, host, 40, 40, 560, 360, 101, design);
+        Make(36, host, 80, 80, 440, 220, 2901, design);
+        Make(36, host, 80, 310, 440, 80, 2902, design);
+        Make(16, host, 80, 400, 430, 26, 2903, design);
+        if (!design && g_unitCount >= 4)
+        {
+            SetTextProp(36, g_units[1], 0, "Alpha\t文本\t第一项\nBeta\t数字\t第二项\nGamma\t日期\t第三项");
+            SetTextProp(36, g_units[1], 1, "名称:120,类型:80,说明:220");
+            SetIntProp(36, g_units[1], 5, 1);
+            SetIntProp(36, g_units[1], 2, 1);
+
+            SetTextProp(36, g_units[2], 0, "列表模式 1\n列表模式 2\n列表模式 3");
+            SetIntProp(36, g_units[2], 5, 0);
+            SetTextProp(16, g_units[3], 0, "列表视图：详情 / 列表");
         }
     }
     else if (listMode)
@@ -1854,7 +1878,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);

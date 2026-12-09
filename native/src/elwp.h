@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 36
+#define ELWP_BLOB_VERSION 37
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        171
+#define ELWP_BUILD        172
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -67,7 +67,8 @@ enum ELWP_KIND
     K_CALENDAR = 32,
     K_COLORPICKER = 33,
     K_LOADING = 34,
-    K_LISTBOX = 35
+    K_LISTBOX = 35,
+    K_LISTVIEW = 36
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -262,7 +263,10 @@ enum ELWP_PROP
     P_LIST_ITEMS      = 175,
     P_LIST_SELECTED   = 176,
     P_LIST_MULTI      = 177,
-    P_LIST_SCROLL     = 178
+    P_LIST_SCROLL     = 178,
+    // v37：列表视图
+    P_VIEW_COLUMNS    = 179,
+    P_VIEW_MODE       = 180
 };
 
 enum ELWP_EFFECT
@@ -498,6 +502,10 @@ struct UnitBlob
     INT      listSelected;    // 选中项（-1 无）
     INT      listMulti;       // 多选
     INT      listScroll;      // 显示滚动条
+
+    // ---- v37：列表视图 ----
+    char     viewColumns[1024]; // 列定义：名称:120,说明:260
+    INT      viewMode;          // 0 列表 / 1 详情
 };
 #pragma pack(pop)
 
@@ -721,4 +729,5 @@ PFN_INTERFACE WINAPI Interface_Calendar(INT no);
 PFN_INTERFACE WINAPI Interface_ColorPicker(INT no);
 PFN_INTERFACE WINAPI Interface_Loading(INT no);
 PFN_INTERFACE WINAPI Interface_ListBox(INT no);
+PFN_INTERFACE WINAPI Interface_ListView(INT no);
 
