@@ -1392,3 +1392,17 @@ build 14：
 - `demo color`（复制图标 + 色环面板截图）、`colornative`、`colordesign`；
 - `fnetest` 34/104、`fnesim`、`smoke` PASS；已安装 build 155。
 
+## 2026-12-09 · build 156：修复取色面板位置异常
+
+- 现象：非面板模式下打开取色面板，面板位置异常（不贴组件）；
+- 原因：`Popup` 的 `PointToScreen`/DPI 换算在分子窗口宿主下不可靠；
+- 修复：面板 `Opened` 后直接取组件原生屏幕矩形（`Comp.Rect`，物理像素），
+  用 Win32 `SetWindowPos` 把 Popup 窗口摆到组件左下角（`NOSIZE | NOZORDER | NOACTIVATE`），
+  不再依赖 WPF 的 Popup 定位换算；高 DPI 下也按物理像素对齐；
+- 构建号 156（属性块不变，仍 v30）。
+
+### 验证
+
+- `demo color`：面板贴住组件左下角（截图为证）；
+- `fnetest` 34/104、`fnesim`、`smoke` PASS；已安装 build 156。
+

@@ -2895,7 +2895,6 @@ namespace ELanguageWPF
             pop.Placement = PlacementMode.Relative;
             pop.StaysOpen = false;
             pop.AllowsTransparency = true;
-
             Border box = new Border();
             box.Background = Brushes.White;
             box.BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200));
@@ -2908,13 +2907,26 @@ namespace ELanguageWPF
 
             Action openPalette = delegate
             {
-                // 组件在子窗口里，Popup 的相对定位在部分宿主下会跑偏；用屏幕坐标绝对定位。
-                double s = c.Scale <= 0 ? 1.0 : c.Scale;
-                Point sp = root.PointToScreen(new Point(0, root.ActualHeight + U(c, 4)));
-                pop.Placement = PlacementMode.Absolute;
-                pop.HorizontalOffset = sp.X;
-                pop.VerticalOffset = sp.Y;
                 pop.IsOpen = true;
+            };
+            // 组件在子窗口里，Popup 的 DPI 换算在部分宿主下会跑偏；
+            // 打开后用组件自己的屏幕矩形（原生像素）直接摆窗口，最稳。
+            pop.Opened += delegate
+            {
+                try
+                {
+                    HwndSource src = PresentationSource.FromVisual(pop.Child) as HwndSource;
+                    if (src != null && src.Handle != IntPtr.Zero)
+                    {
+                        NativeMethods.SetWindowPos(src.Handle, IntPtr.Zero,
+                            c.Rect.Left, c.Rect.Bottom + 4, 0, 0,
+                            0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Bridge.Log("popup position: " + ex.Message);
+                }
             };
             c.OpenPalette = openPalette;
             root.MouseLeftButtonUp += delegate { openPalette(); };
