@@ -182,7 +182,8 @@ passwordChar[32], checkedState, radioGroup[32], checkedBg, checkedFg, comboItems
 ## 9. 效果与动画
 
 - 窗口根布局：`Grid` → 发光层 `Border` + 背景层 `Border` + 磨砂环 `Path` + 皮肤 `Border`（外边距 = 特效预留）→ `Canvas` + 标题栏；
-- 投影：`DropShadowEffect` 挂在可见的**背景层**（皮肤是透明的，挂皮肤只会给标题文字/组件描边）；外发光：背景层下方同尺寸 `Border` + `BlurEffect`；模糊：皮肤自身 `BlurEffect`；
+- 投影/外发光：不再使用 WPF `Effect`（挂在窗口内部元素上会向内作用，且大窗口/`跟随DPI=假` 时可能完全不显示）；
+  改为 CPU 在 1/4 分辨率画圆角剪影 → box blur → 挖空窗口自身区域 → 作为背景层下面 `Glow` 的 `ImageBrush`，只显示窗口外的一圈；模糊：皮肤自身 `BlurEffect`（模糊窗口内容本身）；
 - 窗口内容 `Canvas` 会裁到标题栏以下（实体区域模式裁到实体区域顶部），组件边框/阴影不会透过透明标题栏；
 - 无效果时外边距为 0；
 - 窗口打开：`Opacity` 0→1（160ms）；按钮悬停 1.02、按下 0.98；菜单项悬停底色；均由 `动画 = 真` 控制；

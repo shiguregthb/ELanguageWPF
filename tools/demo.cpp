@@ -1584,6 +1584,16 @@ int main(int argc, char** argv)
         const char* fx = getenv("ELWP_DEMO_EFFECT");
         if (fx && *fx)
             SetIntProp(0, g_units[0], 7, atoi(fx));   // 0 无 / 1 投影 / 2 外发光 / 3 模糊
+        const char* hh = getenv("ELWP_DEMO_HIDEHOST");
+        if (hh && *hh == '1')
+            SetBoolProp(0, g_units[0], 6, TRUE);      // 隐藏宿主窗体（易语言默认）
+        const char* d0 = getenv("ELWP_DEMO_DPI0");
+        if (d0 && *d0 == '1')
+            SetBoolProp(0, g_units[0], 20, FALSE);    // 跟随DPI = 假（按原生像素）
+        const char* sm = getenv("ELWP_DEMO_SMALL");
+        if (sm && *sm == '1')
+            SetWindowPos((HWND)g_units[0], NULL, 0, 0, 220, 160,
+                         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     Pump(800);

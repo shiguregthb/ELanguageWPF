@@ -95,6 +95,9 @@ namespace ELanguageWPF
             public DispatcherTimer BackdropTimer;
             public int LastFadeTick;
             public Border Glow;
+            // 窗口投影/外发光：CPU 生成的“外部阴影图”缓存
+            public Brush EffectBrush;
+            public string EffectKey;
             public Grid Root;
             public Canvas Canvas;
             public Grid TitleBar;
@@ -373,6 +376,7 @@ namespace ELanguageWPF
             {
                 ApplyFrostGeometry(c);
                 ApplyTitleClip(c);
+                RefreshWindowEffectImage(c);
                 RestartBackdropTimer(c);
             };
             w.DpiChanged += delegate
@@ -6175,7 +6179,10 @@ namespace ELanguageWPF
             c.Skin.Effect = null;
             if (c.Backdrop != null)
                 c.Backdrop.Effect = null;
+            c.Glow.Effect = null;
             c.Glow.Visibility = Visibility.Collapsed;
+            c.Glow.Margin = new Thickness(0);
+            c.Glow.Background = null;
 
             // 有 PNG 底图时不叠加任何窗口效果
             if (!string.IsNullOrEmpty(Text.FromBytes(c.Prop.ImageFile)))
@@ -6194,39 +6201,22 @@ namespace ELanguageWPF
 
             int blur = Math.Max(0, c.Prop.EffectBlur);
             int depth = Math.Max(0, c.Prop.EffectDepth);
-            double opacity = Math.Max(0, Math.Min(100, c.Prop.EffectOpacity)) / 100.0;
-            Color color = ColorOf(c.Prop.EffectColor);
-            byte alpha = (byte)Math.Max(0, Math.Min(255, c.Prop.EffectAlpha));
 
             switch (c.Prop.Effect)
             {
                 case Const.EF_SHADOW:
                 {
-                    c.Margin = U(c, Math.Max(8, Math.Min(40, blur / 2 + depth)));
-                    DropShadowEffect shadow = new DropShadowEffect();
-                    shadow.Color = color;
-                    shadow.BlurRadius = U(c, blur);
-                    shadow.ShadowDepth = U(c, depth);
-                    shadow.Direction = c.Prop.EffectDir;
-                    shadow.Opacity = opacity * (alpha / 255.0);
-                    // 投影挂在真正可见的窗口背景上（Skin 是透明的，挂它只会给
-                    // 标题文字/组件描边，窗口本体没有投影）。
-                    if (c.Backdrop != null)
-                        c.Backdrop.Effect = shadow;
-                    else
-                        c.Skin.Effect = shadow;
+                    // 投影/外发光统一由 RefreshWindowEffectImage 生成“只画在窗口外”的图，
+                    // 不用 WPF Effect 作用在窗口内部元素上（那样会往里阴影/往里发光）。
+                    // margin 留足 blur + depth，阴影渐变完整落在窗口外。
+                    c.Margin = U(c, Math.Max(10, Math.Min(64, blur + depth)));
+                    c.Glow.Visibility = Visibility.Visible;
                     break;
                 }
                 case Const.EF_GLOW:
                 {
-                    c.Margin = U(c, Math.Max(8, Math.Min(48, blur)));
+                    c.Margin = U(c, Math.Max(10, Math.Min(64, (int)Math.Round(blur * 1.5))));
                     c.Glow.Visibility = Visibility.Visible;
-                    c.Glow.Background = new SolidColorBrush(color);
-                    c.Glow.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
-                    BlurEffect glow = new BlurEffect();
-                    glow.Radius = U(c, Math.Max(1, blur / 2.0));
-                    c.Glow.Effect = glow;
-                    c.Glow.Opacity = opacity * (alpha / 255.0);
                     break;
                 }
                 case Const.EF_BLUR:
@@ -6241,11 +6231,169 @@ namespace ELanguageWPF
 
             Thickness margin = new Thickness(c.Margin);
             c.Skin.Margin = margin;
-            c.Glow.Margin = margin;
             if (c.Backdrop != null)
                 c.Backdrop.Margin = margin;
             if (c.Tint != null)
                 c.Tint.Margin = margin;
+        }
+
+        // 生成“只画在窗口外”的投影/发光图：
+        // 1) 在 1/4 分辨率画一个圆角矩形剪影（投影按方向/深度偏移，发光不偏移）；
+        // 2) box blur；
+        // 3) 把窗口自身的圆角区域清成透明。
+        // 结果贴在背景层下面的 Glow 上，只有窗口外面那一圈会被看到。
+        private static void RefreshWindowEffectImage(Comp c)
+        {
+            if (c == null || c.Win == null || c.Glow == null)
+                return;
+
+            int effect = c.Prop.Effect;
+            if (effect != Const.EF_SHADOW && effect != Const.EF_GLOW)
+            {
+                c.EffectBrush = null;
+                c.EffectKey = null;
+                c.Glow.Background = null;
+                c.Glow.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            double dpi = 1.0;
+            try { dpi = VisualTreeHelper.GetDpi(c.Win).DpiScaleX; } catch { }
+            if (dpi <= 0.1)
+                dpi = 1.0;
+
+            double w = c.Win.ActualWidth;
+            double h = c.Win.ActualHeight;
+            if (w <= 1 || h <= 1)
+                return;
+            int pw = (int)Math.Round(w * dpi);
+            int ph = (int)Math.Round(h * dpi);
+            if (pw < 8 || ph < 8)
+                return;
+
+            string key = effect + "|" + pw + "x" + ph + "|" + dpi.ToString("0.###") + "|" +
+                         c.Prop.EffectBlur + "|" + c.Prop.EffectDepth + "|" + c.Prop.EffectDir + "|" +
+                         c.Prop.EffectOpacity + "|" + c.Prop.EffectAlpha + "|" + c.Prop.EffectColor + "|" +
+                         c.Prop.Radius + "|" + c.Margin.ToString("0.###");
+            if (key == c.EffectKey && c.EffectBrush != null)
+            {
+                c.Glow.Background = c.EffectBrush;
+                c.Glow.Visibility = Visibility.Visible;
+                return;
+            }
+
+            BitmapSource src = BuildWindowEffectImage(c, pw, ph, dpi);
+            if (src == null)
+                return;
+            ImageBrush brush = new ImageBrush(src);
+            brush.Stretch = Stretch.Fill;
+            brush.Freeze();
+            c.EffectBrush = brush;
+            c.EffectKey = key;
+            c.Glow.Background = brush;
+            c.Glow.CornerRadius = new CornerRadius(0);
+            c.Glow.Opacity = 1.0;
+            c.Glow.Visibility = Visibility.Visible;
+        }
+
+        private static BitmapSource BuildWindowEffectImage(Comp c, int width, int height, double dpi)
+        {
+            const int div = 4;
+            int sw = Math.Max(2, width / div);
+            int sh = Math.Max(2, height / div);
+            int m = Math.Max(0, (int)Math.Round(c.Margin * dpi / div));
+            int fw = Math.Max(1, sw - 2 * m);
+            int fh = Math.Max(1, sh - 2 * m);
+
+            double radius = U(c, Math.Max(0, c.Prop.Radius)) * dpi / div;
+            radius = Math.Max(0, Math.Min(radius, Math.Min(fw, fh) / 2.0));
+
+            int alpha = (int)Math.Round(
+                Math.Max(0, Math.Min(100, c.Prop.EffectOpacity)) / 100.0 *
+                Math.Max(0, Math.Min(255, c.Prop.EffectAlpha)));
+            Color color = ColorOf(c.Prop.EffectColor);
+            int blur = Math.Max(1, (int)Math.Round(
+                Math.Max(1, c.Prop.EffectBlur) * dpi / (div * 1.5)));
+
+            int dx = 0;
+            int dy = 0;
+            if (c.Prop.Effect == Const.EF_SHADOW)
+            {
+                double ang = c.Prop.EffectDir * Math.PI / 180.0;
+                double depth = Math.Max(0, c.Prop.EffectDepth) * dpi / div;
+                dx = (int)Math.Round(Math.Cos(ang) * depth);
+                dy = (int)Math.Round(Math.Sin(ang) * depth);
+            }
+
+            try
+            {
+                using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(sw, sh,
+                           System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                    {
+                        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                        using (System.Drawing.Drawing2D.GraphicsPath path =
+                               RoundedRectPath(m + dx, m + dy, fw, fh, radius))
+                        using (System.Drawing.SolidBrush brush = new System.Drawing.SolidBrush(
+                                   System.Drawing.Color.FromArgb((byte)alpha, color.R, color.G, color.B)))
+                        {
+                            g.FillPath(brush, path);
+                        }
+                    }
+
+                    BlurBitmap(bmp, blur, false);
+
+                    // 窗口内部清成透明：特效只留在窗口外。
+                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                    {
+                        g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
+                        using (System.Drawing.Drawing2D.GraphicsPath path =
+                               RoundedRectPath(m, m, fw, fh, radius))
+                        using (System.Drawing.SolidBrush clear = new System.Drawing.SolidBrush(
+                                   System.Drawing.Color.FromArgb(0, 0, 0, 0)))
+                        {
+                            g.FillPath(clear, path);
+                        }
+                    }
+
+                    System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
+                    System.Drawing.Imaging.BitmapData data = bmp.LockBits(rect,
+                        System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                    byte[] pixels = new byte[data.Stride * sh];
+                    Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+                    bmp.UnlockBits(data);
+
+                    BitmapSource src = BitmapSource.Create(sw, sh, 96, 96,
+                        PixelFormats.Bgra32, null, pixels, data.Stride);
+                    src.Freeze();
+                    return src;
+                }
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("window effect image: " + ex.Message);
+                return null;
+            }
+        }
+
+        private static System.Drawing.Drawing2D.GraphicsPath RoundedRectPath(
+            int x, int y, int w, int h, double r)
+        {
+            System.Drawing.Drawing2D.GraphicsPath path = new System.Drawing.Drawing2D.GraphicsPath();
+            if (r <= 0.5)
+            {
+                path.AddRectangle(new System.Drawing.Rectangle(x, y, w, h));
+                return path;
+            }
+            float d = (float)Math.Min(r * 2, Math.Min(w, h));
+            path.AddArc(x, y, d, d, 180, 90);
+            path.AddArc(x + w - d, y, d, d, 270, 90);
+            path.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+            path.AddArc(x, y + h - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
         }
 
         private static void ApplyAero(Comp c)
@@ -6621,6 +6769,11 @@ namespace ELanguageWPF
 
         private static void BlurBitmap(System.Drawing.Bitmap bmp, int radius)
         {
+            BlurBitmap(bmp, radius, true);
+        }
+
+        private static void BlurBitmap(System.Drawing.Bitmap bmp, int radius, bool opaque)
+        {
             int w = bmp.Width;
             int h = bmp.Height;
             System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, w, h);
@@ -6652,7 +6805,7 @@ namespace ELanguageWPF
                         dst[p] = (byte)(b / n);
                         dst[p + 1] = (byte)(g / n);
                         dst[p + 2] = (byte)(r / n);
-                        dst[p + 3] = 255;
+                        dst[p + 3] = opaque ? (byte)255 : (byte)(a / n);
                     }
                 }
                 Buffer.BlockCopy(dst, 0, src, 0, src.Length);
@@ -6673,7 +6826,7 @@ namespace ELanguageWPF
                         dst[p] = (byte)(b / n);
                         dst[p + 1] = (byte)(g / n);
                         dst[p + 2] = (byte)(r / n);
-                        dst[p + 3] = 255;
+                        dst[p + 3] = opaque ? (byte)255 : (byte)(a / n);
                     }
                 }
                 Buffer.BlockCopy(dst, 0, src, 0, src.Length);
@@ -6704,6 +6857,7 @@ namespace ELanguageWPF
             c.Win.Width = Math.Max(1, w / s + 2 * c.Margin);
             c.Win.Height = Math.Max(1, h / s + 2 * c.Margin);
             ApplyFrostGeometry(c);
+            RefreshWindowEffectImage(c);
 
             foreach (Comp child in s_comps.Values)
             {
