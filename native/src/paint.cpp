@@ -305,6 +305,10 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_SEPARATOR: lstrcpynA(out, "分隔线", (int)cap); break;
     case K_DATE: lstrcpynA(out, "2026-12-09", (int)cap); break;
     case K_CALENDAR: lstrcpynA(out, u->prop.calDate[0] ? u->prop.calDate : "日历", (int)cap); break;
+    case K_COLORPICKER:
+        sprintf_s(out, cap, "#%02X%02X%02X",
+                  GetRValue(u->prop.colorValue), GetGValue(u->prop.colorValue), GetBValue(u->prop.colorValue));
+        break;
     }
 }
 
@@ -1292,6 +1296,39 @@ static void PaintSeparator(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(line);
 }
 
+static void PaintColorPicker(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    INT pad = u->prop.padding;
+    INT size = rc.bottom - rc.top - pad * 2;
+    if (size > 40) size = 40;
+    if (size < 8) size = 8;
+    RECT sw = { rc.left + pad, rc.top + pad, rc.left + pad + size, rc.bottom - pad };
+
+    HBRUSH b = CreateSolidBrush(u->prop.colorValue);
+    HPEN p = CreatePen(PS_SOLID, 1, MixColor(u->prop.colorValue, RGB(0, 0, 0), 30));
+    HGDIOBJ ob = SelectObject(dc, b);
+    HGDIOBJ op = SelectObject(dc, p);
+    RoundRect(dc, sw.left, sw.top, sw.right, sw.bottom, 8, 8);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(b);
+    DeleteObject(p);
+
+    char hex[16];
+    sprintf_s(hex, sizeof(hex), "#%02X%02X%02X",
+              GetRValue(u->prop.colorValue), GetGValue(u->prop.colorValue), GetBValue(u->prop.colorValue));
+    HFONT f = MakeFont(u->prop.fontSize, 0);
+    RECT tr = { sw.right + 8, rc.top, rc.right - pad - 18, rc.bottom };
+    DrawTextIn(dc, tr, hex, u->prop.fg, f, TRUE);
+    RECT ar = { rc.right - pad - 16, rc.top, rc.right - pad, rc.bottom };
+    DrawTextIn(dc, ar, "...", MixColor(u->prop.fg, RGB(255, 255, 255), 45), f, TRUE);
+    DeleteObject(f);
+}
+
 static void PaintDate(CUnit* u, HDC dc, const RECT& rc)
 {
     COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
@@ -1357,6 +1394,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_SEPARATOR: PaintSeparator(u, dc, rc); break;
     case K_DATE: PaintDate(u, dc, rc); break;
     case K_CALENDAR: PaintCalendar(u, dc, rc); break;
+    case K_COLORPICKER: PaintColorPicker(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
     case K_GROUP:
     case K_EXPAND:

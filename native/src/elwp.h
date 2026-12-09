@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 28
+#define ELWP_BLOB_VERSION 29
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        151
+#define ELWP_BUILD        152
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -64,7 +64,8 @@ enum ELWP_KIND
     K_TIP = 29,
     K_SEPARATOR = 30,
     K_DATE = 31,
-    K_CALENDAR = 32
+    K_CALENDAR = 32,
+    K_COLORPICKER = 33
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -234,7 +235,13 @@ enum ELWP_PROP
     P_CAL_MAX         = 156,
     P_CAL_SHOWWEEK    = 157,
     P_CAL_SHOWTODAY   = 158,
-    P_CAL_MODE        = 159
+    P_CAL_MODE        = 159,
+    // v29：颜色选择器
+    P_COLOR_VALUE     = 160,
+    P_COLOR_ALPHA     = 161,
+    P_COLOR_SHOWALPHA = 162,
+    P_COLOR_PRESETS   = 163,
+    P_COLOR_OPEN      = 164   // 虚拟属性：打开调色板
 };
 
 enum ELWP_EFFECT
@@ -440,6 +447,12 @@ struct UnitBlob
     INT      calShowWeek;
     INT      calShowToday;
     INT      calMode;       // 0 单日 / 1 日期范围 / 2 多选
+
+    // ---- v29：颜色选择器 ----
+    COLORREF colorValue;
+    INT      colorAlpha;      // 0-255
+    INT      colorShowAlpha;  // 调色板显示透明度滑杆
+    char     colorPresets[512];
 };
 #pragma pack(pop)
 
@@ -651,4 +664,5 @@ PFN_INTERFACE WINAPI Interface_Tip(INT no);
 PFN_INTERFACE WINAPI Interface_Separator(INT no);
 PFN_INTERFACE WINAPI Interface_Date(INT no);
 PFN_INTERFACE WINAPI Interface_Calendar(INT no);
+PFN_INTERFACE WINAPI Interface_ColorPicker(INT no);
 

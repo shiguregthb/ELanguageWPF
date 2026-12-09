@@ -71,6 +71,7 @@ namespace ELanguageWPF
             public PasswordBox PwdBox;
             public DatePicker DateBox;
             public Calendar CalendarBox;
+            public Action OpenPalette;
             public string RichRtf;
             public bool SuppressRichChanged;
 
@@ -630,6 +631,7 @@ namespace ELanguageWPF
                 case Const.K_SEPARATOR: el = WithEffect(BuildSeparator(c), c); break;
                 case Const.K_DATE: el = WithEffect(BuildDate(c), c); break;
                 case Const.K_CALENDAR: el = WithEffect(BuildCalendar(c), c); break;
+                case Const.K_COLORPICKER: el = WithEffect(BuildColorPicker(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2837,6 +2839,182 @@ namespace ELanguageWPF
             return host;
         }
 
+        private static FrameworkElement BuildColorPicker(Comp c)
+        {
+            Color col = ColorOf(c.Prop.ColorValue);
+            int alpha = Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+
+            Border root = new Border();
+            root.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
+            root.BorderBrush = new SolidColorBrush(ColorOf(c.Prop.Border));
+            root.BorderThickness = new Thickness(c.Prop.LabelBorderless != 0 ? 0 : 1);
+            root.CornerRadius = new CornerRadius(radius);
+            root.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            root.Cursor = Cursors.Hand;
+
+            Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            // 色块：白底 + ARGB 颜色叠加，透明度低时能看到变淡。
+            Border swatch = new Border();
+            swatch.Width = U(c, 30);
+            swatch.Height = U(c, 20);
+            swatch.CornerRadius = new CornerRadius(3);
+            swatch.Background = Brushes.White;
+            swatch.BorderBrush = new SolidColorBrush(Color.FromRgb(210, 210, 210));
+            swatch.BorderThickness = new Thickness(1);
+            Border fill = new Border();
+            fill.CornerRadius = new CornerRadius(2);
+            fill.Background = new SolidColorBrush(Color.FromArgb((byte)alpha, col.R, col.G, col.B));
+            swatch.Child = fill;
+            g.Children.Add(swatch);
+
+            TextBlock hex = new TextBlock();
+            hex.Text = HexOf(col);
+            hex.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
+            hex.FontSize = Math.Max(6, U(c, Math.Max(6, c.Prop.FontSize)));
+            hex.VerticalAlignment = VerticalAlignment.Center;
+            hex.Margin = new Thickness(U(c, 8), 0, 0, 0);
+            Grid.SetColumn(hex, 1);
+            g.Children.Add(hex);
+            root.Child = g;
+
+            Popup pop = new Popup();
+            pop.PlacementTarget = root;
+            pop.Placement = PlacementMode.Bottom;
+            pop.StaysOpen = false;
+            pop.AllowsTransparency = true;
+
+            Border box = new Border();
+            box.Background = Brushes.White;
+            box.BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200));
+            box.BorderThickness = new Thickness(1);
+            box.CornerRadius = new CornerRadius(U(c, 6));
+            box.Padding = new Thickness(U(c, 8));
+            box.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.25 };
+
+            StackPanel panel = new StackPanel();
+            WrapPanel colors = new WrapPanel();
+            colors.Width = U(c, 240);
+            List<Color> palette = ParseColorPresets(c.Prop.ColorPresets);
+            foreach (Color pc in palette)
+            {
+                Border chip = new Border();
+                chip.Width = U(c, 22);
+                chip.Height = U(c, 22);
+                chip.Margin = new Thickness(U(c, 2));
+                chip.CornerRadius = new CornerRadius(U(c, 3));
+                chip.Background = new SolidColorBrush(pc);
+                chip.BorderBrush = new SolidColorBrush(Color.FromRgb(205, 205, 205));
+                chip.BorderThickness = new Thickness(1);
+                chip.Cursor = Cursors.Hand;
+                chip.ToolTip = HexOf(pc);
+                Color picked = pc;
+                chip.MouseLeftButtonUp += delegate
+                {
+                    pop.IsOpen = false;
+                    SetColorValue(c, picked);
+                };
+                colors.Children.Add(chip);
+            }
+            panel.Children.Add(colors);
+
+            if (c.Prop.ColorShowAlpha != 0)
+            {
+                StackPanel alphaRow = new StackPanel();
+                alphaRow.Orientation = Orientation.Horizontal;
+                alphaRow.Margin = new Thickness(0, U(c, 8), 0, 0);
+                TextBlock label = new TextBlock();
+                label.Text = "透明度";
+                label.FontSize = Math.Max(6, U(c, 11));
+                label.Foreground = Brushes.Gray;
+                label.VerticalAlignment = VerticalAlignment.Center;
+                Slider slider = new Slider();
+                slider.Minimum = 0;
+                slider.Maximum = 255;
+                slider.Value = alpha;
+                slider.Width = U(c, 150);
+                slider.Margin = new Thickness(U(c, 8), 0, U(c, 8), 0);
+                TextBlock value = new TextBlock();
+                value.Text = alpha.ToString();
+                value.FontSize = Math.Max(6, U(c, 11));
+                value.Foreground = Brushes.Gray;
+                value.VerticalAlignment = VerticalAlignment.Center;
+                slider.ValueChanged += delegate
+                {
+                    int a = (int)slider.Value;
+                    c.Prop.ColorAlpha = a;
+                    value.Text = a.ToString();
+                    Color cur = ColorOf(c.Prop.ColorValue);
+                    fill.Background = new SolidColorBrush(Color.FromArgb((byte)a, cur.R, cur.G, cur.B));
+                };
+                alphaRow.Children.Add(label);
+                alphaRow.Children.Add(slider);
+                alphaRow.Children.Add(value);
+                panel.Children.Add(alphaRow);
+            }
+
+            box.Child = panel;
+            pop.Child = box;
+            c.OpenPalette = delegate { pop.IsOpen = true; };
+            root.MouseLeftButtonUp += delegate { pop.IsOpen = true; };
+            return root;
+        }
+
+        private static void SetColorValue(Comp c, Color color)
+        {
+            c.Prop.ColorValue = ToColorRef(color);
+            RebuildChild(c);
+            Raise(c.Id, Const.EV_TEXT, 0, HexOf(color));
+        }
+
+        private static string HexOf(Color c)
+        {
+            return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2");
+        }
+
+        private static uint ToColorRef(Color c)
+        {
+            return (uint)(c.R | (c.G << 8) | (c.B << 16));
+        }
+
+        private static List<Color> ParseColorPresets(byte[] field)
+        {
+            List<Color> list = new List<Color>();
+            string text = Text.FromBytes(field);
+            if (!string.IsNullOrEmpty(text))
+            {
+                foreach (string raw in text.Split(new char[] { '\r', '\n', ' ', ',', ';', '\t' },
+                                                  StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string s = raw.Trim();
+                    if (s.StartsWith("#")) s = s.Substring(1);
+                    if (s.Length != 6) continue;
+                    int v;
+                    if (!int.TryParse(s, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out v))
+                        continue;
+                    list.Add(Color.FromRgb((byte)((v >> 16) & 0xFF), (byte)((v >> 8) & 0xFF), (byte)(v & 0xFF)));
+                }
+            }
+            if (list.Count == 0)
+            {
+                string[] def =
+                {
+                    "#F44336", "#E91E63", "#9C27B0", "#3F51B5", "#2196F3", "#00BCD4", "#009688", "#4CAF50",
+                    "#FFC107", "#FF9800", "#FF5722", "#795548", "#607D8B", "#000000", "#FFFFFF", "#3A6EA5"
+                };
+                foreach (string s in def)
+                {
+                    int v;
+                    if (int.TryParse(s.Substring(1), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out v))
+                        list.Add(Color.FromRgb((byte)((v >> 16) & 0xFF), (byte)((v >> 8) & 0xFF), (byte)(v & 0xFF)));
+                }
+            }
+            return list;
+        }
+
         private static string PrimaryCalendarDate(Calendar cal)
         {
             if (cal.SelectedDate.HasValue)
@@ -3675,6 +3853,13 @@ namespace ELanguageWPF
                 case Const.P_CAL_SHOWWEEK:   c.Prop.CalShowWeek = cmd.IntValue; break;
                 case Const.P_CAL_SHOWTODAY:  c.Prop.CalShowToday = cmd.IntValue; break;
                 case Const.P_CAL_MODE:       c.Prop.CalMode = cmd.IntValue; break;
+                case Const.P_COLOR_VALUE:    c.Prop.ColorValue = (uint)cmd.IntValue; break;
+                case Const.P_COLOR_ALPHA:    c.Prop.ColorAlpha = cmd.IntValue; break;
+                case Const.P_COLOR_SHOWALPHA: c.Prop.ColorShowAlpha = cmd.IntValue; break;
+                case Const.P_COLOR_PRESETS:  CopyString(ref c.Prop.ColorPresets, text); break;
+                case Const.P_COLOR_OPEN:
+                    if (c.OpenPalette != null) c.OpenPalette();
+                    return;
                 case Const.P_COMBO_SET:       SetComboItem(c, cmd.IntValue, text, 0); return;
                 case Const.P_COMBO_INSERT:    SetComboItem(c, cmd.IntValue, text, 1); return;
                 case Const.P_COMBO_REMOVE:    SetComboItem(c, cmd.IntValue, text, 2); return;

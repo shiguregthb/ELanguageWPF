@@ -73,6 +73,10 @@ extern "C" void __cdecl Cmd_GetCalendarHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetCalendarDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetCalendarDate(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetCalendarTimestamp(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetColorPickerHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetColor(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetColor(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_OpenColorPicker(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -770,6 +774,19 @@ static UNIT_PROPERTY s_calendarProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_colorProps[] =
+{
+    FIXED_PROPS,
+    { _WT("颜色"),       _WT("color"),     _WT("COLORREF 颜色值"), UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("透明度"),     _WT("alpha"),     _WT("0-255"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示透明度"), _WT("showAlpha"), _WT("调色板里显示透明度滑杆"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("预设色板"),   _WT("presets"),   _WT("#RRGGBB，每行一个；空=内置色板"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),       _WT("fontSize"),  _WT("颜色文本字号"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+    FROST_PROPS
+};
+
 static UNIT_PROPERTY s_groupProps[] =
 {
     FIXED_PROPS,
@@ -959,6 +976,11 @@ static EVENT_INFO2 s_calendarEvents[] =
     { _WT("日期改变"), _WT("日历选中日期改变后触发，参数为新日期文本"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
 };
 
+static EVENT_INFO2 s_colorEvents[] =
+{
+    { _WT("颜色改变"), _WT("颜色改变后触发，参数为 #RRGGBB 文本"), EV_IS_VER2, 1, s_textArgs, _SDT_NULL },
+};
+
 static EVENT_INFO2 s_buttonEvents[] =
 {
     { _WT("被单击"), _WT("按钮被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -1030,6 +1052,10 @@ static ARG_INFO s_timestampArg[] =
 {
     // 默认 10 位（秒）：旧工程/不填参数时也返回秒级时间戳；要毫秒显式写 13。
     { _WT("位数"), _WT("10=秒（默认），13=毫秒；不填按 10 处理"), 0, 0, SDT_INT, 10, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_colorArg[] =
+{
+    { _WT("颜色"), _WT("COLORREF 整数（可用 十六到十 或系统颜色值）"), 0, 0, SDT_INT, 0, 0 },
 };
 static ARG_INFO s_indexTextArgs[] =
 {
@@ -1147,6 +1173,10 @@ static CMD_INFO s_cmds[] =
     { _WT("取日期"), _WT("GetCalendarDate"), _WT("返回日历当前选中日期文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置日期"), _WT("SetCalendarDate"), _WT("设置日历选中日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取日期时间戳"), _WT("GetCalendarTimestamp"), _WT("返回日历选中日期 0 点的时间戳：默认 10 位（秒），参数填 13 返回 13 位（毫秒）"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
+    { _WT("取颜色选择器句柄"), _WT("GetColorPickerHandle"), _WT("返回颜色选择器窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取颜色"), _WT("GetColor"), _WT("返回当前颜色（COLORREF 整数）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置颜色"), _WT("SetColor"), _WT("设置当前颜色（COLORREF 整数）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
+    { _WT("打开调色板"), _WT("OpenColorPicker"), _WT("打开预设色板/系统调色板"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1250,6 +1280,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetCalendarDate,
     Cmd_SetCalendarDate,
     Cmd_GetCalendarTimestamp,
+    Cmd_GetColorPickerHandle,
+    Cmd_GetColor,
+    Cmd_SetColor,
+    Cmd_OpenColorPicker,
 };
 
 static const char* const s_cmdNames[] =
@@ -1353,6 +1387,10 @@ static const char* const s_cmdNames[] =
     "Cmd_GetCalendarDate",
     "Cmd_SetCalendarDate",
     "Cmd_GetCalendarTimestamp",
+    "Cmd_GetColorPickerHandle",
+    "Cmd_GetColor",
+    "Cmd_SetColor",
+    "Cmd_OpenColorPicker",
     NULL,
 };
 
@@ -1389,6 +1427,7 @@ static INT s_tipCmdIdx[] = { 84, 85, 86, 87 };
 static INT s_sepCmdIdx[] = { 89 };
 static INT s_dateCmdIdx[] = { 90, 91, 92, 93, 94 };
 static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
+static INT s_colorCmdIdx[] = { 99, 100, 101, 102 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1657,6 +1696,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_calendarEvents,
         28, s_calendarProps,
         Interface_Calendar,
+        0, NULL,
+    },
+    {
+        _WT("WPF颜色选择器"), _WT("WpfColorPicker"), _WT("颜色选择器：色块 + 预设色板/系统调色板"),
+        4, s_colorCmdIdx, LDT_WIN_UNIT, 1034,
+        1, s_colorEvents,
+        27, s_colorProps,
+        Interface_ColorPicker,
         0, NULL,
     },
 };

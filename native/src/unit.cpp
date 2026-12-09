@@ -7,9 +7,11 @@
 //   4. 不修改进程 DPI 感知级别，不占用 GWLP_USERDATA。
 #include "elwp.h"
 #include <commctrl.h>
+#include <commdlg.h>
 #include <shellapi.h>
 
 #pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "shell32.lib")
 
 #include <stdio.h>
@@ -596,6 +598,9 @@ static void ClampProps(CUnit* u)
     u->prop.calShowToday = u->prop.calShowToday ? 1 : 0;
     if (u->prop.calMode < 0) u->prop.calMode = 0;
     if (u->prop.calMode > 2) u->prop.calMode = 2;
+    u->prop.colorAlpha = u->prop.colorAlpha < 0 ? 0 : (u->prop.colorAlpha > 255 ? 255 : u->prop.colorAlpha);
+    u->prop.colorShowAlpha = u->prop.colorShowAlpha ? 1 : 0;
+    ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
 }
@@ -998,6 +1003,22 @@ static void SetDefaults(CUnit* u, INT kind)
         CopyGbk(u->prop.calDate, sizeof(u->prop.calDate), "2026-12-09");
         CopyGbk(u->prop.calMin, sizeof(u->prop.calMin), "1900-01-01");
         CopyGbk(u->prop.calMax, sizeof(u->prop.calMax), "2100-12-31");
+        break;
+    case K_COLORPICKER:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(208, 208, 208);
+        u->prop.radius = 6;
+        u->prop.padding = 6;
+        u->prop.fontSize = 14;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.colorValue = RGB(58, 110, 165);
+        u->prop.colorAlpha = 255;
+        u->prop.colorShowAlpha = 0;
+        CopyGbk(u->prop.colorPresets, sizeof(u->prop.colorPresets),
+                "#F44336\n#E91E63\n#9C27B0\n#3F51B5\n#2196F3\n#00BCD4\n#009688\n#4CAF50\n"
+                "#FFC107\n#FF9800\n#FF5722\n#795548\n#607D8B\n#000000\n#FFFFFF\n#3A6EA5");
         break;
     case K_POPUP:
         u->prop.bg = RGB(255, 255, 255);
@@ -1855,6 +1876,30 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 19: return P_FROST_BLUR;
         }
         break;
+    case K_COLORPICKER:
+        switch (idx)
+        {
+        case 0: return P_COLOR_VALUE;
+        case 1: return P_COLOR_ALPHA;
+        case 2: return P_COLOR_SHOWALPHA;
+        case 3: return P_COLOR_PRESETS;
+        case 4: return P_FONTSIZE;
+        case 5: return P_BG;
+        case 6: return P_BORDER;
+        case 7: return P_RADIUS;
+        case 8: return P_PADDING;
+        case 9: return P_MENU_OPACITY;
+        case 10: return P_DPI_SCALE;
+        case 11: return P_GRID_ROW;
+        case 12: return P_GRID_COL;
+        case 13: return P_GRID_ROWSPAN;
+        case 14: return P_GRID_COLSPAN;
+        case 15: return P_DOCK_EDGE;
+        case 16: return P_PAGE;
+        case 17: return P_LABEL_FROST;
+        case 18: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2126,6 +2171,10 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_CAL_SHOWWEEK:   v->m_bool = u->prop.calShowWeek ? TRUE : FALSE; return TRUE;
     case P_CAL_SHOWTODAY:  v->m_bool = u->prop.calShowToday ? TRUE : FALSE; return TRUE;
     case P_CAL_MODE:       v->m_int = u->prop.calMode; return TRUE;
+    case P_COLOR_VALUE:    v->m_clr = u->prop.colorValue; return TRUE;
+    case P_COLOR_ALPHA:    v->m_int = u->prop.colorAlpha; return TRUE;
+    case P_COLOR_SHOWALPHA:v->m_bool = u->prop.colorShowAlpha ? TRUE : FALSE; return TRUE;
+    case P_COLOR_PRESETS:  v->m_szText = u->prop.colorPresets; return TRUE;
     case P_RADIO_GROUP:    v->m_szText = u->prop.radioGroup; return TRUE;
     }
     return FALSE;
@@ -3066,6 +3115,77 @@ static void CalendarClick(CUnit* u, INT x, INT y)
     }
 }
 
+// ---------------------------------------------------------------------------
+// 颜色选择器：十六进制文本 <-> COLORREF + 系统调色板
+
+static COLORREF s_custColors[16] =
+{
+    RGB(244, 67, 54), RGB(233, 30, 99), RGB(156, 39, 176), RGB(63, 81, 181),
+    RGB(33, 150, 243), RGB(0, 188, 212), RGB(0, 150, 136), RGB(76, 175, 80),
+    RGB(255, 193, 7), RGB(255, 152, 0), RGB(255, 87, 34), RGB(121, 85, 72),
+    RGB(96, 125, 139), RGB(0, 0, 0), RGB(255, 255, 255), RGB(58, 110, 165)
+};
+
+static void ColorToHex(COLORREF c, char* out, size_t cap)
+{
+    if (out == NULL || cap == 0)
+        return;
+    sprintf_s(out, cap, "#%02X%02X%02X", GetRValue(c), GetGValue(c), GetBValue(c));
+}
+
+static BOOL ParseHexColor(const char* text, COLORREF* out)
+{
+    if (text == NULL || out == NULL)
+        return FALSE;
+    const char* p = text;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '#') p++;
+    else if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+    size_t n = strlen(p);
+    unsigned int r = 0, g = 0, b = 0;
+    if (n >= 8)
+    {
+        unsigned int a = 0;
+        if (sscanf_s(p, "%2x%2x%2x%2x", &a, &r, &g, &b) != 4) return FALSE;
+    }
+    else if (n >= 6)
+    {
+        if (sscanf_s(p, "%2x%2x%2x", &r, &g, &b) != 3) return FALSE;
+    }
+    else
+    {
+        return FALSE;
+    }
+    *out = RGB(r, g, b);
+    return TRUE;
+}
+
+static void OpenColorDialog(CUnit* u)
+{
+    if (u == NULL || u->kind != K_COLORPICKER || u->design)
+        return;
+
+    CHOOSECOLORW cc;
+    ZeroMemory(&cc, sizeof(cc));
+    cc.lStructSize = sizeof(cc);
+    HWND owner = GetAncestor(u->hwnd, GA_ROOT);
+    cc.hwndOwner = owner ? owner : u->hwnd;
+    cc.rgbResult = u->prop.colorValue;
+    cc.lpCustColors = s_custColors;
+    cc.Flags = CC_FULLOPEN | CC_RGBINIT;
+    if (!ChooseColorW(&cc))
+        return;
+
+    u->prop.colorValue = cc.rgbResult;
+    ClampProps(u);
+    InvalidateRect(u->hwnd, NULL, TRUE);
+    char hex[16];
+    ColorToHex(u->prop.colorValue, hex, sizeof(hex));
+    FireEvent(u, 0, 0, NULL, hex);
+    if (u->bridgeId)
+        BridgeSet(u, P_COLOR_VALUE, (INT)u->prop.colorValue, "");
+}
+
 static void EnsureTipChild(CUnit* u)
 {
     if (u == NULL || u->design || u->tipHwnd != NULL)
@@ -3412,6 +3532,13 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_CAL_SHOWWEEK:   u->prop.calShowWeek = v->m_bool ? 1 : 0; ival = u->prop.calShowWeek; break;
     case P_CAL_SHOWTODAY:  u->prop.calShowToday = v->m_bool ? 1 : 0; ival = u->prop.calShowToday; break;
     case P_CAL_MODE:       u->prop.calMode = v->m_int; ival = u->prop.calMode; break;
+    case P_COLOR_VALUE:    u->prop.colorValue = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_COLOR_ALPHA:    u->prop.colorAlpha = v->m_int; ival = u->prop.colorAlpha; break;
+    case P_COLOR_SHOWALPHA:u->prop.colorShowAlpha = v->m_bool ? 1 : 0; ival = u->prop.colorShowAlpha; break;
+    case P_COLOR_PRESETS:
+        text = v->m_szText;
+        CopyApiText(u->prop.colorPresets, sizeof(u->prop.colorPresets), text);
+        break;
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
@@ -3633,6 +3760,18 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
 
     case EV_TEXT:
+        if (u->kind == K_COLORPICKER)
+        {
+            COLORREF c;
+            if (ParseHexColor(p->text, &c))
+                u->prop.colorValue = c;
+            ClampProps(u);
+            InvalidateRect(u->hwnd, NULL, TRUE);
+            char hex[16];
+            ColorToHex(u->prop.colorValue, hex, sizeof(hex));
+            FireEvent(u, 0, 0, NULL, hex);
+            break;
+        }
         if (u->kind == K_CALENDAR)
         {
             CopyApiText(u->prop.calDate, sizeof(u->prop.calDate), p->text ? p->text : "");
@@ -4054,6 +4193,12 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->kind == K_CALENDAR && PointIn(hwnd, x, y))
             {
                 CalendarClick(u, x, y);
+                return 0;
+            }
+
+            if (u->kind == K_COLORPICKER && PointIn(hwnd, x, y))
+            {
+                OpenColorDialog(u);
                 return 0;
             }
 
@@ -5070,6 +5215,12 @@ static HUNIT WINAPI Create_Calendar(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_CALENDAR, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_ColorPicker(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_COLORPICKER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Popup(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
                                  HWND hParentWnd, UINT uID, HMENU hMenu,
                                  INT x, INT y, INT cx, INT cy,
@@ -5242,6 +5393,8 @@ static INT WINAPI Receiver_Date(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Calendar(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 260, 240); }
+static INT WINAPI Receiver_ColorPicker(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 200, 36); }
 
 static INT WINAPI Receiver_Popup(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 320, 200); }
@@ -5327,6 +5480,8 @@ PFN_INTERFACE WINAPI Interface_Date(INT no)
 { return MakeInterface(no, Create_Date, (PFN_INTERFACE)Receiver_Date); }
 PFN_INTERFACE WINAPI Interface_Calendar(INT no)
 { return MakeInterface(no, Create_Calendar, (PFN_INTERFACE)Receiver_Calendar); }
+PFN_INTERFACE WINAPI Interface_ColorPicker(INT no)
+{ return MakeInterface(no, Create_ColorPicker, (PFN_INTERFACE)Receiver_ColorPicker); }
 
 // ---------------------------------------------------------------------------
 // 成员命令
@@ -6662,6 +6817,50 @@ extern "C" void __cdecl Cmd_GetCalendarTimestamp(PMDATA_INF pRet, INT nArgCount,
         digits = 13;
     pRet->m_int64 = DateTextToUnix(u && u->kind == K_CALENDAR ? u->prop.calDate : "", digits);
     pRet->m_dtDataType = SDT_INT64;
+}
+
+extern "C" void __cdecl Cmd_GetColorPickerHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_GetColor(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = (u && u->kind == K_COLORPICKER) ? (INT)u->prop.colorValue : -1;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_SetColor(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_COLORPICKER)
+        return;
+    INT value = (nArgCount > 1 && pArgInf != NULL) ? pArgInf[1].m_int : -1;
+    if (value < 0)
+        return;
+    u->prop.colorValue = (COLORREF)value;
+    ClampProps(u);
+    InvalidateRect(u->hwnd, NULL, TRUE);
+    if (u->bridgeId)
+        BridgeSet(u, P_COLOR_VALUE, (INT)u->prop.colorValue, "");
+}
+
+extern "C" void __cdecl Cmd_OpenColorPicker(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet; (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_COLORPICKER)
+        return;
+    if (u->bridgeId)
+        BridgeSet(u, P_COLOR_OPEN, 1, "");
+    else
+        OpenColorDialog(u);
 }
 
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

@@ -452,6 +452,53 @@ static void TestDateTimestamp(PLIB_INFO li, HWND parent)
     printf("  date timestamp ok\n");
 }
 
+static void TestColorPicker(PLIB_INFO li, HWND parent)
+{
+    printf("== color picker commands ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[33];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA get = (PFN_GET_PROPERTY_DATA)t->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    if (!create || !notify || !get) { Fail("color picker interface"); return; }
+
+    HUNIT h = create(NULL, 0, 0, parent, 953, NULL, 20, 20, 200, 36, 1, 953, NULL, TRUE);
+    if (!h) { Fail("color picker create"); return; }
+
+    MDATA_INF args[2];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 953;
+    args[1].m_int = (INT)RGB(10, 20, 30);
+    args[1].m_dtDataType = SDT_INT;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 2, args);   // 置颜色
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);   // 取颜色
+    if (ret.m_int != (INT)RGB(10, 20, 30))
+        Fail("color picker set/get color");
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 128;
+    notify(h, 1, &v, NULL);                                // 透明度
+    UNIT_PROPERTY_VALUE r;
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 1, &r) || r.m_int != 128) Fail("color picker alpha");
+
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"#112233\n#445566";
+    notify(h, 3, &v, NULL);                                // 预设色板
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 3, &r) || r.m_szText == NULL || strstr(r.m_szText, "#112233") == NULL)
+        Fail("color picker presets");
+
+    DestroyWindow((HWND)h);
+    Pump(30);
+    printf("  color picker commands ok\n");
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -839,13 +886,17 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(130, 130));
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(130, 130));
         }
+        else if (index == 33)
+        {
+            // B18 颜色选择器：点击会弹系统调色板，fnesim 不做点击（命令在 TestColorPicker 里测）
+        }
         else
         {
             SendMessageA(unitWnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(10, 10));
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33)
         {
             if (g_events == 0)
             {
@@ -936,6 +987,7 @@ int main(int argc, char** argv)
     TestPagePersist(li, parent);
     TestCalendar(li, parent);
     TestDateTimestamp(li, parent);
+    TestColorPicker(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

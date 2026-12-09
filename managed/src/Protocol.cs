@@ -291,6 +291,11 @@ namespace ELanguageWPF
         public int CalShowWeek;
         public int CalShowToday;
         public int CalMode;
+        public uint ColorValue;
+        public int ColorAlpha;
+        public int ColorShowAlpha;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] ColorPresets;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -371,6 +376,7 @@ namespace ELanguageWPF
         public const int K_SEPARATOR = 30;
         public const int K_DATE = 31;
         public const int K_CALENDAR = 32;
+        public const int K_COLORPICKER = 33;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -526,6 +532,11 @@ namespace ELanguageWPF
         public const int P_CAL_SHOWWEEK = 157;
         public const int P_CAL_SHOWTODAY = 158;
         public const int P_CAL_MODE = 159;
+        public const int P_COLOR_VALUE = 160;
+        public const int P_COLOR_ALPHA = 161;
+        public const int P_COLOR_SHOWALPHA = 162;
+        public const int P_COLOR_PRESETS = 163;
+        public const int P_COLOR_OPEN = 164;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

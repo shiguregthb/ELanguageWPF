@@ -350,6 +350,11 @@ int main(int argc, char** argv)
     BOOL calendarNativeMode = (lstrcmpA(mode, "calendarnative") == 0);
     if (calendarDesignMode) { design = TRUE; calendarMode = TRUE; }
     if (calendarNativeMode) { nativeOnly = TRUE; calendarMode = TRUE; }
+    BOOL colorPickMode = (lstrcmpA(mode, "color") == 0);
+    BOOL colorPickDesignMode = (lstrcmpA(mode, "colordesign") == 0);
+    BOOL colorPickNativeMode = (lstrcmpA(mode, "colornative") == 0);
+    if (colorPickDesignMode) { design = TRUE; colorPickMode = TRUE; }
+    if (colorPickNativeMode) { nativeOnly = TRUE; colorPickMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -857,6 +862,43 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp13: %I64d\n", tsRet.m_int64);
+        }
+    }
+    else if (colorPickMode)
+    {
+        // B18 颜色选择器：色块 / 预设色板 + 透明度 / 自定义色板
+        Make(0, host, 40, 40, 560, 320, 101, design);
+        Make(33, host, 70, 80, 260, 40, 2601, design);
+        Make(33, host, 70, 140, 260, 40, 2602, design);
+        Make(33, host, 70, 200, 260, 40, 2603, design);
+        Make(16, host, 70, 270, 360, 26, 2604, design);
+        if (!design && g_unitCount >= 5)
+        {
+            SetIntProp(33, g_units[1], 0, (int)RGB(58, 110, 165));
+            SetIntProp(33, g_units[2], 0, (int)RGB(244, 67, 54));
+            SetIntProp(33, g_units[2], 1, 160);
+            SetBoolProp(33, g_units[2], 2, TRUE);              // 显示透明度
+            SetTextProp(33, g_units[2], 3, "#123456\n#654321\n#00AAFF\n#FFAA00");
+            SetIntProp(33, g_units[3], 0, (int)RGB(76, 175, 80));
+            SetIntProp(33, g_units[3], 4, 20);                  // 字号
+            SetTextProp(16, g_units[4], 0, "颜色选择器：点击色块打开调色板");
+
+            PLIB_DATA_TYPE_INFO ct = &g_lib->m_pDataType[33];
+            MDATA_INF cargs[2];
+            ZeroMemory(cargs, sizeof(cargs));
+            cargs[0].m_unit.m_dwFormID = 1;
+            cargs[0].m_unit.m_dwUnitID = 2601;
+            MDATA_INF cret;
+            ZeroMemory(&cret, sizeof(cret));
+            g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[1]](&cret, 1, cargs);   // 取颜色
+            printf("color picker value: %d (%06X)\n", cret.m_int, (unsigned)cret.m_int);
+
+            if (!nativeOnly)
+            {
+                // 打开第一个颜色选择器的预设色板（Popup），截图里能看到色板
+                CallMember(33, 2601, 3, NULL);
+                Pump(400);
+            }
         }
     }
     else if (calendarMode)
@@ -1682,7 +1724,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !utf8Mode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -1769,6 +1811,9 @@ int main(int argc, char** argv)
                        calendarMode && design ? "demo-calendar-design.bmp" :
                        calendarMode && nativeOnly ? "demo-calendar-native.bmp" :
                        calendarMode ? "demo-calendar.bmp" :
+                       colorPickMode && design ? "demo-color-design.bmp" :
+                       colorPickMode && nativeOnly ? "demo-color-native.bmp" :
+                       colorPickMode ? "demo-color.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
