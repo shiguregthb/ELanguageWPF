@@ -445,6 +445,25 @@ namespace ELanguageWPF
             bar.ColumnDefinitions.Add(col1);
             bar.ColumnDefinitions.Add(col2);
 
+            StackPanel titleGroup = new StackPanel();
+            titleGroup.Orientation = Orientation.Horizontal;
+            titleGroup.VerticalAlignment = VerticalAlignment.Center;
+            titleGroup.Margin = new Thickness(U(c, Math.Max(14, c.Prop.Radius)), 0, U(c, 8), 0);
+
+            ImageSource iconSource = LoadWindowIcon(c);
+            if (iconSource != null)
+            {
+                Image icon = new Image();
+                icon.Source = iconSource;
+                icon.Width = U(c, 16);
+                icon.Height = U(c, 16);
+                icon.Stretch = Stretch.Uniform;
+                icon.VerticalAlignment = VerticalAlignment.Center;
+                icon.Margin = new Thickness(0, 0, U(c, 8), 0);
+                icon.IsHitTestVisible = false;
+                titleGroup.Children.Add(icon);
+            }
+
             TextBlock title = new TextBlock();
             title.FontFamily = UiFont;
             title.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
@@ -452,11 +471,11 @@ namespace ELanguageWPF
             title.FontWeight = FontWeights.SemiBold;
             title.Foreground = new SolidColorBrush(ColorOf(c.Prop.Fg));
             title.VerticalAlignment = VerticalAlignment.Center;
-            title.Margin = new Thickness(U(c, Math.Max(14, c.Prop.Radius)), 0, U(c, 8), 0);
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             title.Text = Text.FromBytes(c.Prop.Title);
-            Grid.SetColumn(title, 0);
-            bar.Children.Add(title);
+            titleGroup.Children.Add(title);
+            Grid.SetColumn(titleGroup, 0);
+            bar.Children.Add(titleGroup);
             c.TitleText = title;
 
             Grid menuHost = new Grid();
@@ -3011,8 +3030,9 @@ namespace ELanguageWPF
 
             FrameworkElement panelEl = host;
             Panel.SetZIndex(panelEl, 1001);
-            owner.Canvas.Children.Add(panelEl);
 
+            // 先在脱离视觉树的状态下量好尺寸、算好位置，再一次性挂到 Canvas；
+            // 否则面板会先以 (0,0) 出现在错误位置，下一帧才跳到目标位置。
             panelEl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Size want = panelEl.DesiredSize;
             double left = Canvas.GetLeft(anchor);
@@ -3034,6 +3054,7 @@ namespace ELanguageWPF
             }
             Canvas.SetLeft(panelEl, left);
             Canvas.SetTop(panelEl, below);
+            owner.Canvas.Children.Add(panelEl);
             // 用「面板出现之前的截图」按面板最终位置裁一块做磨砂底：
             // 全程不隐藏面板、不强制 UpdateLayout，窗口不会因此重排/位移。
             if (frosted && shot != null)
@@ -4561,6 +4582,44 @@ namespace ELanguageWPF
             }
         }
 
+        private static ImageSource LoadWindowIcon(Comp c)
+        {
+            string path = Text.FromBytes(c.Prop.IconFile);
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return null;
+            try
+            {
+                if (path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+                {
+                    using (System.Drawing.Icon ico = new System.Drawing.Icon(path))
+                    {
+                        BitmapSource src = Imaging.CreateBitmapSourceFromHIcon(
+                            ico.Handle, Int32Rect.Empty,
+                            BitmapSizeOptions.FromEmptyOptions());
+                        src.Freeze();
+                        return src;
+                    }
+                }
+
+                byte[] bytes = File.ReadAllBytes(path);
+                BitmapImage img = new BitmapImage();
+                using (MemoryStream ms = new MemoryStream(bytes))
+                {
+                    img.BeginInit();
+                    img.CacheOption = BitmapCacheOption.OnLoad;
+                    img.StreamSource = ms;
+                    img.EndInit();
+                }
+                img.Freeze();
+                return img;
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("window icon: " + path + " " + ex.Message);
+                return null;
+            }
+        }
+
         // ------------------------------------------------------------------
         // 更新
 
@@ -4726,6 +4785,7 @@ namespace ELanguageWPF
                 case Const.P_COLOR_PANEL:    c.Prop.ColorPanelMode = cmd.IntValue; break;
                 case Const.P_SOLID_REGION:   c.Prop.SolidRegion = cmd.IntValue; break;
                 case Const.P_SOLID_RADIUS:   c.Prop.SolidRadius = cmd.IntValue; break;
+                case Const.P_ICON:           CopyString(ref c.Prop.IconFile, text); break;
                 case Const.P_COLOR_OPEN:
                     if (c.OpenPalette != null) c.OpenPalette();
                     return;
@@ -4773,7 +4833,7 @@ namespace ELanguageWPF
                     RecomputeScale(c);
                 if (cmd.PropId == Const.P_BTN_MIN || cmd.PropId == Const.P_BTN_MAX ||
                     cmd.PropId == Const.P_BTN_CLOSE || cmd.PropId == Const.P_MOVABLE ||
-                    cmd.PropId == Const.P_BORDERLESS)
+                    cmd.PropId == Const.P_BORDERLESS || cmd.PropId == Const.P_ICON)
                     RebuildTitleBar(c);
                 ApplyWindowStyle(c);
                 ApplyEffect(c);

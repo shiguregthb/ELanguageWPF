@@ -1594,6 +1594,9 @@ int main(int argc, char** argv)
         if (sm && *sm == '1')
             SetWindowPos((HWND)g_units[0], NULL, 0, 0, 220, 160,
                          SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        const char* ic = getenv("ELWP_DEMO_ICON");
+        if (ic && *ic == '1')
+            SetTextProp(0, g_units[0], 31, "..\\..\\native\\res\\icon_window.bmp");
     }
 
     Pump(800);

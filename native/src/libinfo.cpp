@@ -126,6 +126,7 @@ extern "C" void __cdecl Cmd_GetText(PMDATA_INF, INT, PMDATA_INF);
 static char s_effectPick[] = "无\0" "投影\0" "外发光\0" "模糊\0" "\0";
 static char s_imagePick[]  = "填充\0" "适应\0" "居中\0" "\0";
 static char s_pngPick[]    = "图片文件(*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif|所有文件(*.*)|*.*";
+static char s_iconPick[]   = "图标文件(*.ico;*.png;*.bmp;*.jpg)|*.ico;*.png;*.bmp;*.jpg|所有文件(*.*)|*.*";
 static char s_orientPick[] = "水平\0" "垂直\0" "\0";
 static char s_alignPick[]  = "靠左\0" "居中\0" "靠右\0" "\0";
 static char s_valignPick[] = "顶部\0" "居中\0" "底部\0" "\0";
@@ -206,6 +207,7 @@ static UNIT_PROPERTY s_winProps[] =
     { _WT("下划线"),       _WT("fontUnderline"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("实体区域"),     _WT("solidRegion"),  _WT("内容区不参与磨砂，只处理标题栏/边框（更省性能）"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("实体区域圆角"), _WT("solidRadius"),  _WT("-1=跟随窗口圆角，0=直角，1-64=指定像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("图标"),         _WT("iconFile"),     _WT("标题栏左侧图标（PNG/ICO/BMP）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_iconPick },
 };
 
 static UNIT_PROPERTY s_panelProps[] =
@@ -1443,7 +1445,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF窗口"), _WT("WpfWindow"), _WT("原生 WPF 窗口：菜单/容器/按钮的真正宿主"),
         2, s_winCmdIdx, LDT_WIN_UNIT, 1001,
         1, s_winEvents,
-        39, s_winProps,
+        40, s_winProps,
         Interface_Window,
         0, NULL,
     },

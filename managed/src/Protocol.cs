@@ -367,6 +367,10 @@ namespace ELanguageWPF
 
         // v32：实体区域圆角（-1 = 跟随窗口圆角）
         public int SolidRadius;
+
+        // v34：标题栏图标
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] IconFile;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -611,6 +615,7 @@ namespace ELanguageWPF
         public const int P_COLOR_PANEL = 165;
         public const int P_SOLID_REGION = 166;
         public const int P_SOLID_RADIUS = 167;
+        public const int P_ICON = 168;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -604,6 +604,7 @@ static void ClampProps(CUnit* u)
     u->prop.solidRegion = u->prop.solidRegion ? 1 : 0;
     if (u->prop.solidRadius < -1) u->prop.solidRadius = -1;
     if (u->prop.solidRadius > 64) u->prop.solidRadius = 64;
+    ClampText(u->prop.iconFile, sizeof(u->prop.iconFile));
     ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
@@ -1076,6 +1077,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 28: return P_FONT_UNDERLINE;
         case 29: return P_SOLID_REGION;
         case 30: return P_SOLID_RADIUS;
+        case 31: return P_ICON;
         }
         break;
     case K_PANEL:
@@ -2080,6 +2082,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_IN_TITLE:  v->m_bool = (u->prop.menuOrient & 2) ? TRUE : FALSE; return TRUE;
     case P_SOLID_REGION:   v->m_bool = u->prop.solidRegion ? TRUE : FALSE; return TRUE;
     case P_SOLID_RADIUS:   v->m_int = u->prop.solidRadius; return TRUE;
+    case P_ICON:           v->m_szText = u->prop.iconFile; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -3729,6 +3732,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_IN_TITLE:   u->prop.menuOrient = (u->prop.menuOrient & ~2) | (v->m_bool ? 2 : 0); ival = (u->prop.menuOrient & 2) ? 1 : 0; break;
     case P_SOLID_REGION:    u->prop.solidRegion = v->m_bool ? 1 : 0; ival = u->prop.solidRegion; break;
     case P_SOLID_RADIUS:    u->prop.solidRadius = v->m_int; ival = u->prop.solidRadius; break;
+    case P_ICON:
+        text = v->m_szText;
+        CopyApiText(u->prop.iconFile, sizeof(u->prop.iconFile), text);
+        break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;

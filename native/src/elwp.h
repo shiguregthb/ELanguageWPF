@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 33
+#define ELWP_BLOB_VERSION 34
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        167
+#define ELWP_BUILD        168
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -246,7 +246,9 @@ enum ELWP_PROP
     // v31：窗口实体区域
     P_SOLID_REGION    = 166,   // 内容区不参与磨砂，只磨标题栏/边框
     // v32：实体区域圆角
-    P_SOLID_RADIUS    = 167    // -1=跟随窗口圆角，0=直角
+    P_SOLID_RADIUS    = 167,   // -1=跟随窗口圆角，0=直角
+    // v34：窗口标题栏图标
+    P_ICON            = 168    // 标题栏左侧图标（PNG/ICO/BMP）
 };
 
 enum ELWP_EFFECT
@@ -465,6 +467,9 @@ struct UnitBlob
 
     // ---- v32：实体区域圆角 ----
     INT      solidRadius;     // -1 = 跟随窗口圆角；0-64 = 指定圆角
+
+    // ---- v34：窗口标题栏图标 ----
+    char     iconFile[260];   // PNG/ICO/BMP 路径
 };
 #pragma pack(pop)
 

@@ -38,8 +38,8 @@
 1034 BITMAP "native\\res\\icon_color.bmp"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,1,0,167
- PRODUCTVERSION 0,1,0,167
+ FILEVERSION 0,1,0,168
+ PRODUCTVERSION 0,1,0,168
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -52,11 +52,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ELanguageWPF"
             VALUE "FileDescription", "ELanguageWPF support library for E-language"
-            VALUE "FileVersion", "0.1.0.167"
+            VALUE "FileVersion", "0.1.0.168"
             VALUE "InternalName", "ELanguageWPF"
             VALUE "OriginalFilename", "ELanguageWPF.fne"
             VALUE "ProductName", "ELanguageWPF"
-            VALUE "ProductVersion", "0.1.0.167"
+            VALUE "ProductVersion", "0.1.0.168"
         END
     END
     BLOCK "VarFileInfo"
