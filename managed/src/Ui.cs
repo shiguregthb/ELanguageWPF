@@ -6344,19 +6344,6 @@ namespace ELanguageWPF
 
                     BlurBitmap(bmp, blur, false);
 
-                    // 窗口内部清成透明：特效只留在窗口外。
-                    using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
-                    {
-                        g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceCopy;
-                        using (System.Drawing.Drawing2D.GraphicsPath path =
-                               RoundedRectPath(m, m, fw, fh, radius))
-                        using (System.Drawing.SolidBrush clear = new System.Drawing.SolidBrush(
-                                   System.Drawing.Color.FromArgb(0, 0, 0, 0)))
-                        {
-                            g.FillPath(clear, path);
-                        }
-                    }
-
                     System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
                     System.Drawing.Imaging.BitmapData data = bmp.LockBits(rect,
                         System.Drawing.Imaging.ImageLockMode.ReadOnly,
@@ -6364,6 +6351,22 @@ namespace ELanguageWPF
                     byte[] pixels = new byte[data.Stride * sh];
                     Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
                     bmp.UnlockBits(data);
+
+                    // 窗口内部（按窗口矩形）逐像素清透明：阴影/发光只留在窗口外。
+                    int frameRight = m + fw;
+                    int frameBottom = m + fh;
+                    for (int y = Math.Max(0, m); y < Math.Min(sh, frameBottom); y++)
+                    {
+                        int row = y * data.Stride;
+                        for (int x = Math.Max(0, m); x < Math.Min(sw, frameRight); x++)
+                        {
+                            int o = row + x * 4;
+                            pixels[o] = 0;
+                            pixels[o + 1] = 0;
+                            pixels[o + 2] = 0;
+                            pixels[o + 3] = 0;
+                        }
+                    }
 
                     BitmapSource src = BitmapSource.Create(sw, sh, 96, 96,
                         PixelFormats.Bgra32, null, pixels, data.Stride);
