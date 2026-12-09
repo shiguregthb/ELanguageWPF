@@ -768,6 +768,217 @@ static void TestTable(PLIB_INFO li, HWND parent)
     Pump(30);
 }
 
+static void TestBinding(PLIB_INFO li, HWND parent)
+{
+    printf("== data binding ==\n");
+    PLIB_DATA_TYPE_INFO tds = &li->m_pDataType[41];
+    PLIB_DATA_TYPE_INFO tv = &li->m_pDataType[36];
+    PLIB_DATA_TYPE_INFO tp = &li->m_pDataType[40];
+    PFN_CREATE_UNIT cd = (PFN_CREATE_UNIT)tds->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT cv = (PFN_CREATE_UNIT)tv->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT cp = (PFN_CREATE_UNIT)tp->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED nd = (PFN_NOTIFY_PROPERTY_CHANGED)tds->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_NOTIFY_PROPERTY_CHANGED nv = (PFN_NOTIFY_PROPERTY_CHANGED)tv->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_NOTIFY_PROPERTY_CHANGED np = (PFN_NOTIFY_PROPERTY_CHANGED)tp->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA gv = (PFN_GET_PROPERTY_DATA)tv->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    PFN_GET_PROPERTY_DATA gp = (PFN_GET_PROPERTY_DATA)tp->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+
+    HUNIT hds = cd(NULL, 0, 0, parent, 960, NULL, 10, 10, 80, 24, 1, 960, NULL, TRUE);
+    HUNIT hv = cv(NULL, 0, 0, parent, 961, NULL, 10, 40, 240, 120, 1, 961, NULL, TRUE);
+    HUNIT hp = cp(NULL, 0, 0, parent, 962, NULL, 10, 170, 240, 32, 1, 962, NULL, TRUE);
+    if (!hds || !hv || !hp) { Fail("binding create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"r0\tA\nr1\tB\nr2\tC\nr3\tD\nr4\tE";
+    nd(hds, 0, &v, NULL);                    // 数据集合 项目
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"名称:80,说明:80";
+    nd(hds, 1, &v, NULL);                    // 数据集合 列定义
+
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 2;
+    np(hp, 2, &v, NULL);                     // 分页条 每页条数 = 2
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = (INT)(INT_PTR)hds;
+    np(hp, 9, &v, NULL);                     // 分页条 数据源
+
+    MDATA_INF args[3];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 962;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tp->m_pnCmdsIndex[7]](&ret, 1, args);   // 取总页数
+    if (ret.m_int != 3) Fail("binding pager pages");
+
+    // 列表视图绑定数据集合（命令路径）
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 961;
+    args[1].m_int = (INT)(INT_PTR)hds;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[17]](&ret, 2, args);  // 绑定数据集合
+    if (ret.m_bool != TRUE) Fail("binding view command");
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[1]](&ret, 1, args);   // 取项目数
+    if (ret.m_int != 5) Fail("binding view count before pager");
+
+    // 再绑定分页条：只显示当前页（第 0 页 2 行）
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = (INT)(INT_PTR)hp;
+    nv(hv, 42, &v, NULL);                    // 列表视图 分页条
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[1]](&ret, 1, args);
+    if (ret.m_int != 2) Fail("binding view page size");
+
+    // 翻到第 2 页（索引 1），首行应为 r2
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 962;
+    args[1].m_int = 1;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tp->m_pnCmdsIndex[2]](&ret, 2, args);   // 置当前页
+    ZeroMemory(&ret, sizeof(ret));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 961;
+    args[1].m_int = 0;
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[8]](&ret, 2, args);   // 取项目文本
+    if (ret.m_pText == NULL || strncmp(ret.m_pText, "r2\t", 3) != 0)
+        Fail("binding pager slice");
+    if (ret.m_pText) free(ret.m_pText);
+
+    // 数据集合加行：分页条总页数 3 -> 3，当前页仍显示 r2/r3
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 960;
+    args[1].m_pText = (LPTSTR)"r5\tF";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tds->m_pnCmdsIndex[5]](&ret, 2, args);  // 加行
+    ZeroMemory(&ret, sizeof(ret));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 962;
+    li->m_pCmdsFunc[tp->m_pnCmdsIndex[7]](&ret, 1, args);   // 取总页数
+    if (ret.m_int != 3) Fail("binding pager pages after add");
+
+    ZeroMemory(&v, sizeof(v));
+    if (!gv(hv, 38, &v) || v.m_int != (INT)(INT_PTR)hds) Fail("binding source property");
+    ZeroMemory(&v, sizeof(v));
+    if (!gv(hv, 40, &v) || v.m_bool != TRUE) Fail("binding auto columns default");
+    ZeroMemory(&v, sizeof(v));
+    if (!gp(hp, 3, &v) || v.m_int != 6) Fail("binding pager total property");
+
+    // 刷新绑定返回当前页行数
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 961;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[18]](&ret, 1, args);  // 刷新绑定
+    if (ret.m_int != 2) Fail("binding refresh count");
+
+    // 解除绑定后清空虚拟数据
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[19]](&ret, 1, args);  // 解除绑定
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[1]](&ret, 1, args);   // 取项目数
+    if (ret.m_int != 0) Fail("binding unbind clears view");
+
+    DestroyWindow((HWND)hds);
+    DestroyWindow((HWND)hv);
+    DestroyWindow((HWND)hp);
+    Pump(30);
+    printf("  data binding ok\n");
+}
+
+static void TestLargeDataSet(PLIB_INFO li, HWND parent)
+{
+    printf("== large data set / virtualization ==\n");
+    PLIB_DATA_TYPE_INFO tds = &li->m_pDataType[41];
+    PLIB_DATA_TYPE_INFO tv = &li->m_pDataType[36];
+    PLIB_DATA_TYPE_INFO tp = &li->m_pDataType[40];
+    PFN_CREATE_UNIT cd = (PFN_CREATE_UNIT)tds->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT cv = (PFN_CREATE_UNIT)tv->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT cp = (PFN_CREATE_UNIT)tp->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED nv = (PFN_NOTIFY_PROPERTY_CHANGED)tv->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_NOTIFY_PROPERTY_CHANGED np = (PFN_NOTIFY_PROPERTY_CHANGED)tp->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+
+    HUNIT hds = cd(NULL, 0, 0, parent, 970, NULL, 10, 10, 80, 24, 1, 970, NULL, TRUE);
+    HUNIT hv = cv(NULL, 0, 0, parent, 971, NULL, 10, 40, 240, 120, 1, 971, NULL, TRUE);
+    HUNIT hp = cp(NULL, 0, 0, parent, 972, NULL, 10, 170, 240, 32, 1, 972, NULL, TRUE);
+    if (!hds || !hv || !hp) { Fail("large binding create"); return; }
+
+    MDATA_INF args[3];
+    MDATA_INF ret;
+    for (int i = 0; i < 1000; i++)
+    {
+        char row[64];
+        sprintf_s(row, sizeof(row), "r%04d\t名称%d", i, i);
+        ZeroMemory(args, sizeof(args));
+        args[0].m_unit.m_dwFormID = 1;
+        args[0].m_unit.m_dwUnitID = 970;
+        args[1].m_pText = row;
+        ZeroMemory(&ret, sizeof(ret));
+        li->m_pCmdsFunc[tds->m_pnCmdsIndex[5]](&ret, 2, args);   // 加行
+    }
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 970;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tds->m_pnCmdsIndex[1]](&ret, 1, args);      // 取行数
+    if (ret.m_int != 1000) Fail("large data set rows");
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 100;
+    np(hp, 2, &v, NULL);                                        // 每页 100
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = (INT)(INT_PTR)hds;
+    np(hp, 9, &v, NULL);                                        // 分页条 数据源
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = (INT)(INT_PTR)hp;
+    nv(hv, 42, &v, NULL);                                       // 列表视图 分页条
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 971;
+    args[1].m_int = (INT)(INT_PTR)hds;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[17]](&ret, 2, args);      // 绑定数据集合
+    if (ret.m_bool != TRUE) Fail("large binding command");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 972;
+    args[1].m_int = 9;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tp->m_pnCmdsIndex[2]](&ret, 2, args);       // 第 10 页
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 971;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[1]](&ret, 1, args);       // 取项目数
+    if (ret.m_int != 100) Fail("large binding page rows");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 971;
+    args[1].m_int = 0;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[tv->m_pnCmdsIndex[8]](&ret, 2, args);       // 取项目文本
+    if (ret.m_pText == NULL || strncmp(ret.m_pText, "r0900\t", 6) != 0)
+        Fail("large binding page start");
+    if (ret.m_pText) free(ret.m_pText);
+
+    DestroyWindow((HWND)hds);
+    DestroyWindow((HWND)hv);
+    DestroyWindow((HWND)hp);
+    Pump(30);
+    printf("  large data set ok\n");
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -831,6 +1042,10 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     {
         INT idx = i - FIXED_WIN_UNIT_PROPERTY_COUNT;
         if (index == 12 && idx == 19) continue;   // 管理标签页会弹窗，跳过
+        // 数据源/分页条是运行期句柄，属性往返测试里用假 HWND 没有意义；
+        // 下面 TestBinding 会按真实句柄完整测试。
+        if ((index == 36 || index == 37) && (idx == 38 || idx == 42)) continue;
+        if (index == 40 && idx == 9) continue;
         customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
@@ -1261,6 +1476,8 @@ int main(int argc, char** argv)
     TestListBox(li, parent);
     TestListView(li, parent);
     TestTable(li, parent);
+    TestBinding(li, parent);
+    TestLargeDataSet(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

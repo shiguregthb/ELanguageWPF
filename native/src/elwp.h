@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 40
+#define ELWP_BLOB_VERSION 41
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        180
+#define ELWP_BUILD        181
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -281,7 +281,14 @@ enum ELWP_PROP
     P_PAGER_PAGE      = 187,
     P_PAGER_SIZE      = 188,
     P_PAGER_TOTAL     = 189,
-    P_PAGER_PAGES     = 190
+    P_PAGER_PAGES     = 190,
+    // v41：数据绑定（C07）
+    P_BIND_SOURCE       = 191,   // 数据集合句柄（运行期）
+    P_BIND_SOURCE_ID    = 192,   // 数据集合组件 ID（设计期/同一窗体内）
+    P_BIND_AUTO_COLUMNS = 193,   // 绑定后自动套用数据集合的列定义
+    P_BIND_AUTO_REFRESH = 194,   // 数据集合变化时自动刷新
+    P_BIND_PAGER        = 195,   // 分页条句柄（运行期）
+    P_BIND_PAGER_ID     = 196    // 分页条组件 ID（设计期/同一窗体内）
 };
 
 enum ELWP_EFFECT
@@ -535,6 +542,14 @@ struct UnitBlob
     INT      pagerSize;
     INT      pagerTotal;
     INT      pagerPages;
+
+    // ---- v41：数据绑定（C07） ----
+    DWORD    bindFormId;        // 数据集合所属窗体
+    DWORD    bindUnitId;        // 数据集合组件 ID
+    INT      bindAutoColumns;   // 自动套用列定义
+    INT      bindAutoRefresh;   // 数据集合变化时自动刷新
+    DWORD    bindPagerFormId;   // 绑定分页条所属窗体
+    DWORD    bindPagerUnitId;   // 绑定分页条组件 ID
 };
 #pragma pack(pop)
 
@@ -586,6 +601,7 @@ struct CUnit
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HWND      tipHwnd;      // 提示：原生回退用的 STATIC
     HWND      dateHwnd;     // 日期选择：原生回退用的 STATIC
+    void*     dsRows;       // 数据集合：动态行存储（std::vector<std::string>*）
     INT       calYear;      // 日历：原生回退当前显示的年/月
     INT       calMonth;
     INT       spinAngle;    // 等待动画：原生回退当前角度
@@ -618,6 +634,30 @@ CUnit* UnitByHandle(HUNIT h);
 CUnit* UnitByIds(DWORD formId, DWORD unitId);
 CUnit* UnitByHwnd(HWND hwnd);
 HWND   HwndByBridge(INT bridgeId);
+INT    SnapshotUnits(CUnit** out, INT max);
+
+// ---------------------------------------------------------------------------
+// 数据绑定（binding.cpp）
+//
+// 列表视图/数据表格可绑定到 WPF数据集合；可选再绑定一个 WPF分页条，
+// 绑定后由数据集合的当前页决定显示哪些行。绑定是单向的：数据集合 -> 视图。
+
+BOOL   IsBindViewKind(INT kind);
+CUnit* BindingResolveDataSet(CUnit* target);
+CUnit* BindingResolvePager(CUnit* target);
+BOOL   BindingActive(CUnit* target);
+INT    BindingSourceHwnd(CUnit* target);
+INT    BindingPagerHwnd(CUnit* target);
+BOOL   BindingBindHandle(CUnit* target, HWND hDataset);
+BOOL   BindingBindId(CUnit* target, INT unitId);
+BOOL   BindingBindPagerHandle(CUnit* target, HWND hPager);
+BOOL   BindingBindPagerId(CUnit* target, INT unitId);
+void   BindingUnbind(CUnit* target);
+void   BindingSync(CUnit* target);
+INT    BindingRefresh(CUnit* target);
+void   RefreshBoundViews(CUnit* dataset);
+void   RefreshViewsForPager(CUnit* pager);
+void   RefreshNativeListChild(CUnit* u);
 
 // ---------------------------------------------------------------------------
 // 事件
@@ -710,6 +750,11 @@ INT  ColorPanelLayout(CUnit* u, const RECT& rc, RECT cells[16],
                       RECT* pickBtn, RECT* sysBtn, RECT* preview);
 // 取「预设色板」里的颜色（空则用内置 16 色）。
 INT  ColorPickerPalette(CUnit* u, COLORREF* out, INT max);
+
+// WPF数据集合：动态行存储（超出属性块 4096 字节的运行期数据放在这里）
+void DataSetDispose(CUnit* u);
+INT  DataSetRowCount(CUnit* u);
+BOOL DataSetRowLine(CUnit* u, INT index, char* out, size_t cap);
 
 BOOL BridgeActive();
 HWND BridgeMessageWindow();

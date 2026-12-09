@@ -396,6 +396,19 @@ HWND HwndByBridge(INT bridgeId)
     return h;
 }
 
+// 取当前组件快照，供数据绑定等“遍历所有组件”的场景使用；返回数量。
+INT SnapshotUnits(CUnit** out, INT max)
+{
+    if (out == NULL || max <= 0)
+        return 0;
+    INT n = 0;
+    Lock();
+    for (INT i = 0; i < s_count && n < max; i++)
+        out[n++] = s_units[i];
+    Unlock();
+    return n;
+}
+
 static CUnit* UnitFromArg(PMDATA_INF pArgInf)
 {
     if (pArgInf == NULL)
@@ -634,6 +647,9 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
+    // 数据绑定
+    u->prop.bindAutoColumns = u->prop.bindAutoColumns ? 1 : 0;
+    u->prop.bindAutoRefresh = u->prop.bindAutoRefresh ? 1 : 0;
 }
 
 static void SetDefaults(CUnit* u, INT kind)
@@ -994,6 +1010,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.pagerSize = 20;
         u->prop.pagerTotal = 0;
         u->prop.pagerPages = 0;
+        u->prop.bindAutoRefresh = 1;
         break;
     case K_LISTVIEW:
     case K_TABLE:
@@ -1012,6 +1029,8 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.tableAltBg = RGB(247, 247, 247);
         u->prop.tableEditable = 0;
         u->prop.tableRowNo = 0;
+        u->prop.bindAutoColumns = 1;
+        u->prop.bindAutoRefresh = 1;
         CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "名称\t说明\n项目一\t示例\n项目二\t示例");
         CopyGbk(u->prop.viewColumns, sizeof(u->prop.viewColumns), "名称:160,说明:260");
         break;
@@ -2105,6 +2124,12 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 35: return P_TABLE_ALT_BG;
         case 36: return P_TABLE_EDITABLE;
         case 37: return P_TABLE_ROWNO;
+        case 38: return P_BIND_SOURCE;
+        case 39: return P_BIND_SOURCE_ID;
+        case 40: return P_BIND_AUTO_COLUMNS;
+        case 41: return P_BIND_AUTO_REFRESH;
+        case 42: return P_BIND_PAGER;
+        case 43: return P_BIND_PAGER_ID;
         }
         break;
     case K_PAGER:
@@ -2119,6 +2144,9 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 6: return P_FONTSIZE;
         case 7: return P_FG;
         case 8: return P_BG;
+        case 9: return P_BIND_SOURCE;
+        case 10: return P_BIND_SOURCE_ID;
+        case 11: return P_BIND_AUTO_REFRESH;
         }
         break;
     case K_DATASET:
@@ -2320,6 +2348,12 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_PAGER_SIZE:     v->m_int = u->prop.pagerSize; return TRUE;
     case P_PAGER_TOTAL:    v->m_int = u->prop.pagerTotal; return TRUE;
     case P_PAGER_PAGES:    v->m_int = u->prop.pagerPages; return TRUE;
+    case P_BIND_SOURCE:    v->m_int = BindingSourceHwnd(u); return TRUE;
+    case P_BIND_SOURCE_ID: v->m_int = (INT)u->prop.bindUnitId; return TRUE;
+    case P_BIND_AUTO_COLUMNS: v->m_bool = u->prop.bindAutoColumns ? TRUE : FALSE; return TRUE;
+    case P_BIND_AUTO_REFRESH: v->m_bool = u->prop.bindAutoRefresh ? TRUE : FALSE; return TRUE;
+    case P_BIND_PAGER:     v->m_int = BindingPagerHwnd(u); return TRUE;
+    case P_BIND_PAGER_ID:  v->m_int = (INT)u->prop.bindPagerUnitId; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -2924,6 +2958,12 @@ static void UpdateListChild(CUnit* u)
     SendMessageW(u->listHwnd, LB_SETCURSEL, sel >= 0 ? sel : -1, 0);
     u->suppressEditEvent = FALSE;
     PositionListChild(u);
+}
+
+// 绑定刷新后让原生回退的标准 LISTBOX 重新读取当前 listItems。
+void RefreshNativeListChild(CUnit* u)
+{
+    UpdateListChild(u);
 }
 
 static void EnsureListChild(CUnit* u)
@@ -4096,9 +4136,17 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SPIN_AUTO:    u->prop.spinAuto = v->m_bool ? 1 : 0; ival = u->prop.spinAuto; break;
     case P_SPIN_PLAYING: u->prop.spinPlaying = v->m_bool ? 1 : 0; ival = u->prop.spinPlaying; break;
     case P_LIST_ITEMS:
+        if (BindingActive(u))
+            BindingUnbind(u);
         text = v->m_szText;
         CopyApiText(u->prop.listItems, sizeof(u->prop.listItems), text);
         ClearVirtualView(u);
+        if (u->kind == K_DATASET)
+        {
+            // 设计期/属性面板直接改「项目」：丢掉旧动态行，重新按属性文本初始化。
+            DataSetDispose(u);
+            RefreshBoundViews(u);
+        }
         break;
     case P_LIST_SELECTED: u->prop.listSelected = v->m_int; ival = u->prop.listSelected; break;
     case P_LIST_MULTI:    u->prop.listMulti = v->m_bool ? 1 : 0; ival = u->prop.listMulti; break;
@@ -4106,6 +4154,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_VIEW_COLUMNS:
         text = v->m_szText;
         CopyApiText(u->prop.viewColumns, sizeof(u->prop.viewColumns), text);
+        // 手动改列定义即退出「自动列」，否则下一次刷新会被数据集合覆盖。
+        u->prop.bindAutoColumns = 0;
+        if (u->kind == K_DATASET)
+            RefreshBoundViews(u);
         break;
     case P_VIEW_MODE:     u->prop.viewMode = v->m_int; ival = u->prop.viewMode; break;
     case P_TABLE_ALT_BG:  u->prop.tableAltBg = v->m_clr; ival = (INT)v->m_clr; break;
@@ -4330,6 +4382,31 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_RADIO_GROUP:
         text = v->m_szText;
         CopyApiText(u->prop.radioGroup, sizeof(u->prop.radioGroup), text);
+        break;
+    case P_BIND_SOURCE:
+        BindingBindHandle(u, (HWND)(INT_PTR)v->m_int);
+        ival = BindingSourceHwnd(u);
+        break;
+    case P_BIND_SOURCE_ID:
+        BindingBindId(u, v->m_int);
+        ival = (INT)u->prop.bindUnitId;
+        break;
+    case P_BIND_AUTO_COLUMNS:
+        u->prop.bindAutoColumns = v->m_bool ? 1 : 0;
+        ival = u->prop.bindAutoColumns;
+        BindingSync(u);
+        break;
+    case P_BIND_AUTO_REFRESH:
+        u->prop.bindAutoRefresh = v->m_bool ? 1 : 0;
+        ival = u->prop.bindAutoRefresh;
+        break;
+    case P_BIND_PAGER:
+        BindingBindPagerHandle(u, (HWND)(INT_PTR)v->m_int);
+        ival = BindingPagerHwnd(u);
+        break;
+    case P_BIND_PAGER_ID:
+        BindingBindPagerId(u, v->m_int);
+        ival = (INT)u->prop.bindPagerUnitId;
         break;
     default:
         return FALSE;
@@ -4623,6 +4700,22 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
             INT index = p->arg;
             u->prop.selectedIndex = index < 0 ? 0 : index;
             FireEvent(u, 0, 1, &u->prop.selectedIndex, NULL);
+        }
+        else if (u->kind == K_PAGER)
+        {
+            // WPF 分页条翻页：把页码回写到原生属性，并刷新绑定到该分页条的视图。
+            INT page = p->arg;
+            INT pages = u->prop.pagerMode != 0
+                ? u->prop.pagerPages
+                : (u->prop.pagerTotal > 0 && u->prop.pagerSize > 0
+                   ? (u->prop.pagerTotal + u->prop.pagerSize - 1) / u->prop.pagerSize : 0);
+            if (page < 0) page = 0;
+            if (pages > 0 && page >= pages) page = pages - 1;
+            u->prop.pagerPage = page;
+            if (u->bridgeId)
+                BridgeSet(u, P_PAGER_PAGE, page, "");
+            RefreshViewsForPager(u);
+            FireEvent(u, 0, 1, &page, NULL);
         }
         break;
     case EV_LOAD:
@@ -5217,6 +5310,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 DeleteFileA(u->viewDataFile);
             u->viewDataFile[0] = 0;
             if (u->dataText) { free(u->dataText); u->dataText = NULL; }
+            if (u->kind == K_DATASET)
+                DataSetDispose(u);
             if (u->timer)
                 KillTimer(hwnd, u->timer);
             // 级联销毁：容器删除时，其绑定子组件一起销毁（支持嵌套）
@@ -5841,6 +5936,13 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
             AdoptOrphans(u);
         }
     }
+
+    // 数据绑定：数据集合创建后主动刷新绑定到它的视图；视图/分页条创建时
+    // 若设计期已填「数据源ID」，这里会立刻解析并同步。
+    if (kind == K_DATASET)
+        RefreshBoundViews(u);
+    else if (IsBindViewKind(kind) || kind == K_PAGER)
+        BindingSync(u);
 
     InvalidateRect(u->hwnd, NULL, TRUE);
     Trace("create kind=%d design=%d hwnd=%p eunit=%p bridge=%d",
@@ -8598,6 +8700,7 @@ extern "C" void __cdecl Cmd_AddListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     CUnit* u = UnitFromArg(pArgInf);
     const char* text = CmdTextArg(nArgCount, pArgInf);
     if (u == NULL || !IsListKind(u->kind) || text[0] == 0) return;
+    if (BindingActive(u)) return;
     ClearVirtualView(u);
     size_t cur = strlen(u->prop.listItems);
     size_t add = strlen(text);
@@ -8614,6 +8717,7 @@ extern "C" void __cdecl Cmd_InsertListItem(PMDATA_INF pRet, INT nArgCount, PMDAT
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 3) return;
+    if (BindingActive(u)) return;
     ClearVirtualView(u);
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
@@ -8634,6 +8738,7 @@ extern "C" void __cdecl Cmd_RemoveListItem(PMDATA_INF pRet, INT nArgCount, PMDAT
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 2) return;
+    if (BindingActive(u)) return;
     ClearVirtualView(u);
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
@@ -8652,6 +8757,7 @@ extern "C" void __cdecl Cmd_ClearListItems(PMDATA_INF pRet, INT nArgCount, PMDAT
     (void)pRet; (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind)) return;
+    if (BindingActive(u)) return;
     ClearVirtualView(u);
     u->prop.listItems[0] = 0;
     u->prop.listSelected = -1;
@@ -8676,6 +8782,7 @@ extern "C" void __cdecl Cmd_SetListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 3) return;
+    if (BindingActive(u)) return;
     ClearVirtualView(u);
     static char lines[256][512];
     INT count = ListSplit(u, lines, 256);
@@ -9133,6 +9240,8 @@ extern "C" void __cdecl Cmd_ImportVirtualTable(PMDATA_INF pRet, INT nArgCount, P
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || (u->kind != K_LISTVIEW && u->kind != K_TABLE))
         return;
+    if (BindingActive(u))
+        BindingUnbind(u);
     const char* text = CmdTextArg(nArgCount, pArgInf);
     if (text[0] == 0)
         return;

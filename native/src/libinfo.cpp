@@ -140,6 +140,10 @@ extern "C" void __cdecl Cmd_DataSetInsertRow(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataSetRemoveRow(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataSetClear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataSetSort(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_BindDataSet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_RefreshBinding(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_UnbindDataSet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetBindSource(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -765,7 +769,10 @@ static UNIT_PROPERTY s_pagerProps[] =
     { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
     { _WT("字号"),     _WT("fontSize"),  NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
-    { _WT("背景色"),   _WT("backColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL }
+    { _WT("背景色"),   _WT("backColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("数据源"),   _WT("dataSource"),   _WT("数据集合句柄；运行期由「绑定数据集合」命令设置"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("数据源ID"), _WT("dataSourceId"), _WT("数据集合组件 ID；同一窗体内设计期绑定"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动刷新"), _WT("autoRefresh"),  _WT("数据集合增删改/排序后自动刷新"), UD_BOOL, _PROP_OS(OS_ALL), NULL }
 };
 
 static UNIT_PROPERTY s_listProps[] =
@@ -824,7 +831,13 @@ static UNIT_PROPERTY s_viewProps[] ={
     FROST_PROPS,
     { _WT("交替背景色"), _WT("altRowColor"), _WT("数据表格奇数行背景"), UD_COLOR, _PROP_OS(OS_ALL), NULL },
     { _WT("可编辑"), _WT("editable"), _WT("数据表格允许双击编辑单元格"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
-    { _WT("显示行号"), _WT("showRowNo"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL }
+    { _WT("显示行号"), _WT("showRowNo"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("数据源"),      _WT("dataSource"),   _WT("数据集合句柄；运行期由「绑定数据集合」命令设置"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("数据源ID"),    _WT("dataSourceId"), _WT("数据集合组件 ID；同一窗体内设计期绑定"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动列"),      _WT("autoColumns"),  _WT("绑定后自动套用数据集合的列定义"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动刷新"),    _WT("autoRefresh"),  _WT("数据集合增删改/排序后自动刷新"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("分页条"),      _WT("pager"),        _WT("分页条句柄；设置后只显示当前页"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("分页条ID"),    _WT("pagerId"),      _WT("分页条组件 ID；同一窗体内设计期绑定"), UD_INT, _PROP_OS(OS_ALL), NULL }
 };
 
 static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
@@ -1481,6 +1494,10 @@ static CMD_INFO s_cmds[] =
     { _WT("删除行"), _WT("DataSetRemoveRow"), _WT("删除指定行索引的数据"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("清空"), _WT("DataSetClear"), _WT("清空所有行，保留列定义"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("排序"), _WT("DataSetSort"), _WT("按指定列文本排序；参数 2 真=升序，假=降序"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_sortArgs },
+    { _WT("绑定数据集合"), _WT("BindDataSet"), _WT("绑定到 WPF数据集合：传入数据集合句柄；列表视图/表格/分页条可用。成功返回真"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("刷新绑定"), _WT("RefreshBinding"), _WT("立即从数据集合重新读取行/列；返回视图行数或分页条总条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("解除绑定"), _WT("UnbindDataSet"), _WT("解除与数据集合/分页条的绑定，并清空绑定视图的虚拟数据"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取绑定数据源"), _WT("GetBindSource"), _WT("返回当前绑定的数据集合句柄；未绑定返回 0"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1651,6 +1668,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_DataSetRemoveRow,
     Cmd_DataSetClear,
     Cmd_DataSetSort,
+    Cmd_BindDataSet,
+    Cmd_RefreshBinding,
+    Cmd_UnbindDataSet,
+    Cmd_GetBindSource,
 };
 
 static const char* const s_cmdNames[] =
@@ -1821,6 +1842,10 @@ static const char* const s_cmdNames[] =
     "Cmd_DataSetRemoveRow",
     "Cmd_DataSetClear",
     "Cmd_DataSetSort",
+    "Cmd_BindDataSet",
+    "Cmd_RefreshBinding",
+    "Cmd_UnbindDataSet",
+    "Cmd_GetBindSource",
     NULL,
 };
 
@@ -1862,10 +1887,10 @@ static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 static INT s_treeCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 133 };
 static INT s_dataCmdIdx[] = { 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147 };
-static INT s_pagerCmdIdx[] = { 148, 149, 150, 151, 152, 153, 154, 155 };
+static INT s_pagerCmdIdx[] = { 148, 149, 150, 151, 152, 153, 154, 155, 166, 167, 168, 169 };
 static INT s_datasetCmdIdx[] = { 156, 157, 158, 159, 160, 161, 162, 163, 164, 165 };
-static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
-static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132 };
+static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 166, 167, 168, 169 };
+static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 166, 167, 168, 169 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -2161,18 +2186,18 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
     },
     {
-        _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示"),
-        17, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
+        _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示，可绑定数据集合"),
+        21, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
         1, s_listEvents,
-        46, s_viewProps,
+        52, s_viewProps,
         Interface_ListView,
         0, NULL,
     },
     {
-        _WT("WPF数据表格"), _WT("WpfTable"), _WT("只读多列数据表格，支持虚表导入/列管理/统计筛选"),
-        25, s_tableCmdIdx, LDT_WIN_UNIT, 1038,
+        _WT("WPF数据表格"), _WT("WpfTable"), _WT("只读多列数据表格，支持虚表导入/列管理/统计筛选/数据绑定"),
+        29, s_tableCmdIdx, LDT_WIN_UNIT, 1038,
         1, s_listEvents,
-        46, s_viewProps,
+        52, s_viewProps,
         Interface_Table,
         0, NULL,
     },
@@ -2193,10 +2218,10 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
     },
     {
-        _WT("WPF分页条"), _WT("WpfPager"), _WT("分页条：自动/外部两种模式，0 基页码"),
-        8, s_pagerCmdIdx, LDT_WIN_UNIT, 1041,
+        _WT("WPF分页条"), _WT("WpfPager"), _WT("分页条：自动/外部两种模式，0 基页码，可绑定数据集合"),
+        12, s_pagerCmdIdx, LDT_WIN_UNIT, 1041,
         1, s_pageEvents,
-        17, s_pagerProps,
+        20, s_pagerProps,
         Interface_Pager,
         0, NULL,
     },

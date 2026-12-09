@@ -3189,6 +3189,8 @@ namespace ELanguageWPF
                 ? DataGridHeadersVisibility.All
                 : DataGridHeadersVisibility.Column;
             dg.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
+            dg.HorizontalGridLinesBrush = new SolidColorBrush(Color.FromArgb(36, fg.R, fg.G, fg.B));
+            dg.VerticalGridLinesBrush = Brushes.Transparent;
             dg.Background = Brushes.Transparent;
             dg.BorderThickness = new Thickness(0);
             dg.RowBackground = Brushes.Transparent;
@@ -3353,11 +3355,15 @@ namespace ELanguageWPF
             row.Orientation = Orientation.Horizontal;
             row.VerticalAlignment = VerticalAlignment.Center;
             Button prev = new Button();
-            prev.Content = "‹";
-            prev.Width = U(c, 28);
+            prev.Content = "上一页";
+            prev.Width = U(c, 64);
+            prev.FontFamily = UiFont;
+            prev.FontSize = U(c, Math.Max(8, c.Prop.FontSize));
             Button next = new Button();
-            next.Content = "›";
-            next.Width = U(c, 28);
+            next.Content = "下一页";
+            next.Width = U(c, 64);
+            next.FontFamily = UiFont;
+            next.FontSize = U(c, Math.Max(8, c.Prop.FontSize));
             TextBlock info = new TextBlock();
             info.Margin = new Thickness(U(c, 8), 0, U(c, 8), 0);
             info.VerticalAlignment = VerticalAlignment.Center;
@@ -5795,6 +5801,12 @@ namespace ELanguageWPF
                 case Const.P_PAGER_SIZE:     c.Prop.PagerSize = cmd.IntValue; break;
                 case Const.P_PAGER_TOTAL:    c.Prop.PagerTotal = cmd.IntValue; break;
                 case Const.P_PAGER_PAGES:    c.Prop.PagerPages = cmd.IntValue; break;
+                case Const.P_BIND_SOURCE:    return;   // 原生负责解析并推送行数据
+                case Const.P_BIND_PAGER:     return;
+                case Const.P_BIND_SOURCE_ID: c.Prop.BindUnitId = (uint)cmd.IntValue; break;
+                case Const.P_BIND_PAGER_ID:  c.Prop.BindPagerUnitId = (uint)cmd.IntValue; break;
+                case Const.P_BIND_AUTO_COLUMNS: c.Prop.BindAutoColumns = cmd.IntValue; break;
+                case Const.P_BIND_AUTO_REFRESH: c.Prop.BindAutoRefresh = cmd.IntValue; break;
                 case Const.P_TABLE_FILTER:
                     c.TableFilterKey = "";
                     c.TableFilterCol = -1;

@@ -382,6 +382,9 @@ int main(int argc, char** argv)
     if (treeDesignMode) { design = TRUE; treeMode = TRUE; }
     if (treeNativeMode) { nativeOnly = TRUE; treeMode = TRUE; }
     BOOL dataMode = (lstrcmpA(mode, "data") == 0);
+    BOOL bindMode = (lstrcmpA(mode, "bind") == 0);
+    BOOL bindNativeMode = (lstrcmpA(mode, "bindnative") == 0);
+    if (bindNativeMode) { nativeOnly = TRUE; bindMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -1066,6 +1069,69 @@ int main(int argc, char** argv)
             ZeroMemory(&vret, sizeof(vret));
             g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[1]](&vret, 1, imps);    // 取项目数
             printf("view virtual rows: %d\n", vret.m_int);
+        }
+    }
+    else if (bindMode)
+    {
+        // C07 数据绑定：数据集合 -> 数据表格 + 分页条
+        Make(0, host, 40, 40, 720, 520, 101, design);
+        Make(41, host, 80, 90, 80, 24, 4101, design);      // WPF数据集合（非可视）
+        Make(37, host, 80, 80, 620, 360, 4102, design);     // WPF数据表格
+        Make(40, host, 80, 450, 620, 32, 4103, design);     // WPF分页条
+        Make(16, host, 80, 492, 620, 24, 4104, design);     // 说明
+        if (!design && g_unitCount >= 5)
+        {
+            SetTextProp(41, g_units[1], 0,
+                "1\t苹果\t红色水果\n2\t香蕉\t黄色水果\n3\t橙子\t橙色水果\n"
+                "4\t葡萄\t紫色水果\n5\t西瓜\t绿色水果\n6\t草莓\t红色浆果\n"
+                "7\t柠檬\t黄色水果\n8\t樱桃\t红色小果\n9\t芒果\t热带水果\n"
+                "10\t菠萝\t热带水果\n11\t蓝莓\t蓝色浆果\n12\t猕猴桃\t绿色水果");
+            SetTextProp(41, g_units[1], 1, "编号:70,名称:160,说明:300");
+
+            // 追加到 1000 行，验证动态行存储 + WPF 虚拟化（属性块本身只有 4096 字节）。
+            PLIB_DATA_TYPE_INFO dt = &g_lib->m_pDataType[41];
+            for (int i = 13; i <= 1000; i++)
+            {
+                char row[64];
+                sprintf_s(row, sizeof(row), "%d\t项目%d\t说明%d", i, i, i);
+                MDATA_INF dargs[2];
+                MDATA_INF dret;
+                ZeroMemory(dargs, sizeof(dargs));
+                dargs[0].m_unit.m_dwFormID = 1;
+                dargs[0].m_unit.m_dwUnitID = 4101;
+                dargs[1].m_pText = row;
+                ZeroMemory(&dret, sizeof(dret));
+                g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[5]](&dret, 2, dargs);   // 加行
+            }
+
+            SetIntProp(40, g_units[3], 2, 5);                   // 每页 5 条
+            SetIntProp(40, g_units[3], 9, (int)(INT_PTR)g_units[1]);  // 分页条 数据源
+            SetIntProp(37, g_units[2], 42, (int)(INT_PTR)g_units[3]); // 表格 分页条
+
+            PLIB_DATA_TYPE_INFO tt = &g_lib->m_pDataType[37];
+            MDATA_INF bargs[2];
+            MDATA_INF bret;
+            ZeroMemory(bargs, sizeof(bargs));
+            bargs[0].m_unit.m_dwFormID = 1;
+            bargs[0].m_unit.m_dwUnitID = 4102;
+            bargs[1].m_int = (int)(INT_PTR)g_units[1];
+            ZeroMemory(&bret, sizeof(bret));
+            g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[25]](&bret, 2, bargs);  // 绑定数据集合
+            printf("bind table: %d\n", bret.m_bool);
+
+            ZeroMemory(&bret, sizeof(bret));
+            g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[1]](&bret, 1, bargs);   // 取项目数
+            printf("bind table rows: %d\n", bret.m_int);
+
+            PLIB_DATA_TYPE_INFO tpt = &g_lib->m_pDataType[40];
+            ZeroMemory(&bargs, sizeof(bargs));
+            bargs[0].m_unit.m_dwFormID = 1;
+            bargs[0].m_unit.m_dwUnitID = 4103;
+            ZeroMemory(&bret, sizeof(bret));
+            g_lib->m_pCmdsFunc[tpt->m_pnCmdsIndex[7]](&bret, 1, bargs);  // 取总页数
+            printf("bind pager pages: %d\n", bret.m_int);
+
+            SetTextProp(16, g_units[4], 0, "数据绑定：WPF数据集合 1000 行 → 数据表格 + 分页条（每页 5 条，虚拟化）");
         }
     }
     else if (listMode)
@@ -2044,7 +2110,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2134,6 +2200,8 @@ int main(int argc, char** argv)
                        colorPickMode && design ? "demo-color-design.bmp" :
                        colorPickMode && nativeOnly ? "demo-color-native.bmp" :
                        colorPickMode ? "demo-color.bmp" :
+                       bindMode && nativeOnly ? "demo-bind-native.bmp" :
+                       bindMode ? "demo-bind.bmp" :
                        toggleMode ? "demo-toggle.bmp" :
                        utf8Mode ? "demo-utf8.bmp" :
                        checkMode && design ? "demo-check-design.bmp" :
@@ -2169,6 +2237,99 @@ int main(int argc, char** argv)
         printf("screenshot: %s\n", path);
     else
         printf("screenshot failed\n");
+
+    if (bindMode && !design && g_unitCount >= 5)
+    {
+        // 原生置当前页 = 1，验证 分页条 -> 数据表格 的联动（第 2 页 5 行）
+        PLIB_DATA_TYPE_INFO pt = &g_lib->m_pDataType[40];
+        MDATA_INF pargs[2];
+        MDATA_INF pret;
+        ZeroMemory(pargs, sizeof(pargs));
+        pargs[0].m_unit.m_dwFormID = 1;
+        pargs[0].m_unit.m_dwUnitID = 4103;
+        pargs[1].m_int = 1;
+        ZeroMemory(&pret, sizeof(pret));
+        g_lib->m_pCmdsFunc[pt->m_pnCmdsIndex[2]](&pret, 2, pargs);   // 置当前页
+        Pump(700);
+
+        PLIB_DATA_TYPE_INFO tt = &g_lib->m_pDataType[37];
+        ZeroMemory(pargs, sizeof(pargs));
+        pargs[0].m_unit.m_dwFormID = 1;
+        pargs[0].m_unit.m_dwUnitID = 4102;
+        ZeroMemory(&pret, sizeof(pret));
+        g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[1]](&pret, 1, pargs);   // 取项目数
+        printf("bind page2 rows: %d\n", pret.m_int);
+
+        char path2[MAX_PATH];
+        GetModuleFileNameA(NULL, path2, MAX_PATH);
+        char* s2 = strrchr(path2, '\\');
+        if (s2) s2[1] = 0;
+        lstrcatA(path2, nativeOnly ? "demo-bind-native-page2.bmp" : "demo-bind-page2.bmp");
+        if (SaveWindowBmp(host, path2))
+            printf("screenshot: %s\n", path2);
+
+        if (!nativeOnly)
+        {
+            // 点 WPF「下一页」：验证 WPF 点击 -> 原生页码 -> 表格刷新 的完整链路。
+            RECT pr;
+            GetWindowRect((HWND)g_units[3], &pr);
+            printf("pager rect=%d,%d,%d,%d\n", (int)pr.left, (int)pr.top,
+                   (int)(pr.right - pr.left), (int)(pr.bottom - pr.top));
+
+            int pageBefore = -1;
+            ZeroMemory(pargs, sizeof(pargs));
+            pargs[0].m_unit.m_dwFormID = 1;
+            pargs[0].m_unit.m_dwUnitID = 4103;
+            ZeroMemory(&pret, sizeof(pret));
+            g_lib->m_pCmdsFunc[pt->m_pnCmdsIndex[1]](&pret, 1, pargs);
+            pageBefore = pret.m_int;
+
+            // 按钮在 pager 左侧内容区，按横向扫描点击，避免依赖 DPI 换算。
+            for (int x = (int)pr.left + 120;
+                 x < pr.left + (pr.right - pr.left) * 3 / 4; x += 16)
+            {
+                SetCursorPos(x, pr.bottom - 8);
+                mouse_event(0x0002, 0, 0, 0, 0);
+                mouse_event(0x0004, 0, 0, 0, 0);
+                Pump(250);
+
+                ZeroMemory(pargs, sizeof(pargs));
+                pargs[0].m_unit.m_dwFormID = 1;
+                pargs[0].m_unit.m_dwUnitID = 4103;
+                ZeroMemory(&pret, sizeof(pret));
+                g_lib->m_pCmdsFunc[pt->m_pnCmdsIndex[1]](&pret, 1, pargs);   // 取当前页
+                if (pret.m_int != pageBefore)
+                {
+                    printf("bind clicked x=%d page: %d\n", x, pret.m_int);
+                    break;
+                }
+            }
+            Pump(500);
+            ZeroMemory(pargs, sizeof(pargs));
+            pargs[0].m_unit.m_dwFormID = 1;
+            pargs[0].m_unit.m_dwUnitID = 4103;
+            ZeroMemory(&pret, sizeof(pret));
+            g_lib->m_pCmdsFunc[pt->m_pnCmdsIndex[1]](&pret, 1, pargs);   // 取当前页
+            printf("bind clicked page: %d\n", pret.m_int);
+
+            ZeroMemory(pargs, sizeof(pargs));
+            pargs[0].m_unit.m_dwFormID = 1;
+            pargs[0].m_unit.m_dwUnitID = 4102;
+            pargs[1].m_int = 0;
+            ZeroMemory(&pret, sizeof(pret));
+            g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[8]](&pret, 2, pargs);   // 取项目文本
+            printf("bind clicked first row: %s\n", pret.m_pText ? pret.m_pText : "(null)");
+            if (pret.m_pText) free(pret.m_pText);
+
+            char path3[MAX_PATH];
+            GetModuleFileNameA(NULL, path3, MAX_PATH);
+            char* s3 = strrchr(path3, '\\');
+            if (s3) s3[1] = 0;
+            lstrcatA(path3, "demo-bind-click.bmp");
+            if (SaveWindowBmp(host, path3))
+                printf("screenshot: %s\n", path3);
+        }
+    }
 
     if (extraMode && !design && g_unitCount >= 5)
     {

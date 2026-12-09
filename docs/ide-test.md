@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 177）
+# IDE 实测清单（易语言 5.95，build 181）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -66,14 +66,21 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne progress
 build\tools\demo.exe build\fne\ELanguageWPF.fne image
 build\tools\demo.exe build\fne\ELanguageWPF.fne link
 build\tools\demo.exe build\fne\ELanguageWPF.fne tip
+build\tools\demo.exe build\fne\ELanguageWPF.fne list
+build\tools\demo.exe build\fne\ELanguageWPF.fne view
+build\tools\demo.exe build\fne\ELanguageWPF.fne table
+build\tools\demo.exe build\fne\ELanguageWPF.fne tree
+:: C07/C08：1000 行数据集合 -> 表格 + 分页条（WPF 点击翻页）
+build\tools\demo.exe build\fne\ELanguageWPF.fne bind
+build\tools\demo.exe build\fne\ELanguageWPF.fne bindnative
 ```
 
 ## 检查项
 
 | # | 检查 | 预期 | 实际 |
 | --- | --- | --- | --- |
-| 1 | 支持库配置出现「易语言WPF组件库」 | 版本 1.0；详情显示“34 种数据类型，104 种命令，0 个常量” | 待复测 |
-| 2 | 支持库树展开「数据类型」 | 出现窗口/容器/按钮/菜单/网格/堆叠/停靠/换行/画布/边框/滚动视图/分组框/标签页/展开面板/分割条/弹出层/标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接/提示/分隔线/日期选择/日历/颜色选择器 共 34 个 | 待复测 |
+| 1 | 支持库配置出现「易语言WPF组件库」 | 版本 1.0；详情显示“42 种数据类型，170 种命令，0 个常量” | 待复测 |
+| 2 | 支持库树展开「数据类型」 | 出现窗口/容器/按钮/菜单/布局/标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接/提示/分隔线/日期选择/日历/颜色选择器/等待动画/列表框/列表视图/数据表格/树型框/数据类/分页条/数据集合 共 42 个 | 待复测 |
 | 3 | 新工程拖入 4 个基础组件 | 出现圆角占位框；菜单显示 `文件 \| 编辑 \| 帮助` | 待新工程复测 |
 | 4 | 拖入布局组件 | 网格显示列参考虚线，其余显示圆角面板 | 待复测 |
 | 5 | 选中/移动/缩放 | 出现选择框，可拖动，不崩溃 | 设计期已见选择框；完整拖动待复测 |
@@ -120,6 +127,10 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne tip
 | 15h | 列表视图 | `WPF列表视图` 详情模式按 `列定义` 显示多列、项目 TAB 分列；列表模式单列；选中/多选/选择事件；列管理命令；`导入虚表` 结构 0/1/2 | `demo view` / `viewnative` / `viewdesign` |
 | 15i | 数据表格 | `WPF数据表格` 只读多列、CSV/TAB 虚表导入、列管理、选择事件 | `demo table` / `tablenative` / `tabledesign` |
 | 15j | 树型框 | `WPF树型框` 缩进文本建树、选中、增删改；`解析JSON` 对象/数组转节点并返回节点数 | `demo tree` / `treenative` / `treedesign` |
+| 15k | 数据集合 | `WPF数据集合` 项目/列定义；`取行数/取列数/取/置单元格/加行/插入/删除/清空/排序`；运行期 1000 行后 `取行数` 仍正确 | `demo bind`、`fnesim` TestLargeDataSet |
+| 15l | 数据绑定 | 列表视图/表格 `绑定数据集合`/`刷新绑定`/`解除绑定`/`取绑定数据源`；`自动列` 套用列定义；数据集合改单元格/加行后视图自动刷新；`数据源ID` 设计期绑定 | `demo bind`、`fnesim` TestBinding |
+| 15m | 分页联动 | 分页条绑定数据集合后总页数正确；`置当前页` 或点击「上一页/下一页」时，绑定的表格只显示该页行 | `demo bind`（1000 行/200 页，WPF 点击下一页） |
+| 15n | 虚拟化 | 绑定视图显示 1000 行不卡顿，只创建可见行；`取项目数` 返回当前页行数，`取项目文本` 返回当前页文本 | `demo bind` |
 | 16 | 网格排布 | 子组件按行列拉伸到单元格；改「列定义」后立即重排 | `demo layout` 已验证 |
 | 17 | 堆叠 / 换行 / 停靠 | 按方向排列、折行、贴边与填充 | `demo layout` 已验证 |
 | 18 | 布局嵌套 / 显式行列 | 网格单元格内的堆叠、按钮「行/列」生效 | `demo layout2` / `demo layout` 已验证 |

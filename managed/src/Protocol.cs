@@ -402,6 +402,14 @@ namespace ELanguageWPF
         public int PagerSize;
         public int PagerTotal;
         public int PagerPages;
+
+        // v41：数据绑定（C07）
+        public uint BindFormId;
+        public uint BindUnitId;
+        public int BindAutoColumns;
+        public int BindAutoRefresh;
+        public uint BindPagerFormId;
+        public uint BindPagerUnitId;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -676,6 +684,12 @@ namespace ELanguageWPF
         public const int P_PAGER_SIZE = 188;
         public const int P_PAGER_TOTAL = 189;
         public const int P_PAGER_PAGES = 190;
+        public const int P_BIND_SOURCE = 191;
+        public const int P_BIND_SOURCE_ID = 192;
+        public const int P_BIND_AUTO_COLUMNS = 193;
+        public const int P_BIND_AUTO_REFRESH = 194;
+        public const int P_BIND_PAGER = 195;
+        public const int P_BIND_PAGER_ID = 196;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

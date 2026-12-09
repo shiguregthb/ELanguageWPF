@@ -49,6 +49,7 @@ extern "C" void __cdecl Cmd_PagerSetPage(PMDATA_INF pRet, INT nArgCount, PMDATA_
     if (pages > 0 && page >= pages) page = pages - 1;
     u->prop.pagerPage = page;
     PagerSync(u);
+    RefreshViewsForPager(u);
     FireEvent(u, 0, 1, &page, NULL);
     InvalidateRect(u->hwnd, NULL, TRUE);
 }
@@ -70,6 +71,7 @@ extern "C" void __cdecl Cmd_PagerSetSize(PMDATA_INF pRet, INT nArgCount, PMDATA_
     u->prop.pagerSize = n > 0 ? n : 1;
     if (u->prop.pagerPage >= PagerPages(u)) u->prop.pagerPage = PagerPages(u) > 0 ? PagerPages(u) - 1 : 0;
     PagerSync(u);
+    RefreshViewsForPager(u);
     InvalidateRect(u->hwnd, NULL, TRUE);
 }
 
@@ -81,6 +83,7 @@ extern "C" void __cdecl Cmd_PagerSetTotal(PMDATA_INF pRet, INT nArgCount, PMDATA
     u->prop.pagerTotal = pArgInf[1].m_int > 0 ? pArgInf[1].m_int : 0;
     if (u->prop.pagerPage >= PagerPages(u)) u->prop.pagerPage = PagerPages(u) > 0 ? PagerPages(u) - 1 : 0;
     PagerSync(u);
+    RefreshViewsForPager(u);
     InvalidateRect(u->hwnd, NULL, TRUE);
 }
 
@@ -93,6 +96,7 @@ extern "C" void __cdecl Cmd_PagerSetPages(PMDATA_INF pRet, INT nArgCount, PMDATA
     u->prop.pagerPages = pArgInf[1].m_int > 0 ? pArgInf[1].m_int : 0;
     if (u->prop.pagerPage >= u->prop.pagerPages) u->prop.pagerPage = u->prop.pagerPages > 0 ? u->prop.pagerPages - 1 : 0;
     PagerSync(u);
+    RefreshViewsForPager(u);
     InvalidateRect(u->hwnd, NULL, TRUE);
 }
 
