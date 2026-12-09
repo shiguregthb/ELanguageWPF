@@ -1923,6 +1923,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         Interface_ListView,
         0, NULL,
     },
+    {
+        _WT("WPF数据表格"), _WT("WpfTable"), _WT("只读多列数据表格，支持虚表导入/列管理"),
+        17, s_viewCmdIdx, LDT_WIN_UNIT, 1038,
+        1, s_listEvents,
+        43, s_viewProps,
+        Interface_Table,
+        0, NULL,
+    },
 };
 
 // ---------------------------------------------------------------------------

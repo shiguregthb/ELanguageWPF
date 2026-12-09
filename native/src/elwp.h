@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 37
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        173
+#define ELWP_BUILD        174
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -68,7 +68,8 @@ enum ELWP_KIND
     K_COLORPICKER = 33,
     K_LOADING = 34,
     K_LISTBOX = 35,
-    K_LISTVIEW = 36
+    K_LISTVIEW = 36,
+    K_TABLE = 37
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -735,4 +736,5 @@ PFN_INTERFACE WINAPI Interface_ColorPicker(INT no);
 PFN_INTERFACE WINAPI Interface_Loading(INT no);
 PFN_INTERFACE WINAPI Interface_ListBox(INT no);
 PFN_INTERFACE WINAPI Interface_ListView(INT no);
+PFN_INTERFACE WINAPI Interface_Table(INT no);
 

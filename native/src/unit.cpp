@@ -983,6 +983,7 @@ static void SetDefaults(CUnit* u, INT kind)
         CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "项目一\n项目二\n项目三");
         break;
     case K_LISTVIEW:
+    case K_TABLE:
         u->prop.bg = RGB(255, 255, 255);
         u->prop.fg = RGB(31, 31, 31);
         u->prop.border = RGB(208, 208, 208);
@@ -2047,6 +2048,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         }
         break;
     case K_LISTVIEW:
+    case K_TABLE:
         switch (idx)
         {
         case 0: return P_LIST_ITEMS;
@@ -4284,6 +4286,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         UpdateListChild(u);
     if (u->kind == K_LISTVIEW && u->listHwnd != NULL)
         UpdateListChild(u);
+    if (u->kind == K_TABLE && u->listHwnd != NULL)
+        UpdateListChild(u);
 
     if (IsEditKind(u->kind))
         UpdateEditChild(u);
@@ -4705,7 +4709,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             OpenLinkUrl(u);
             return 0;
         }
-        if (u != NULL && (u->kind == K_LISTBOX || u->kind == K_LISTVIEW) && u->listHwnd != NULL &&
+        if (u != NULL && (u->kind == K_LISTBOX || u->kind == K_LISTVIEW || u->kind == K_TABLE) && u->listHwnd != NULL &&
             (HWND)lParam == u->listHwnd && HIWORD(wParam) == LBN_SELCHANGE)
         {
             if (u->suppressEditEvent)
@@ -5719,6 +5723,8 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         EnsureListChild(u);
     if (kind == K_LISTVIEW && !blInDesignMode)
         EnsureListChild(u);
+    if (kind == K_TABLE && !blInDesignMode)
+        EnsureListChild(u);
     if (kind == K_IMAGE && !blInDesignMode)
         EnsureImageChild(u);
     if (kind == K_LINK && !blInDesignMode)
@@ -6013,6 +6019,12 @@ static HUNIT WINAPI Create_ListView(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_LISTVIEW, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Table(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TABLE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6221,6 +6233,8 @@ static INT WINAPI Receiver_ListBox(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 220, 140); }
 static INT WINAPI Receiver_ListView(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 260, 160); }
+static INT WINAPI Receiver_Table(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 300, 180); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6314,6 +6328,8 @@ PFN_INTERFACE WINAPI Interface_ListBox(INT no)
 { return MakeInterface(no, Create_ListBox, (PFN_INTERFACE)Receiver_ListBox); }
 PFN_INTERFACE WINAPI Interface_ListView(INT no)
 { return MakeInterface(no, Create_ListView, (PFN_INTERFACE)Receiver_ListView); }
+PFN_INTERFACE WINAPI Interface_Table(INT no)
+{ return MakeInterface(no, Create_Table, (PFN_INTERFACE)Receiver_Table); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
@@ -8343,7 +8359,7 @@ extern "C" void __cdecl Cmd_GetListBoxHandle(PMDATA_INF pRet, INT nArgCount, PMD
 
 static BOOL IsListKind(INT kind)
 {
-    return kind == K_LISTBOX || kind == K_LISTVIEW;
+    return kind == K_LISTBOX || kind == K_LISTVIEW || kind == K_TABLE;
 }
 
 static INT ListCount(CUnit* u)
@@ -8385,7 +8401,7 @@ extern "C" void __cdecl Cmd_GetListCount(PMDATA_INF pRet, INT nArgCount, PMDATA_
 {
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u && u->kind == K_LISTVIEW && u->viewDataFile[0])
+    if (u && (u->kind == K_LISTVIEW || u->kind == K_TABLE) && u->viewDataFile[0])
         pRet->m_int = u->viewVirtualRows;
     else
         pRet->m_int = (u && IsListKind(u->kind)) ? ListCount(u) : 0;
@@ -8406,7 +8422,7 @@ extern "C" void __cdecl Cmd_SetListSelected(PMDATA_INF pRet, INT nArgCount, PMDA
     CUnit* u = UnitFromArg(pArgInf);
     if (u == NULL || !IsListKind(u->kind) || nArgCount < 2) return;
     INT index = pArgInf[1].m_int;
-    INT count = (u->kind == K_LISTVIEW && u->viewDataFile[0]) ? u->viewVirtualRows : ListCount(u);
+    INT count = ((u->kind == K_LISTVIEW || u->kind == K_TABLE) && u->viewDataFile[0]) ? u->viewVirtualRows : ListCount(u);
     if (index < -1) index = -1;
     if (index >= count) index = count - 1;
     u->prop.listSelected = index;
@@ -8529,7 +8545,7 @@ extern "C" void __cdecl Cmd_GetListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     CUnit* u = UnitFromArg(pArgInf);
     char text[512] = { 0 };
     INT index = (nArgCount > 1) ? pArgInf[1].m_int : 0;
-    if (u != NULL && u->kind == K_LISTVIEW && u->viewDataFile[0])
+    if (u != NULL && (u->kind == K_LISTVIEW || u->kind == K_TABLE) && u->viewDataFile[0])
         ReadVirtualLine(u, index, text, sizeof(text));
     else
         ListGetLine(u, index, text, sizeof(text));
@@ -8618,7 +8634,7 @@ extern "C" void __cdecl Cmd_GetViewColumnCount(PMDATA_INF pRet, INT nArgCount, P
     (void)nArgCount;
     CUnit* u = UnitFromArg(pArgInf);
     VIEWCOL cols[128];
-    INT count = (u && u->kind == K_LISTVIEW) ? ViewSplitCols(u, cols, 128) : 0;
+    INT count = (u && (u->kind == K_LISTVIEW || u->kind == K_TABLE)) ? ViewSplitCols(u, cols, 128) : 0;
     pRet->m_int = count;
     pRet->m_dtDataType = SDT_INT;
 }
@@ -8627,7 +8643,7 @@ extern "C" void __cdecl Cmd_InsertViewColumn(PMDATA_INF pRet, INT nArgCount, PMD
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 3) return;
+    if (u == NULL || (u->kind != K_LISTVIEW && u->kind != K_TABLE) || nArgCount < 3) return;
     VIEWCOL cols[128];
     INT count = ViewSplitCols(u, cols, 128);
     INT index = pArgInf[1].m_int;
@@ -8647,7 +8663,7 @@ extern "C" void __cdecl Cmd_SetViewColumnTitle(PMDATA_INF pRet, INT nArgCount, P
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 3) return;
+    if (u == NULL || (u->kind != K_LISTVIEW && u->kind != K_TABLE) || nArgCount < 3) return;
     VIEWCOL cols[128];
     INT count = ViewSplitCols(u, cols, 128);
     INT index = pArgInf[1].m_int;
@@ -8661,7 +8677,7 @@ extern "C" void __cdecl Cmd_RemoveViewColumn(PMDATA_INF pRet, INT nArgCount, PMD
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 2) return;
+    if (u == NULL || (u->kind != K_LISTVIEW && u->kind != K_TABLE) || nArgCount < 2) return;
     VIEWCOL cols[128];
     INT count = ViewSplitCols(u, cols, 128);
     INT index = pArgInf[1].m_int;
@@ -8675,7 +8691,7 @@ extern "C" void __cdecl Cmd_GetViewColumnTitle(PMDATA_INF pRet, INT nArgCount, P
 {
     CUnit* u = UnitFromArg(pArgInf);
     char title[128] = { 0 };
-    if (u && u->kind == K_LISTVIEW)
+    if (u && (u->kind == K_LISTVIEW || u->kind == K_TABLE))
     {
         VIEWCOL cols[128];
         INT count = ViewSplitCols(u, cols, 128);
@@ -8691,7 +8707,7 @@ extern "C" void __cdecl Cmd_SetViewColumnWidth(PMDATA_INF pRet, INT nArgCount, P
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 3) return;
+    if (u == NULL || (u->kind != K_LISTVIEW && u->kind != K_TABLE) || nArgCount < 3) return;
     VIEWCOL cols[128];
     INT count = ViewSplitCols(u, cols, 128);
     INT index = pArgInf[1].m_int;
@@ -8755,7 +8771,7 @@ extern "C" void __cdecl Cmd_ImportVirtualTable(PMDATA_INF pRet, INT nArgCount, P
 {
     (void)pRet;
     CUnit* u = UnitFromArg(pArgInf);
-    if (u == NULL || u->kind != K_LISTVIEW)
+    if (u == NULL || (u->kind != K_LISTVIEW && u->kind != K_TABLE))
         return;
     const char* text = CmdTextArg(nArgCount, pArgInf);
     if (text[0] == 0)

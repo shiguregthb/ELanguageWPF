@@ -708,6 +708,7 @@ namespace ELanguageWPF
                 case Const.K_LOADING: el = WithEffect(BuildLoading(c), c); break;
                 case Const.K_LISTBOX: el = WithEffect(BuildListBox(c), c); break;
                 case Const.K_LISTVIEW: el = WithEffect(BuildListView(c), c); break;
+                case Const.K_TABLE: el = WithEffect(BuildDataGrid(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3078,6 +3079,133 @@ namespace ELanguageWPF
             }
             cells.Add(cur.ToString());
             return cells.ToArray();
+        }
+
+        private static FrameworkElement BuildDataGrid(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            List<KeyValuePair<string, double>> cols = new List<KeyValuePair<string, double>>();
+            string colText = Text.FromBytes(c.Prop.ViewColumns);
+            foreach (string part in colText.Split(new char[] { ',', ';', '\n' }))
+            {
+                string s = part.Trim();
+                if (s.Length == 0) continue;
+                int colon = s.LastIndexOf(':');
+                string name = colon > 0 ? s.Substring(0, colon).Trim() : s;
+                double width = 120;
+                if (colon > 0) double.TryParse(s.Substring(colon + 1).Trim(), out width);
+                if (width < 24) width = 24;
+                cols.Add(new KeyValuePair<string, double>(name, width));
+            }
+            if (cols.Count == 0)
+                cols.Add(new KeyValuePair<string, double>("项目", 240));
+
+            double scale = c.Scale <= 0 ? 1.0 : c.Scale;
+            double availW = Math.Max(40, (c.Rect.Right - c.Rect.Left) / scale -
+                                          U(c, Math.Max(0, c.Prop.Padding)) * 2);
+            double totalW = 0;
+            for (int i = 0; i < cols.Count; i++) totalW += cols[i].Value;
+            if (totalW > availW && totalW > 0)
+            {
+                double factor = availW / totalW;
+                for (int i = 0; i < cols.Count; i++)
+                    cols[i] = new KeyValuePair<string, double>(cols[i].Key,
+                        Math.Max(24, cols[i].Value * factor));
+            }
+
+            string[] rawRows;
+            int header = 0;
+            if (c.VirtualRows != null)
+            {
+                rawRows = c.VirtualRows;
+                header = (c.VirtualStructure == 1 && rawRows.Length > 0) ? 1 : 0;
+            }
+            else
+            {
+                rawRows = Text.FromBytes(c.Prop.ListItems).Replace("\r", "").Split('\n');
+            }
+
+            List<ViewRow> data = new List<ViewRow>();
+            for (int i = header; i < rawRows.Length; i++)
+            {
+                if (rawRows[i].Length == 0 && i == rawRows.Length - 1) continue;
+                string[] cells = c.VirtualRows != null && c.VirtualStructure == 2
+                    ? ParseCsvLine(rawRows[i])
+                    : rawRows[i].Split('\t');
+                ViewRow row = new ViewRow();
+                row.Cells = cells;
+                row.Text = string.Join("    ", cells);
+                data.Add(row);
+            }
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            DataGrid dg = new DataGrid();
+            dg.AutoGenerateColumns = false;
+            dg.IsReadOnly = true;
+            dg.CanUserAddRows = false;
+            dg.CanUserDeleteRows = false;
+            dg.CanUserResizeColumns = false;
+            dg.HeadersVisibility = DataGridHeadersVisibility.Column;
+            dg.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
+            dg.Background = Brushes.Transparent;
+            dg.BorderThickness = new Thickness(0);
+            dg.RowBackground = Brushes.Transparent;
+            dg.Foreground = new SolidColorBrush(fg);
+            dg.FontFamily = UiFont;
+            dg.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            dg.IsEnabled = c.Prop.Enabled != 0;
+            VirtualizingStackPanel.SetIsVirtualizing(dg, true);
+            VirtualizingStackPanel.SetVirtualizationMode(dg, VirtualizationMode.Recycling);
+
+            int maxCells = cols.Count;
+            for (int i = 0; i < data.Count; i++)
+                if (data[i].Cells.Length > maxCells) maxCells = data[i].Cells.Length;
+            for (int i = 0; i < maxCells; i++)
+            {
+                DataGridTextColumn col = new DataGridTextColumn();
+                col.Header = i < cols.Count ? cols[i].Key : ("列" + (i + 1));
+                col.Width = new DataGridLength(U(c, i < cols.Count ? cols[i].Value : 120));
+                col.Binding = new Binding("Cells[" + i + "]");
+                dg.Columns.Add(col);
+            }
+            dg.ItemsSource = data;
+            if (data.Count > 0)
+                dg.SelectedIndex = Math.Max(-1, Math.Min(data.Count - 1, c.Prop.ListSelected));
+            dg.SelectionChanged += delegate
+            {
+                if (c.SuppressListEvent) return;
+                int idx = dg.SelectedIndex;
+                string text = idx >= 0 && idx < data.Count ? data[idx].Text : "";
+                c.Prop.ListSelected = idx;
+                Raise(c.Id, Const.EV_SELCHANGE, idx, text);
+            };
+            dg.Loaded += delegate
+            {
+                c.SuppressListEvent = true;
+                if (data.Count > 0)
+                    dg.SelectedIndex = Math.Max(-1, Math.Min(data.Count - 1, c.Prop.ListSelected));
+                c.SuppressListEvent = false;
+            };
+            frame.Child = dg;
+            return root;
         }
 
         private static string TrimPath(string path)
@@ -5563,7 +5691,7 @@ namespace ELanguageWPF
                     if (s_comps.TryGetValue(c.OwnerId, out owner))
                         c.Scale = c.Prop.DpiScale != 0 ? owner.Scale : 1.0;
                 }
-                if (c.Kind == Const.K_LISTBOX || c.Kind == Const.K_LISTVIEW)
+                if (c.Kind == Const.K_LISTBOX || c.Kind == Const.K_LISTVIEW || c.Kind == Const.K_TABLE)
                     c.SuppressListEvent = true;
                 RebuildChild(c);
                 RelayoutOwner(c);
