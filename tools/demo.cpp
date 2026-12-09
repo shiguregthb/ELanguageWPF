@@ -1571,6 +1571,7 @@ int main(int argc, char** argv)
         SetBoolProp(0, g_units[0], 22, TRUE);
         SetBoolProp(0, g_units[0], 30, TRUE);   // 实体区域：内容区不磨砂，只磨边框
         SetIntProp(0, g_units[0], 24, 18);      // 磨砂边宽 = 实体区域到窗口边的距离
+        SetIntProp(0, g_units[0], 31, 24);      // 实体区域圆角
     }
 
     if (menuTitleMode && !design && g_unitCount >= 2)

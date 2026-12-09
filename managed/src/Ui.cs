@@ -89,8 +89,8 @@ namespace ELanguageWPF
             public Border[] FrostEdges;
             public Grid FrostTintFrame;
             public Border[] FrostTintEdges;
-            // 磨砂快照：整窗模式 1 块，实体区域/仅边框模式 4 块（上、左、右、下）。
-            public List<BlurPatch> BlurPatches;
+            // 磨砂快照：整窗模式是整块客户区；实体区域/仅边框模式是拼好的四条边+圆角小块。
+            public BlurPatch BlurSnapshot;
             public DispatcherTimer BlendTimer;
             public DispatcherTimer BackdropTimer;
             public int LastFadeTick;
@@ -4707,6 +4707,7 @@ namespace ELanguageWPF
                 case Const.P_COLOR_PRESETS:  CopyString(ref c.Prop.ColorPresets, text); break;
                 case Const.P_COLOR_PANEL:    c.Prop.ColorPanelMode = cmd.IntValue; break;
                 case Const.P_SOLID_REGION:   c.Prop.SolidRegion = cmd.IntValue; break;
+                case Const.P_SOLID_RADIUS:   c.Prop.SolidRadius = cmd.IntValue; break;
                 case Const.P_COLOR_OPEN:
                     if (c.OpenPalette != null) c.OpenPalette();
                     return;
@@ -5946,6 +5947,31 @@ namespace ELanguageWPF
             }
         }
 
+        // 计算窗口磨砂几何（全部是 DIP）。实体区域/仅边框模式的内层圆角
+        // 由 SolidRadius 决定：默认 -1 跟随窗口「圆角」。
+        private static void FrostLayout(Comp c, double w, double h,
+                                        out double m, out double bw, out double topBand,
+                                        out Rect outer, out Rect inner, out double innerRadius)
+        {
+            m = c.Margin;
+            bw = Math.Max(1, U(c, Math.Max(1, c.Prop.Padding)));
+            // 仅边框模式必须把标题栏连同最小化/最大化/关闭按钮一起覆盖，
+            // 否则边框只到标题栏中间，控制按钮会露在磨砂区域外。
+            topBand = c.Prop.Borderless == 0 ? Math.Max(bw, U(c, 36)) : bw;
+            outer = new Rect(m, m, Math.Max(1, w - 2 * m), Math.Max(1, h - 2 * m));
+            inner = new Rect(m + bw, m + topBand,
+                             Math.Max(1, outer.Width - 2 * bw),
+                             Math.Max(1, outer.Height - topBand - bw));
+            innerRadius = SolidRadius(c, U(c, Math.Max(0, c.Prop.Radius)), inner);
+        }
+
+        private static double SolidRadius(Comp c, double windowRadius, Rect inner)
+        {
+            double r = c.Prop.SolidRadius < 0 ? windowRadius : U(c, Math.Max(0, c.Prop.SolidRadius));
+            double max = Math.Max(0, Math.Min(inner.Width, inner.Height) / 2);
+            return Math.Max(0, Math.Min(r, max));
+        }
+
         private static void ApplyFrostGeometry(Comp c)
         {
             if (c == null || c.FrostRing == null || c.FrostTint == null || c.Win == null)
@@ -5956,24 +5982,20 @@ namespace ELanguageWPF
             if (w <= 1 || h <= 1)
                 return;
 
-            double m = c.Margin;
+            double m, bw, topBand, innerRadius;
+            Rect outer, inner;
+            FrostLayout(c, w, h, out m, out bw, out topBand, out outer, out inner, out innerRadius);
             double radius = U(c, Math.Max(0, c.Prop.Radius));
-            double bw = Math.Max(1, U(c, Math.Max(1, c.Prop.Padding)));
-            // 仅边框模式必须把标题栏连同最小化/最大化/关闭按钮一起覆盖，
-            // 否则边框只到标题栏中间，控制按钮会露在磨砂区域外。
-            double topBand = c.Prop.Borderless == 0 ? Math.Max(bw, U(c, 36)) : bw;
-            Rect outer = new Rect(m, m, Math.Max(1, w - 2 * m), Math.Max(1, h - 2 * m));
-            Rect inner = new Rect(m + bw, m + topBand,
-                                  Math.Max(1, outer.Width - 2 * bw),
-                                  Math.Max(1, outer.Height - topBand - bw));
+
+            // 外轮廓用窗口圆角；内轮廓用「实体区域圆角」，所以实体区/边框内侧也是圆角。
             Geometry outerGeo = new RectangleGeometry(outer, radius, radius);
-            Geometry innerGeo = new RectangleGeometry(inner,
-                Math.Max(0, radius - bw), Math.Max(0, radius - bw));
+            Geometry innerGeo = new RectangleGeometry(inner, innerRadius, innerRadius);
             Geometry ring = new CombinedGeometry(GeometryCombineMode.Exclude, outerGeo, innerGeo);
             c.FrostRing.Data = ring;
             c.FrostTint.Data = ring;
 
-            // Grid 用 DIP 尺寸布局，DPI 变化后由 WPF 自动重排，不再依赖手算像素。
+            // 旧的四条边 Grid 不再参与绘制，但保留尺寸同步（隐藏状态），
+            // 方便回退或后续复用到其它模式。
             if (c.FrostFrame != null && c.FrostTintFrame != null)
             {
                 Thickness fm = new Thickness(m);
@@ -6010,23 +6032,27 @@ namespace ELanguageWPF
                 bg.Opacity = 1.0;
                 if (c.Tint != null)
                     c.Tint.Visibility = Visibility.Collapsed;
+                // 环形磨砂改用 Path：内边界跟随「实体区域圆角」，
+                // 四块小图拼成整块环面后一次填入，角部也能正确磨砂。
                 if (c.FrostRing != null)
-                    c.FrostRing.Visibility = Visibility.Collapsed;
+                {
+                    // 已有模糊图时保留，改圆角/边宽后旧图会按新几何重新拉伸，
+                    // 避免等待下一次抓屏期间退回纯色直角。
+                    if (c.FrostRing.Visibility != Visibility.Visible ||
+                        !(c.FrostRing.Fill is ImageBrush))
+                        c.FrostRing.Fill = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                    c.FrostRing.Visibility = Visibility.Visible;
+                }
                 if (c.FrostTint != null)
-                    c.FrostTint.Visibility = Visibility.Collapsed;
+                {
+                    c.FrostTint.Fill = new SolidColorBrush(ColorOf(c.Prop.Bg));
+                    c.FrostTint.Opacity = Math.Max(0, 1.0 - opacity) * 0.65;
+                    c.FrostTint.Visibility = Visibility.Visible;
+                }
                 if (c.FrostFrame != null)
-                {
-                    c.FrostFrame.Visibility = Visibility.Visible;
-                    foreach (Border edge in c.FrostEdges)
-                        edge.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
-                }
+                    c.FrostFrame.Visibility = Visibility.Collapsed;
                 if (c.FrostTintFrame != null)
-                {
-                    c.FrostTintFrame.Visibility = Visibility.Visible;
-                    foreach (Border edge in c.FrostTintEdges)
-                        edge.Background = new SolidColorBrush(ColorOf(c.Prop.Bg));
-                    c.FrostTintFrame.Opacity = Math.Max(0, 1.0 - opacity) * 0.65;
-                }
+                    c.FrostTintFrame.Visibility = Visibility.Collapsed;
             }
             else
             {
@@ -6174,60 +6200,33 @@ namespace ELanguageWPF
             return source;
         }
 
-        // 把模糊快照贴到对应位置：整窗模式贴背景层；仅边框/实体区域模式
-        // 上、左、右、下四条边各贴自己那一块，互不拉伸。
-        private static void SetBlurPatches(Comp c, List<BlurPatch> patches)
+        // 把磨砂快照贴到对应位置：整窗模式贴背景层；
+        // 实体区域/仅边框模式贴到圆角环 Path 上（内边界圆角由几何裁剪）。
+        private static void SetBlurImage(Comp c, BlurPatch patch)
         {
-            if (c == null || patches == null || patches.Count == 0)
+            if (c == null || patch == null)
                 return;
-            if (IsBorderFrost(c) && c.FrostEdges != null && patches.Count >= 4)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    ImageBrush brush = new ImageBrush(MakeBlurSource(patches[i]));
-                    brush.Stretch = Stretch.Fill;
-                    c.FrostEdges[i].Background = brush;
-                }
-                return;
-            }
-            if (c.Backdrop != null)
-            {
-                ImageBrush brush = new ImageBrush(MakeBlurSource(patches[0]));
-                brush.Stretch = Stretch.Fill;
+            ImageBrush brush = new ImageBrush(MakeBlurSource(patch));
+            brush.Stretch = Stretch.Fill;
+            if (IsBorderFrost(c) && c.FrostRing != null)
+                c.FrostRing.Fill = brush;
+            else if (c.Backdrop != null)
                 c.Backdrop.Background = brush;
-            }
         }
 
-        private static List<BlurPatch> ClonePatches(List<BlurPatch> patches)
+        private static BlurPatch ClonePatch(BlurPatch p)
         {
-            List<BlurPatch> copy = new List<BlurPatch>(patches.Count);
-            foreach (BlurPatch p in patches)
-            {
-                BlurPatch n = new BlurPatch();
-                n.W = p.W;
-                n.H = p.H;
-                n.Stride = p.Stride;
-                n.Pixels = (byte[])p.Pixels.Clone();
-                copy.Add(n);
-            }
-            return copy;
+            BlurPatch n = new BlurPatch();
+            n.W = p.W;
+            n.H = p.H;
+            n.Stride = p.Stride;
+            n.Pixels = (byte[])p.Pixels.Clone();
+            return n;
         }
 
-        private static bool SamePatchLayout(List<BlurPatch> a, List<BlurPatch> b)
+        private static void StartBlurBlend(Comp c, BlurPatch patch)
         {
-            if (a == null || b == null || a.Count != b.Count)
-                return false;
-            for (int i = 0; i < a.Count; i++)
-            {
-                if (!a[i].SameLayout(b[i]))
-                    return false;
-            }
-            return true;
-        }
-
-        private static void StartBlurBlend(Comp c, List<BlurPatch> patches)
-        {
-            if (c == null || patches == null || patches.Count == 0)
+            if (c == null || patch == null)
                 return;
             if (c.BlendTimer != null)
             {
@@ -6235,15 +6234,15 @@ namespace ELanguageWPF
                 c.BlendTimer = null;
             }
 
-            if (!SamePatchLayout(c.BlurPatches, patches))
+            if (c.BlurSnapshot == null || !c.BlurSnapshot.SameLayout(patch))
             {
-                SetBlurPatches(c, patches);
-                c.BlurPatches = ClonePatches(patches);
+                SetBlurImage(c, patch);
+                c.BlurSnapshot = ClonePatch(patch);
                 c.LastFadeTick = Environment.TickCount;
                 return;
             }
 
-            List<BlurPatch> old = c.BlurPatches;
+            BlurPatch old = c.BlurSnapshot;
             int start = Environment.TickCount;
             c.LastFadeTick = start;
             DispatcherTimer timer = new DispatcherTimer();
@@ -6255,27 +6254,20 @@ namespace ELanguageWPF
                 double t = Math.Max(0.0, Math.Min(1.0, elapsed / 2000.0));
                 if (t >= 1.0)
                 {
-                    SetBlurPatches(c, patches);
-                    c.BlurPatches = ClonePatches(patches);
+                    SetBlurImage(c, patch);
+                    c.BlurSnapshot = ClonePatch(patch);
                     timer.Stop();
                     c.BlendTimer = null;
                     return;
                 }
-                List<BlurPatch> blend = new List<BlurPatch>(patches.Count);
-                for (int i = 0; i < patches.Count; i++)
-                {
-                    BlurPatch src = patches[i];
-                    BlurPatch prev = old[i];
-                    BlurPatch n = new BlurPatch();
-                    n.W = src.W;
-                    n.H = src.H;
-                    n.Stride = src.Stride;
-                    n.Pixels = new byte[src.Pixels.Length];
-                    for (int j = 0; j < src.Pixels.Length; j++)
-                        n.Pixels[j] = (byte)(prev.Pixels[j] + (src.Pixels[j] - prev.Pixels[j]) * t);
-                    blend.Add(n);
-                }
-                SetBlurPatches(c, blend);
+                BlurPatch blend = new BlurPatch();
+                blend.W = patch.W;
+                blend.H = patch.H;
+                blend.Stride = patch.Stride;
+                blend.Pixels = new byte[patch.Pixels.Length];
+                for (int i = 0; i < patch.Pixels.Length; i++)
+                    blend.Pixels[i] = (byte)(old.Pixels[i] + (patch.Pixels[i] - old.Pixels[i]) * t);
+                SetBlurImage(c, blend);
             };
             timer.Start();
         }
@@ -6312,84 +6304,163 @@ namespace ELanguageWPF
             c.BackdropTimer.Start();
         }
 
-        // 计算需要截取/模糊的物理像素区域。
-        // 整窗磨砂：整个客户区（不含窗口特效 margin）一块；
-        // 仅边框/实体区域：只取「上标题栏 + 左右/下边框」四块，实体内容区完全不参与。
-        private static List<System.Drawing.Rectangle> FrostCaptureRects(Comp c, int width, int height,
-                                                                        double dpiScale)
+        // 一块要截取的小区域（Source，窗口客户区物理像素）以及它在 1/4 合成图里的目标位置。
+        private sealed class FrostSlice
         {
-            List<System.Drawing.Rectangle> rects = new List<System.Drawing.Rectangle>();
-            int margin = Math.Max(0, (int)Math.Round(c.Margin * dpiScale));
-            int ox = margin;
-            int oy = margin;
-            int ow = width - margin * 2;
-            int oh = height - margin * 2;
-            if (ow < 1 || oh < 1)
-                return rects;
+            public System.Drawing.Rectangle Source;
+            public int X;
+            public int Y;
+            public int W;
+            public int H;
+        }
+
+        // 计算需要截取/模糊的小块。
+        // 整窗磨砂：整个客户区一块；
+        // 仅边框/实体区域：上（含左右内圆角）、左、右、下（含内圆角）四块。
+        // 上/下块向内多抓一个实体圆角半径，保证圆角拐角处也有模糊数据。
+        private static List<FrostSlice> BuildFrostSlices(Comp c, int width, int height,
+                                                         double dpiScale, out int compW, out int compH)
+        {
+            List<FrostSlice> slices = new List<FrostSlice>();
+            double wDip = width / dpiScale;
+            double hDip = height / dpiScale;
+            double mDip, bwDip, topBandDip, srDip;
+            Rect outer, inner;
+            FrostLayout(c, wDip, hDip, out mDip, out bwDip, out topBandDip, out outer, out inner, out srDip);
+
+            int margin = Math.Max(0, (int)Math.Round(mDip * dpiScale));
+            int ow = Math.Max(1, width - margin * 2);
+            int oh = Math.Max(1, height - margin * 2);
+            compW = Math.Max(1, ow / 4);
+            compH = Math.Max(1, oh / 4);
 
             if (!IsBorderFrost(c))
             {
-                rects.Add(new System.Drawing.Rectangle(ox, oy, ow, oh));
-                return rects;
+                FrostSlice all = new FrostSlice();
+                all.Source = new System.Drawing.Rectangle(margin, margin, ow, oh);
+                all.X = 0;
+                all.Y = 0;
+                all.W = compW;
+                all.H = compH;
+                slices.Add(all);
+                return slices;
             }
 
-            int bw = Math.Max(1, (int)Math.Round(U(c, Math.Max(1, c.Prop.Padding)) * dpiScale));
-            int topBand = c.Prop.Borderless == 0
-                ? Math.Max(bw, (int)Math.Round(U(c, 36) * dpiScale))
-                : bw;
+            int bw = Math.Max(1, (int)Math.Round(bwDip * dpiScale));
+            int topBand = Math.Max(1, (int)Math.Round(topBandDip * dpiScale));
+            int sr = Math.Max(0, (int)Math.Round(srDip * dpiScale));
             bw = Math.Min(bw, Math.Max(1, Math.Min(ow, oh) / 2));
             topBand = Math.Min(topBand, Math.Max(1, oh - bw));
             int midH = Math.Max(1, oh - topBand - bw);
+            int maxSr = Math.Max(0, Math.Min(ow - 2 * bw, midH) / 2);
+            if (sr > maxSr)
+                sr = maxSr;
 
-            // 顺序必须与 Comp.FrostEdges 一致：上、左、右、下。
-            rects.Add(new System.Drawing.Rectangle(ox, oy, ow, topBand));
-            rects.Add(new System.Drawing.Rectangle(ox, oy + topBand, bw, midH));
-            rects.Add(new System.Drawing.Rectangle(ox + ow - bw, oy + topBand, bw, midH));
-            rects.Add(new System.Drawing.Rectangle(ox, oy + oh - bw, ow, bw));
-            return rects;
+            int x1 = Math.Max(1, Math.Min(compW - 1, (int)Math.Round(bw / 4.0)));
+            int y1 = Math.Max(0, Math.Min(compH - 1, (int)Math.Round(topBand / 4.0)));
+            int y2 = Math.Max(y1 + 1, Math.Min(compH, (int)Math.Round((oh - bw) / 4.0)));
+            int yTopEnd = Math.Max(y1 + 1, Math.Min(y2, (int)Math.Round((topBand + sr) / 4.0)));
+            int yBotStart = Math.Max(0, Math.Min(y2 - 1, (int)Math.Round((oh - bw - sr) / 4.0)));
+
+            // 上：整宽 + 向下多抓 sr（覆盖左右内圆角的拐角）
+            FrostSlice top = new FrostSlice();
+            top.Source = new System.Drawing.Rectangle(margin, margin, ow,
+                                                      Math.Min(oh, topBand + sr));
+            top.X = 0;
+            top.Y = 0;
+            top.W = compW;
+            top.H = yTopEnd;
+            slices.Add(top);
+
+            // 左/右：中间段
+            FrostSlice left = new FrostSlice();
+            left.Source = new System.Drawing.Rectangle(margin, margin + topBand, bw, midH);
+            left.X = 0;
+            left.Y = y1;
+            left.W = x1;
+            left.H = Math.Max(1, y2 - y1);
+            slices.Add(left);
+
+            FrostSlice right = new FrostSlice();
+            right.Source = new System.Drawing.Rectangle(margin + ow - bw, margin + topBand, bw, midH);
+            right.X = compW - x1;
+            right.Y = y1;
+            right.W = x1;
+            right.H = Math.Max(1, y2 - y1);
+            slices.Add(right);
+
+            // 下：整宽 + 向上多抓 sr
+            int botH = Math.Min(oh, bw + sr);
+            FrostSlice bottom = new FrostSlice();
+            bottom.Source = new System.Drawing.Rectangle(margin, margin + oh - botH, ow, botH);
+            bottom.X = 0;
+            bottom.Y = yBotStart;
+            bottom.W = compW;
+            bottom.H = Math.Max(1, compH - yBotStart);
+            slices.Add(bottom);
+
+            return slices;
         }
 
-        // 只抓一小块屏幕区域，降采样后模糊。小块的宽高按 1/4 缩小，
-        // 模糊计算量约为整窗方案的 (磨砂面积 / 窗口面积) / 16。
-        private static BlurPatch CaptureFrostPatch(int screenX, int screenY,
-                                                   System.Drawing.Rectangle r, int blurRadius)
+        // 抓取所有小块 → 各自降采样 + 模糊 → 拼成一张 1/4 的整面图。
+        // 整窗模式就是整块模糊图；实体区域模式中间是透明区，
+        // 但会被圆角环路径裁掉，不会显示出来。
+        private static BlurPatch CaptureBackdropSnapshot(Comp c, int screenX, int screenY,
+                                                         int width, int height, double dpiScale)
         {
-            int rw = Math.Max(1, r.Width);
-            int rh = Math.Max(1, r.Height);
+            int compW, compH;
+            List<FrostSlice> slices = BuildFrostSlices(c, width, height, dpiScale, out compW, out compH);
+            if (slices.Count == 0)
+                return null;
+
+            int blurRadius = Math.Max(2, (int)Math.Round(18 * dpiScale / 4));
             BlurPatch patch = new BlurPatch();
-            using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(rw, rh,
+            using (System.Drawing.Bitmap comp = new System.Drawing.Bitmap(compW, compH,
                        System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
-                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+                using (System.Drawing.Graphics cg = System.Drawing.Graphics.FromImage(comp))
                 {
-                    g.CopyFromScreen(screenX + r.X, screenY + r.Y, 0, 0,
-                        new System.Drawing.Size(rw, rh),
-                        System.Drawing.CopyPixelOperation.SourceCopy);
-                }
-
-                int sw = Math.Max(1, rw / 4);
-                int sh = Math.Max(1, rh / 4);
-                using (System.Drawing.Bitmap small = new System.Drawing.Bitmap(sw, sh,
-                           System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-                {
-                    using (System.Drawing.Graphics sg = System.Drawing.Graphics.FromImage(small))
+                    cg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                    foreach (FrostSlice s in slices)
                     {
-                        sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
-                        sg.DrawImage(bmp, 0, 0, sw, sh);
+                        int rw = Math.Max(1, s.Source.Width);
+                        int rh = Math.Max(1, s.Source.Height);
+                        int tw = Math.Max(1, s.W);
+                        int th = Math.Max(1, s.H);
+                        using (System.Drawing.Bitmap raw = new System.Drawing.Bitmap(rw, rh,
+                                   System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                        {
+                            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(raw))
+                            {
+                                g.CopyFromScreen(screenX + s.Source.X, screenY + s.Source.Y, 0, 0,
+                                    new System.Drawing.Size(rw, rh),
+                                    System.Drawing.CopyPixelOperation.SourceCopy);
+                            }
+                            using (System.Drawing.Bitmap small = new System.Drawing.Bitmap(tw, th,
+                                       System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                            {
+                                using (System.Drawing.Graphics sg = System.Drawing.Graphics.FromImage(small))
+                                {
+                                    sg.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                                    sg.DrawImage(raw, 0, 0, tw, th);
+                                }
+                                BlurBitmap(small, blurRadius);
+                                cg.DrawImage(small, s.X, s.Y, tw, th);
+                            }
+                        }
                     }
-                    BlurBitmap(small, blurRadius);
-
-                    System.Drawing.Rectangle rect = new System.Drawing.Rectangle(0, 0, sw, sh);
-                    System.Drawing.Imaging.BitmapData data = small.LockBits(rect,
-                        System.Drawing.Imaging.ImageLockMode.ReadOnly,
-                        System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                    patch.W = sw;
-                    patch.H = sh;
-                    patch.Stride = data.Stride;
-                    patch.Pixels = new byte[data.Stride * sh];
-                    Marshal.Copy(data.Scan0, patch.Pixels, 0, patch.Pixels.Length);
-                    small.UnlockBits(data);
                 }
+
+                System.Drawing.Rectangle cr = new System.Drawing.Rectangle(0, 0, compW, compH);
+                System.Drawing.Imaging.BitmapData data = comp.LockBits(cr,
+                    System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                patch.W = compW;
+                patch.H = compH;
+                patch.Stride = data.Stride;
+                patch.Pixels = new byte[data.Stride * compH];
+                Marshal.Copy(data.Scan0, patch.Pixels, 0, patch.Pixels.Length);
+                comp.UnlockBits(data);
             }
             return patch;
         }
@@ -6440,10 +6511,6 @@ namespace ELanguageWPF
                 if (width <= 0 || height <= 0)
                     return;
 
-                List<System.Drawing.Rectangle> sources = FrostCaptureRects(c, width, height, dpiScale);
-                if (sources.Count == 0)
-                    return;
-
                 bool demo = Environment.GetEnvironmentVariable("ELWP_DEMO_CAPTURE") == "1";
                 bool excluded = false;
                 if (!demo)
@@ -6453,7 +6520,7 @@ namespace ELanguageWPF
                 }
                 bool hideForCapture = demo || !excluded;
 
-                List<BlurPatch> patches = new List<BlurPatch>(sources.Count);
+                BlurPatch snapshot = null;
                 try
                 {
                     if (demo || hideForCapture)
@@ -6463,11 +6530,7 @@ namespace ELanguageWPF
                         c.Win.UpdateLayout();
                         Thread.Sleep(demo ? 40 : 20);
                     }
-
-                    // 只抓需要磨砂的小块；实体区域（窗口内容）完全不截取、不模糊。
-                    int blurRadius = Math.Max(2, (int)Math.Round(18 * dpiScale / 4));
-                    foreach (System.Drawing.Rectangle r in sources)
-                        patches.Add(CaptureFrostPatch(x, y, r, blurRadius));
+                    snapshot = CaptureBackdropSnapshot(c, x, y, width, height, dpiScale);
                 }
                 finally
                 {
@@ -6480,8 +6543,8 @@ namespace ELanguageWPF
                         NativeMethods.SetWindowDisplayAffinity(hwnd, 0);
                 }
 
-                if (patches.Count == sources.Count)
-                    StartBlurBlend(c, patches);
+                if (snapshot != null)
+                    StartBlurBlend(c, snapshot);
             }
             catch (Exception ex)
             {

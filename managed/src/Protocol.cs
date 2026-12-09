@@ -364,6 +364,9 @@ namespace ELanguageWPF
 
         // v31：窗口实体区域（内容区不参与磨砂，只处理边框/标题栏）
         public int SolidRegion;
+
+        // v32：实体区域圆角（-1 = 跟随窗口圆角）
+        public int SolidRadius;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -607,6 +610,7 @@ namespace ELanguageWPF
         public const int P_COLOR_OPEN = 164;
         public const int P_COLOR_PANEL = 165;
         public const int P_SOLID_REGION = 166;
+        public const int P_SOLID_RADIUS = 167;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;
