@@ -173,6 +173,7 @@ M2、M3 已全部完成。下一阶段 **M4 媒体、图形与富内容**：建�
 ## 6. 最近提交
 
 ```text
+f4af5cf feat: D04 WPF工具栏（build 189，M3 完成）
 ef327a6 feat: D09 WPF托盘图标（build 188）
 a866ac4 feat: D10 WPF通知条（build 187）
 9eca50e feat: D05 WPF状态栏（build 186）
