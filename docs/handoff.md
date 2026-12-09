@@ -134,6 +134,7 @@ M2（C01–C08）已完成；M3 已完成 D01/D02 菜单项、D03 右键菜单�
 ## 6. 最近提交
 
 ```text
+eafa6f9 feat: D03 右键菜单（复用 WPF菜单，build 185）
 36abf87 feat: 菜单项勾选/禁用/分隔线/图标（build 184）
 957d0eb feat: 消息框支持超时自动取消（build 183）
 d74e32b feat: D06-D08 消息框/文件对话框/文件夹选择（build 182）
