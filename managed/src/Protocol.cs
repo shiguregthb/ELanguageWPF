@@ -415,6 +415,10 @@ namespace ELanguageWPF
         public int MenuMode;
         public uint CtxTargetFormId;
         public uint CtxTargetUnitId;
+
+        // v43：状态栏（D05）
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] StatusRight;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -525,6 +529,7 @@ namespace ELanguageWPF
         public const int K_TREE = 38;
         public const int K_DATATOOL = 39;
         public const int K_PAGER = 40;
+        public const int K_STATUS = 42;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -721,6 +726,7 @@ namespace ELanguageWPF
         public const int P_CONTEXT_TARGET = 198;
         public const int P_CONTEXT_TARGET_ID = 199;
         public const int P_CONTEXT_OPEN = 200;
+        public const int P_STATUS_RIGHT = 201;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

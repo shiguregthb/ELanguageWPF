@@ -2,6 +2,7 @@
 #include "elwp.h"
 #include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 #include <math.h>
 
 #define MENU_MAX_ITEMS 32
@@ -798,6 +799,46 @@ static void PaintLayout(CUnit* u, HDC dc, const RECT& rc)
     }
     SelectObject(dc, old);
     DeleteObject(pen);
+}
+
+static void PaintStatusBar(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+    RECT content = rc;
+    INT pad = u->prop.padding > 0 ? u->prop.padding : 0;
+    content.left += pad;
+    content.right -= pad;
+    content.top += pad;
+    content.bottom -= pad;
+
+    HFONT font = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, u->prop.fg);
+
+    WCHAR right[512] = { 0 };
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.statusRight, -1, right, 512);
+    RECT rightRc = content;
+    if (right[0] != 0)
+    {
+        SIZE sz;
+        GetTextExtentPoint32W(dc, right, (int)wcslen(right), &sz);
+        rightRc.left = rightRc.right - sz.cx;
+        DrawTextW(dc, right, -1, &rightRc,
+                  DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        content.right = rightRc.left - 8;
+    }
+
+    WCHAR left[1024] = { 0 };
+    MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, u->prop.text, -1, left, 1024);
+    UINT fmt = DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS;
+    if (u->prop.textAlign == 1) fmt |= DT_CENTER;
+    else if (u->prop.textAlign == 2) fmt |= DT_RIGHT;
+    else fmt |= DT_LEFT;
+    DrawTextW(dc, left, -1, &content, fmt);
+
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
 }
 
 static void PaintMenu(CUnit* u, HDC dc, const RECT& rc)
@@ -1621,6 +1662,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_PANEL:  PaintPanel(u, dc, rc); break;
     case K_BUTTON: PaintButton(u, dc, rc); break;
     case K_MENU:   PaintMenu(u, dc, rc); break;
+    case K_STATUS: PaintStatusBar(u, dc, rc); break;
     case K_GRID:
     case K_STACK:
     case K_DOCK:

@@ -669,6 +669,7 @@ static void ClampProps(CUnit* u)
     if (u->prop.listMulti > 1) u->prop.listMulti = 1;
     if (u->prop.listScroll < 0) u->prop.listScroll = 0;
     if (u->prop.listScroll > 1) u->prop.listScroll = 1;
+    ClampText(u->prop.statusRight, sizeof(u->prop.statusRight));
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1171,6 +1172,19 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.border = RGB(224, 224, 224);
         u->prop.radius = 8;
         u->prop.padding = 8;
+        break;
+    case K_STATUS:
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.fg = RGB(64, 64, 64);
+        u->prop.border = RGB(214, 214, 214);
+        u->prop.radius = 0;
+        u->prop.padding = 8;
+        u->prop.fontSize = 13;
+        u->prop.textAlign = 0;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "就绪");
+        CopyGbk(u->prop.statusRight, sizeof(u->prop.statusRight), "");
         break;
     }
     ClampProps(u);
@@ -2191,6 +2205,37 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 1: return P_VIEW_COLUMNS;
         }
         break;
+    case K_STATUS:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_STATUS_RIGHT;
+        case 2: return P_FONT_NAME;
+        case 3: return P_FONTSIZE;
+        case 4: return P_FONT_BOLD;
+        case 5: return P_FONT_ITALIC;
+        case 6: return P_FONT_UNDERLINE;
+        case 7: return P_TEXT_ALIGN;
+        case 8: return P_FG;
+        case 9: return P_BG;
+        case 10: return P_BORDER;
+        case 11: return P_RADIUS;
+        case 12: return P_PADDING;
+        case 13: return P_MENU_OPACITY;
+        case 14: return P_DPI_SCALE;
+        case 15: return P_LABEL_BORDERLESS;
+        case 16: return P_BORDER_WIDTH;
+        case 17: return P_TRANSPARENT_BG;
+        case 18: return P_LABEL_FROST;
+        case 19: return P_FROST_BLUR;
+        case 20: return P_GRID_ROW;
+        case 21: return P_GRID_COL;
+        case 22: return P_GRID_ROWSPAN;
+        case 23: return P_GRID_COLSPAN;
+        case 24: return P_DOCK_EDGE;
+        case 25: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2369,6 +2414,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SPIN_SPEED:     v->m_int = u->prop.spinSpeed; return TRUE;
     case P_SPIN_AUTO:      v->m_int = u->prop.spinAuto; return TRUE;
     case P_SPIN_PLAYING:   v->m_int = u->prop.spinPlaying; return TRUE;
+    case P_STATUS_RIGHT:   v->m_szText = u->prop.statusRight; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4178,6 +4224,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SPIN_SPEED:   u->prop.spinSpeed = v->m_int; ival = u->prop.spinSpeed; break;
     case P_SPIN_AUTO:    u->prop.spinAuto = v->m_bool ? 1 : 0; ival = u->prop.spinAuto; break;
     case P_SPIN_PLAYING: u->prop.spinPlaying = v->m_bool ? 1 : 0; ival = u->prop.spinPlaying; break;
+    case P_STATUS_RIGHT:
+        text = v->m_szText;
+        CopyApiText(u->prop.statusRight, sizeof(u->prop.statusRight), text);
+        break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -5188,6 +5238,12 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 InvalidateRect(hwnd, NULL, TRUE);
                 if (was && u->prop.enabled && PointIn(hwnd, x, y))
                     FireEvent(u, E_CLICK, 0, NULL, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_STATUS && PointIn(hwnd, x, y))
+            {
+                FireEvent(u, E_CLICK, 0, NULL, NULL);
                 return 0;
             }
 
@@ -6301,6 +6357,12 @@ static HUNIT WINAPI Create_DataSet(LPBYTE pAllData, INT nAllDataSize, DWORD dwSt
     return CreateUnitCommon(K_DATASET, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Status(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_STATUS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6519,6 +6581,8 @@ static INT WINAPI Receiver_Pager(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 240, 32); }
 static INT WINAPI Receiver_DataSet(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 80, 24); }
+static INT WINAPI Receiver_Status(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 360, 28); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6622,6 +6686,8 @@ PFN_INTERFACE WINAPI Interface_Pager(INT no)
 { return MakeInterface(no, Create_Pager, (PFN_INTERFACE)Receiver_Pager); }
 PFN_INTERFACE WINAPI Interface_DataSet(INT no)
 { return MakeInterface(no, Create_DataSet, (PFN_INTERFACE)Receiver_DataSet); }
+PFN_INTERFACE WINAPI Interface_Status(INT no)
+{ return MakeInterface(no, Create_Status, (PFN_INTERFACE)Receiver_Status); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

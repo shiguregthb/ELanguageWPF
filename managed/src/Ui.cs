@@ -724,6 +724,7 @@ namespace ELanguageWPF
                 case Const.K_TABLE: el = WithEffect(BuildDataGrid(c), c); break;
                 case Const.K_TREE: el = WithEffect(BuildTreeView(c), c); break;
                 case Const.K_PAGER: el = WithEffect(BuildPager(c), c); break;
+                case Const.K_STATUS: el = WithEffect(BuildStatusBar(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3349,6 +3350,82 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildStatusBar(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            content.ColumnDefinitions.Add(new ColumnDefinition());
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            frame.Child = content;
+
+            TextBlock left = new TextBlock();
+            left.Text = Text.FromBytes(c.Prop.Text);
+            left.FontFamily = UiFont;
+            left.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+            ApplyTextFont(c, left, U(c, Math.Max(6, c.Prop.FontSize)));
+            left.Foreground = new SolidColorBrush(fg);
+            left.VerticalAlignment = VerticalAlignment.Center;
+            left.TextTrimming = TextTrimming.CharacterEllipsis;
+            left.TextAlignment = c.Prop.TextAlign == 1 ? TextAlignment.Center
+                               : c.Prop.TextAlign == 2 ? TextAlignment.Right
+                               : TextAlignment.Left;
+            Grid.SetColumn(left, 0);
+            content.Children.Add(left);
+
+            string rightText = Text.FromBytes(c.Prop.StatusRight);
+            if (!string.IsNullOrEmpty(rightText))
+            {
+                Border sep = new Border();
+                sep.Width = U(c, 1);
+                sep.Margin = new Thickness(U(c, 8), U(c, 2), U(c, 8), U(c, 2));
+                sep.Background = new SolidColorBrush(Mix(bd, bg, 0.4));
+                Grid.SetColumn(sep, 1);
+                content.Children.Add(sep);
+
+                TextBlock right = new TextBlock();
+                right.Text = rightText;
+                right.FontFamily = UiFont;
+                right.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                ApplyTextFont(c, right, U(c, Math.Max(6, c.Prop.FontSize)));
+                right.Foreground = new SolidColorBrush(fg);
+                right.VerticalAlignment = VerticalAlignment.Center;
+                right.TextAlignment = TextAlignment.Right;
+                right.Margin = new Thickness(U(c, 4), 0, 0, 0);
+                right.Padding = new Thickness(U(c, 4), 0, 0, 0);
+                Grid.SetColumn(right, 2);
+                content.Children.Add(right);
+            }
+
+            if (c.Prop.Enabled != 0)
+            {
+                frame.MouseLeftButtonUp += delegate
+                {
+                    Raise(c.Id, Const.EV_CLICK, 0, "");
+                };
+            }
+            return root;
+        }
+
         private static FrameworkElement BuildPager(Comp c)
         {
             int size = c.Prop.PagerSize > 0 ? c.Prop.PagerSize : 20;
@@ -5856,6 +5933,7 @@ namespace ELanguageWPF
             {
                 case Const.P_TITLE:          CopyString(ref c.Prop.Title, text); break;
                 case Const.P_TEXT:           CopyString(ref c.Prop.Text, text); break;
+                case Const.P_STATUS_RIGHT:   CopyString(ref c.Prop.StatusRight, text); break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;

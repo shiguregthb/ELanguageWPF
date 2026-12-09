@@ -263,6 +263,7 @@ int main(int argc, char** argv)
     BOOL menuMode = (lstrcmpA(mode, "menu") == 0);
     BOOL menuOpenMode = (lstrcmpA(mode, "menuopen") == 0);
     BOOL contextMode = (lstrcmpA(mode, "context") == 0);
+    BOOL statusMode = (lstrcmpA(mode, "status") == 0);
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
@@ -1872,7 +1873,11 @@ int main(int argc, char** argv)
     else
     {
         Make(0, host, 40, 40, 560, 400, 101, design);   // 窗口
-        if (contextMode)
+        if (statusMode)
+        {
+            Make(42, host, 60, 330, 360, 28, 105, design);  // 状态栏
+        }
+        else if (contextMode)
         {
             Make(2, host, 120, 180, 180, 48, 104, design);  // 右键目标按钮
             Make(3, host, 300, 300, 10, 10, 102, design);   // 右键菜单（不显示）
@@ -1918,6 +1923,16 @@ int main(int argc, char** argv)
         SetIntProp(3, g_units[1], 1, 18);        // 字号
         SetIntProp(3, g_units[1], 5, 1);         // 垂直
         SetIntProp(3, g_units[1], 8, 100);       // 背景不透明度
+    }
+
+    if (statusMode && !design && g_unitCount >= 2)
+    {
+        SetTextProp(42, g_units[1], 0, "就绪  |  100%");
+        SetTextProp(42, g_units[1], 1, "第 1 行，第 1 列");
+        SetIntProp(42, g_units[1], 3, 13);                         // 字号
+        SetIntProp(42, g_units[1], 9, (int)RGB(247, 247, 247));    // 背景色
+        SetIntProp(42, g_units[1], 8, (int)RGB(64, 64, 64));       // 前景色
+        SetIntProp(42, g_units[1], 15, (int)RGB(214, 214, 214));   // 边框色
     }
 
     if (contextMode && !design && g_unitCount >= 3)
@@ -2171,7 +2186,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2292,6 +2307,7 @@ int main(int argc, char** argv)
                        aeroBorderMode ? "demo-aeroborder.bmp" :
                        aeroSolidMode ? "demo-aerosolid.bmp" :
                        menuTitleMode ? "demo-menutitle.bmp" :
+                       statusMode ? "demo-status.bmp" :
                        contextMode ? "demo-context.bmp" :
                        menuOpenMode ? "demo-menuopen.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";

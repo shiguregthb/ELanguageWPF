@@ -145,6 +145,11 @@ extern "C" void __cdecl Cmd_RefreshBinding(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_UnbindDataSet(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetBindSource(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PopupContextMenu(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StatusHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StatusText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StatusSetText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StatusRightText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StatusSetRightText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -767,6 +772,26 @@ static UNIT_PROPERTY s_datasetProps[] =
     FIXED_PROPS,
     { _WT("项目"),   _WT("items"),   _WT("一行一个项目，列之间 TAB 分隔"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
     { _WT("列定义"), _WT("columns"), _WT("名称:120,说明:260"), UD_TEXT, _PROP_OS(OS_ALL), NULL }
+};
+
+static UNIT_PROPERTY s_statusProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文本"),     _WT("text"),      _WT("左侧状态文本"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("右侧文本"), _WT("rightText"), _WT("状态栏右侧文本"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),      NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),    NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS,
+    ATTACHED_LAYOUT_PROPS
 };
 
 static UNIT_PROPERTY s_pagerProps[] =
@@ -1547,6 +1572,11 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF保存文件"), _WT("WpfSaveFile"), _WT("保存文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_saveFileArgs },
     { _WT("WPF选择文件夹"), _WT("WpfSelectFolder"), _WT("选择文件夹对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_folderArgs },
     { _WT("弹出右键菜单"), _WT("PopupContextMenu"), _WT("在目标组件当前位置弹出右键菜单（WPF）"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取状态栏句柄"), _WT("StatusHandle"), _WT("返回状态栏窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取文本"), _WT("StatusText"), _WT("返回状态栏左侧文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置文本"), _WT("StatusSetText"), _WT("设置状态栏左侧文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取右侧文本"), _WT("StatusRightText"), _WT("返回状态栏右侧文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置右侧文本"), _WT("StatusSetRightText"), _WT("设置状态栏右侧文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1729,6 +1759,11 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_WpfSaveFile,
     Cmd_WpfSelectFolder,
     Cmd_PopupContextMenu,
+    Cmd_StatusHandle,
+    Cmd_StatusText,
+    Cmd_StatusSetText,
+    Cmd_StatusRightText,
+    Cmd_StatusSetRightText,
 };
 
 static const char* const s_cmdNames[] =
@@ -1911,6 +1946,11 @@ static const char* const s_cmdNames[] =
     "Cmd_WpfSaveFile",
     "Cmd_WpfSelectFolder",
     "Cmd_PopupContextMenu",
+    "Cmd_StatusHandle",
+    "Cmd_StatusText",
+    "Cmd_StatusSetText",
+    "Cmd_StatusRightText",
+    "Cmd_StatusSetRightText",
     NULL,
 };
 
@@ -1918,6 +1958,7 @@ static INT s_winCmdIdx[]    = { 0, 10 };
 static INT s_panelCmdIdx[]  = { 1 };
 static INT s_buttonCmdIdx[] = { 2, 11 };
 static INT s_menuCmdIdx[]   = { 3, 9, 177 };
+static INT s_statusCmdIdx[] = { 178, 179, 180, 181, 182 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2296,6 +2337,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         0, NULL,
         10, s_datasetProps,
         Interface_DataSet,
+        0, NULL,
+    },
+    {
+        _WT("WPF状态栏"), _WT("WpfStatusBar"), _WT("左侧/右侧文本状态栏，支持点击"),
+        5, s_statusCmdIdx, LDT_WIN_UNIT, 1043,
+        1, s_panelEvents,
+        34, s_statusProps,
+        Interface_Status,
         0, NULL,
     },
 };

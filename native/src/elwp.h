@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 42
+#define ELWP_BLOB_VERSION 43
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        185
+#define ELWP_BUILD        186
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -73,7 +73,8 @@ enum ELWP_KIND
     K_TREE = 38,
     K_DATATOOL = 39,
     K_PAGER = 40,
-    K_DATASET = 41
+    K_DATASET = 41,
+    K_STATUS = 42
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -293,7 +294,9 @@ enum ELWP_PROP
     P_MENU_MODE         = 197,   // 0 菜单栏 / 1 右键菜单
     P_CONTEXT_TARGET    = 198,   // 目标组件句柄（运行期）
     P_CONTEXT_TARGET_ID = 199,   // 目标组件 ID（设计期/同一窗体内）
-    P_CONTEXT_OPEN      = 200    // 虚拟属性：立即弹出右键菜单
+    P_CONTEXT_OPEN      = 200,   // 虚拟属性：立即弹出右键菜单
+    // v43：状态栏（D05）
+    P_STATUS_RIGHT      = 201    // 状态栏右侧文本
 };
 
 enum ELWP_EFFECT
@@ -560,6 +563,9 @@ struct UnitBlob
     INT      menuMode;          // 0 菜单栏 / 1 右键菜单
     DWORD    ctxTargetFormId;   // 目标组件所属窗体
     DWORD    ctxTargetUnitId;   // 目标组件 ID
+
+    // ---- v43：状态栏（D05） ----
+    char     statusRight[256];  // 右侧文本
 };
 #pragma pack(pop)
 
@@ -632,6 +638,7 @@ void* SysAlloc(size_t n);
 void  SysFree(void* p);
 char* CloneGbkText(const char* text);
 void  CopyGbk(char* dst, size_t cap, const char* src);
+void  CopyApiText(char* dst, size_t cap, const char* src);
 void  Trace(const char* fmt, ...);
 HMODULE SelfModule();
 
@@ -846,4 +853,5 @@ PFN_INTERFACE WINAPI Interface_Tree(INT no);
 PFN_INTERFACE WINAPI Interface_DataTool(INT no);
 PFN_INTERFACE WINAPI Interface_Pager(INT no);
 PFN_INTERFACE WINAPI Interface_DataSet(INT no);
+PFN_INTERFACE WINAPI Interface_Status(INT no);
 
