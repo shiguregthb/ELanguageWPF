@@ -1426,9 +1426,9 @@ int main(int argc, char** argv)
         if (!design && g_unitCount >= 4)
         {
             SetTextProp(0, g_units[0], 0, "字体与对齐测试");
-            SetIntProp(0, g_units[0], 25, 18);          // 窗口字号
-            SetTextProp(0, g_units[0], 26, "Segoe UI"); // 窗口字体
-            SetBoolProp(0, g_units[0], 27, TRUE);       // 粗体
+            SetIntProp(0, g_units[0], 24, 18);          // 窗口字号
+            SetTextProp(0, g_units[0], 25, "Segoe UI"); // 窗口字体
+            SetBoolProp(0, g_units[0], 26, TRUE);       // 粗体
 
             SetTextProp(2, g_units[1], 0, "左对齐 / 顶部");
             SetIntProp(2, g_units[1], 22, 0);           // 文本对齐 = 靠左
@@ -1560,8 +1560,8 @@ int main(int argc, char** argv)
         SetIntProp(0, g_units[0], 7, 1);        // 窗口效果 = 投影
         SetIntProp(0, g_units[0], 21, 45);
         SetBoolProp(0, g_units[0], 22, TRUE);
-        SetIntProp(0, g_units[0], 23, 1);       // 磨砂范围 = 仅边框
-        SetIntProp(0, g_units[0], 24, 18);      // 磨砂边宽
+        SetBoolProp(0, g_units[0], 29, TRUE);   // 实体区域 = 仅边框磨砂
+        SetIntProp(0, g_units[0], 23, 18);      // 磨砂边宽
     }
 
     if (aeroSolidMode && !design && g_units[0])
@@ -1569,9 +1569,9 @@ int main(int argc, char** argv)
         SetIntProp(0, g_units[0], 7, 1);        // 窗口效果 = 投影
         SetIntProp(0, g_units[0], 21, 45);
         SetBoolProp(0, g_units[0], 22, TRUE);
-        SetBoolProp(0, g_units[0], 30, TRUE);   // 实体区域：内容区不磨砂，只磨边框
-        SetIntProp(0, g_units[0], 24, 18);      // 磨砂边宽 = 实体区域到窗口边的距离
-        SetIntProp(0, g_units[0], 31, 24);      // 实体区域圆角
+        SetBoolProp(0, g_units[0], 29, TRUE);   // 实体区域：内容区不磨砂，只磨边框
+        SetIntProp(0, g_units[0], 23, 18);      // 磨砂边宽 = 实体区域到窗口边的距离
+        SetIntProp(0, g_units[0], 30, 24);      // 实体区域圆角
     }
 
     if (menuTitleMode && !design && g_unitCount >= 2)

@@ -4591,9 +4591,6 @@ namespace ELanguageWPF
                 case Const.P_MENU_IN_TITLE:
                     c.Prop.MenuOrient = (c.Prop.MenuOrient & 1) | (cmd.IntValue != 0 ? 2 : 0);
                     break;
-                case Const.P_FROST_SCOPE:
-                    c.Prop.MenuOrient = (c.Prop.MenuOrient & ~8) | (cmd.IntValue != 0 ? 8 : 0);
-                    break;
                 case Const.P_MENU_ALIGN:
                     c.Prop.MenuOrient = (c.Prop.MenuOrient & ~0x30) | ((cmd.IntValue & 3) << 4);
                     break;
@@ -6284,10 +6281,10 @@ namespace ELanguageWPF
 
         private static bool IsBorderFrost(Comp c)
         {
-            // 「实体区域」= 内容区不参与磨砂，只处理标题栏 + 左右/底部边框，
-            // 与「磨砂范围 = 仅边框」共用同一套环形几何，但截屏时只抓这四块。
+            // 「实体区域」开 = 内容区不磨砂，只处理标题栏 + 左右/底部边框；
+            // 关 = 整个窗口都磨砂。旧的「磨砂范围」已合并到本开关。
             return c != null && c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0 &&
-                   ((c.Prop.MenuOrient & 8) != 0 || c.Prop.SolidRegion != 0);
+                   c.Prop.SolidRegion != 0;
         }
 
         private static void RestartBackdropTimer(Comp c)

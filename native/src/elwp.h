@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 32
+#define ELWP_BLOB_VERSION 33
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        161
+#define ELWP_BUILD        162
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -109,7 +109,7 @@ enum ELWP_PROP
     P_MENU_OPACITY   = 34,   // 背景不透明度 0-100
     P_MENU_BLUR      = 35,   // 磨砂（背景模糊）
     P_MENU_IN_TITLE  = 36,   // 菜单置入 WPF 窗口标题栏
-    P_FROST_SCOPE    = 37,   // 0 整个窗口 / 1 仅边框
+    P_FROST_SCOPE    = 37,   // 已废弃（build 162 起合并到「实体区域」；仅用于旧属性块迁移）
     P_MENU_ALIGN     = 38,   // 0 靠左 / 1 居中 / 2 靠右
     // v5：字体 / 文本对齐
     P_FONT_NAME      = 39,

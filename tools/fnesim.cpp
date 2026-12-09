@@ -153,7 +153,7 @@ static void TestV5Blob(PLIB_INFO li, HWND parent)
     w.effect = 2;                 // 外发光
     w.effectBlur = 30;
     w.effectOpacity = 80;
-    w.menuOrient = 0;
+    w.menuOrient = 8;             // 旧「磨砂范围=仅边框」→ 应迁移为实体区域
     w.menuOpacity = 45;           // 窗口的背景不透明度
     w.menuBlur = 1;               // 磨砂
     w.fontSize = 18;
@@ -182,9 +182,11 @@ static void TestV5Blob(PLIB_INFO li, HWND parent)
         ZeroMemory(&r, sizeof(r));
         if (!gw(hw, 21, &r) || r.m_int != 45) Fail("v5 window bg opacity kept");
         ZeroMemory(&r, sizeof(r));
-        if (!gw(hw, 25, &r) || r.m_int != 18) Fail("v5 window font size kept");
+        if (!gw(hw, 29, &r) || r.m_bool != TRUE) Fail("v5 frost scope migrated to solid region");
         ZeroMemory(&r, sizeof(r));
-        if (!gw(hw, 26, &r) || !r.m_szText || strcmp(r.m_szText, "Segoe UI") != 0)
+        if (!gw(hw, 24, &r) || r.m_int != 18) Fail("v5 window font size kept");
+        ZeroMemory(&r, sizeof(r));
+        if (!gw(hw, 25, &r) || !r.m_szText || strcmp(r.m_szText, "Segoe UI") != 0)
             Fail("v5 window font name kept");
     }
 

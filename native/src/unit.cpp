@@ -1068,15 +1068,14 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 20: return P_DPI_SCALE;
         case 21: return P_MENU_OPACITY;
         case 22: return P_MENU_BLUR;
-        case 23: return P_FROST_SCOPE;
-        case 24: return P_PADDING;
-        case 25: return P_FONTSIZE;
-        case 26: return P_FONT_NAME;
-        case 27: return P_FONT_BOLD;
-        case 28: return P_FONT_ITALIC;
-        case 29: return P_FONT_UNDERLINE;
-        case 30: return P_SOLID_REGION;
-        case 31: return P_SOLID_RADIUS;
+        case 23: return P_PADDING;
+        case 24: return P_FONTSIZE;
+        case 25: return P_FONT_NAME;
+        case 26: return P_FONT_BOLD;
+        case 27: return P_FONT_ITALIC;
+        case 28: return P_FONT_UNDERLINE;
+        case 29: return P_SOLID_REGION;
+        case 30: return P_SOLID_RADIUS;
         }
         break;
     case K_PANEL:
@@ -2079,7 +2078,6 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_OPACITY:   v->m_int = u->prop.menuOpacity; return TRUE;
     case P_MENU_BLUR:      v->m_bool = u->prop.menuBlur ? TRUE : FALSE; return TRUE;
     case P_MENU_IN_TITLE:  v->m_bool = (u->prop.menuOrient & 2) ? TRUE : FALSE; return TRUE;
-    case P_FROST_SCOPE:    v->m_int = (u->prop.menuOrient & 8) ? 1 : 0; return TRUE;
     case P_SOLID_REGION:   v->m_bool = u->prop.solidRegion ? TRUE : FALSE; return TRUE;
     case P_SOLID_RADIUS:   v->m_int = u->prop.solidRadius; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
@@ -3729,7 +3727,6 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_OPACITY:    u->prop.menuOpacity = v->m_int; ival = u->prop.menuOpacity; break;
     case P_MENU_BLUR:       u->prop.menuBlur = v->m_bool ? 1 : 0; ival = u->prop.menuBlur; break;
     case P_MENU_IN_TITLE:   u->prop.menuOrient = (u->prop.menuOrient & ~2) | (v->m_bool ? 2 : 0); ival = (u->prop.menuOrient & 2) ? 1 : 0; break;
-    case P_FROST_SCOPE:     u->prop.menuOrient = (u->prop.menuOrient & ~8) | (v->m_int ? 8 : 0); ival = (u->prop.menuOrient & 8) ? 1 : 0; break;
     case P_SOLID_REGION:    u->prop.solidRegion = v->m_bool ? 1 : 0; ival = u->prop.solidRegion; break;
     case P_SOLID_RADIUS:    u->prop.solidRadius = v->m_int; ival = u->prop.solidRadius; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
@@ -5223,6 +5220,12 @@ static void LoadBlob(CUnit* u, const BYTE* data, INT size)
     if (n > (INT)sizeof(UnitBlob))
         n = (INT)sizeof(UnitBlob);
     memcpy(&u->prop, b, n);
+    // build 162：旧的「磨砂范围=仅边框」合并为「实体区域=真」
+    if ((u->prop.menuOrient & 8) != 0)
+    {
+        u->prop.solidRegion = 1;
+        u->prop.menuOrient &= ~8;
+    }
     if (g_utf8Mode && b->version < 17)
         MigrateBlobToUtf8(&u->prop);
     u->prop.magic = ELWP_MAGIC;

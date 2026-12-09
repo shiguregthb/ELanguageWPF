@@ -485,7 +485,7 @@ namespace ELanguageWPF
         public const int P_MENU_OPACITY = 34;
         public const int P_MENU_BLUR = 35;
         public const int P_MENU_IN_TITLE = 36;
-        public const int P_FROST_SCOPE = 37;
+        public const int P_FROST_SCOPE = 37;   // 已废弃（build 162 合并到 P_SOLID_REGION，保留仅作说明）
         public const int P_MENU_ALIGN = 38;
         public const int P_FONT_NAME = 39;
         public const int P_FONT_BOLD = 40;

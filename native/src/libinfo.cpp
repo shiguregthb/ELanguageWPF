@@ -127,7 +127,6 @@ static char s_effectPick[] = "无\0" "投影\0" "外发光\0" "模糊\0" "\0";
 static char s_imagePick[]  = "填充\0" "适应\0" "居中\0" "\0";
 static char s_pngPick[]    = "图片文件(*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif|所有文件(*.*)|*.*";
 static char s_orientPick[] = "水平\0" "垂直\0" "\0";
-static char s_frostPick[]  = "整个窗口\0" "仅边框\0" "\0";
 static char s_alignPick[]  = "靠左\0" "居中\0" "靠右\0" "\0";
 static char s_valignPick[] = "顶部\0" "居中\0" "底部\0" "\0";
 static char s_stackPick[]  = "垂直\0" "水平\0" "\0";
@@ -199,8 +198,7 @@ static UNIT_PROPERTY s_winProps[] =
     { _WT("跟随DPI"),      _WT("dpiScale"),     _WT("按系统 DPI 缩放；关=按原生像素"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("背景不透明度"), _WT("bgOpacity"),    _WT("0-100，只影响背景"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("磨砂"),         _WT("frosted"),      _WT("背景模糊/磨砂效果"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
-    { _WT("磨砂范围"),     _WT("frostScope"),   _WT("0=整个窗口 1=仅边框/标题栏"), UD_PICK_INT, _PROP_OS(OS_ALL), s_frostPick },
-    { _WT("磨砂边宽"),     _WT("frostWidth"),   _WT("仅边框模式下的宽度（像素）"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("磨砂边宽"),     _WT("frostWidth"),   _WT("实体区域到窗口边的距离；仅实体区域模式生效"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("字号"),         _WT("fontSize"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("字体"),         _WT("fontName"),     _WT("字体名称"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
     { _WT("粗体"),         _WT("fontBold"),     NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
@@ -1445,7 +1443,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF窗口"), _WT("WpfWindow"), _WT("原生 WPF 窗口：菜单/容器/按钮的真正宿主"),
         2, s_winCmdIdx, LDT_WIN_UNIT, 1001,
         1, s_winEvents,
-        40, s_winProps,
+        39, s_winProps,
         Interface_Window,
         0, NULL,
     },
