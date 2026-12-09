@@ -4919,6 +4919,23 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 return 0;
             }
 
+            if (u->kind == K_PAGER)
+            {
+                int pages = u->prop.pagerMode ? u->prop.pagerPages
+                    : (u->prop.pagerTotal > 0 && u->prop.pagerSize > 0
+                       ? (u->prop.pagerTotal + u->prop.pagerSize - 1) / u->prop.pagerSize : 0);
+                RECT rc;
+                GetClientRect(hwnd, &rc);
+                if (x < (rc.right - rc.left) / 3 && u->prop.pagerPage > 0)
+                    u->prop.pagerPage--;
+                else if (x > (rc.right - rc.left) * 2 / 3 && (pages == 0 || u->prop.pagerPage + 1 < pages))
+                    u->prop.pagerPage++;
+                if (u->bridgeId)
+                    BridgeSet(u, P_PAGER_PAGE, u->prop.pagerPage, "");
+                FireEvent(u, 0, 1, &u->prop.pagerPage, NULL);
+                InvalidateRect(hwnd, NULL, TRUE);
+                return 0;
+            }
             if (u->kind == K_BUTTON && u->prop.enabled)
             {
                 u->pressed = TRUE;

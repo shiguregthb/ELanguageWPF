@@ -307,6 +307,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_LISTVIEW: lstrcpynA(out, "列表视图", (int)cap); break;
     case K_TABLE: lstrcpynA(out, "数据表格", (int)cap); break;
     case K_TREE: lstrcpynA(out, "树型框", (int)cap); break;
+    case K_PAGER: lstrcpynA(out, "分页条", (int)cap); break;
     case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
@@ -1571,6 +1572,20 @@ static void PaintListBox(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintPager(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    DrawSkin(dc, rc, bg, u->prop.border, u->prop.radius);
+    int pages = u->prop.pagerMode ? u->prop.pagerPages
+        : (u->prop.pagerTotal > 0 && u->prop.pagerSize > 0
+           ? (u->prop.pagerTotal + u->prop.pagerSize - 1) / u->prop.pagerSize : 0);
+    char buf[128];
+    sprintf_s(buf, sizeof(buf), "<  第 %d / %d 页  >", u->prop.pagerPage + 1, pages);
+    HFONT f = MakeFont(u->prop.fontSize, FALSE);
+    DrawTextIn(dc, rc, buf, u->prop.fg, f, TRUE);
+    DeleteObject(f);
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -1619,6 +1634,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_LISTVIEW: PaintListBox(u, dc, rc); break;
     case K_TABLE: PaintListBox(u, dc, rc); break;
     case K_TREE: PaintListBox(u, dc, rc); break;
+    case K_PAGER: PaintPager(u, dc, rc); break;
     case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_LINK: PaintLink(u, dc, rc); break;
     case K_TIP: PaintTip(u, dc, rc); break;
