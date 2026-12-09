@@ -155,6 +155,7 @@ M2（C01–C08）已完成；M3 已完成 D01/D02 菜单项、D03 右键菜单�
 ## 6. 最近提交
 
 ```text
+a866ac4 feat: D10 WPF通知条（build 187）
 9eca50e feat: D05 WPF状态栏（build 186）
 eafa6f9 feat: D03 右键菜单（复用 WPF菜单，build 185）
 36abf87 feat: 菜单项勾选/禁用/分隔线/图标（build 184）
