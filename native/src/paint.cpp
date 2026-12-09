@@ -2,6 +2,7 @@
 #include "elwp.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #define MENU_MAX_ITEMS 32
 #define MENU_ITEM_CAP  128
@@ -299,6 +300,7 @@ void UnitLabel(CUnit* u, char* out, size_t cap)
     case K_NUMBER: lstrcpynA(out, "数值框", (int)cap); break;
     case K_SLIDER: lstrcpynA(out, "滑块", (int)cap); break;
     case K_PROGRESS: lstrcpynA(out, "进度条", (int)cap); break;
+    case K_LOADING: lstrcpynA(out, "等待动画", (int)cap); break;
     case K_IMAGE: lstrcpynA(out, "图片框", (int)cap); break;
     case K_LINK: lstrcpynA(out, "超链接", (int)cap); break;
     case K_TIP: lstrcpynA(out, "提示", (int)cap); break;
@@ -1459,6 +1461,69 @@ static void PaintDate(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(f);
 }
 
+static void PaintLoading(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF bg = u->prop.labelTransparent ? u->parentBg : u->prop.bg;
+    COLORREF border = u->prop.labelBorderless ? bg : u->prop.border;
+    DrawSkin(dc, rc, bg, border, u->prop.radius);
+
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
+    int cx = rc.left + w / 2;
+    int cy = rc.top + h / 2;
+    int R = u->prop.spinRadius > 0 ? u->prop.spinRadius : (w < h ? w : h) / 3;
+    if (R < 4) R = 4;
+    int lw = u->prop.spinWidth > 0 ? u->prop.spinWidth : 3;
+    if (lw > R * 2) lw = R * 2;
+    if (lw < 1) lw = 1;
+
+    if (u->prop.spinStyle == 1)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            double ang = (u->spinAngle + i * 45) * 3.141592653589793 / 180.0;
+            int x = cx + (int)(cos(ang) * R);
+            int y = cy - (int)(sin(ang) * R);
+            int rr = lw + 1;
+            HBRUSH b = CreateSolidBrush(MixColor(bg, u->prop.fg, 25 + i * 9));
+            HGDIOBJ old = SelectObject(dc, b);
+            Ellipse(dc, x - rr, y - rr, x + rr, y + rr);
+            SelectObject(dc, old);
+            DeleteObject(b);
+        }
+    }
+    else if (u->prop.spinStyle == 2)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            int rr = R - i * (R / 4);
+            if (rr < 4) break;
+            HPEN pen = CreatePen(PS_SOLID, lw, MixColor(u->prop.fg, bg, 20 + i * 28));
+            HGDIOBJ old = SelectObject(dc, pen);
+            HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+            Ellipse(dc, cx - rr, cy - rr, cx + rr, cy + rr);
+            SelectObject(dc, oldBrush);
+            SelectObject(dc, old);
+            DeleteObject(pen);
+        }
+    }
+    else
+    {
+        double a1 = u->spinAngle * 3.141592653589793 / 180.0;
+        double a2 = (u->spinAngle + 270) * 3.141592653589793 / 180.0;
+        int x1 = cx + (int)(cos(a1) * R);
+        int y1 = cy - (int)(sin(a1) * R);
+        int x2 = cx + (int)(cos(a2) * R);
+        int y2 = cy - (int)(sin(a2) * R);
+        HPEN pen = CreatePen(PS_SOLID, lw, u->prop.fg);
+        HGDIOBJ old = SelectObject(dc, pen);
+        SetArcDirection(dc, AD_CLOCKWISE);
+        Arc(dc, cx - R, cy - R, cx + R, cy + R, x1, y1, x2, y2);
+        SelectObject(dc, old);
+        DeleteObject(pen);
+    }
+}
+
 void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u == NULL || dc == NULL)
@@ -1502,6 +1567,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_NUMBER: PaintNumber(u, dc, rc); break;
     case K_SLIDER: PaintSlider(u, dc, rc); break;
     case K_PROGRESS: PaintProgress(u, dc, rc); break;
+    case K_LOADING: PaintLoading(u, dc, rc); break;
     case K_IMAGE: PaintImageBox(u, dc, rc); break;
     case K_LINK: PaintLink(u, dc, rc); break;
     case K_TIP: PaintTip(u, dc, rc); break;

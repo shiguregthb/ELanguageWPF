@@ -78,6 +78,8 @@ namespace ELanguageWPF
             public TextBlock CompactHex;
             public string RichRtf;
             public bool SuppressRichChanged;
+            public RotateTransform SpinRotate;
+            public ScaleTransform SpinPulse;
 
             public Window Win;
             public Border Skin;
@@ -697,6 +699,7 @@ namespace ELanguageWPF
                 case Const.K_DATE: el = WithEffect(BuildDate(c), c); break;
                 case Const.K_CALENDAR: el = WithEffect(BuildCalendar(c), c); break;
                 case Const.K_COLORPICKER: el = WithEffect(BuildColorPicker(c), c); break;
+                case Const.K_LOADING: el = WithEffect(BuildLoading(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -2531,6 +2534,157 @@ namespace ELanguageWPF
                 content.Tag = marquee;
             }
             return root;
+        }
+
+        private static FrameworkElement BuildLoading(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double radius = U(c, Math.Max(0, c.Prop.Radius));
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            Grid root = new Grid();
+            Border frame = new Border();
+            if (c.Prop.LabelTransparent != 0)
+                frame.Background = Brushes.Transparent;
+            else
+                frame.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(radius);
+            frame.ClipToBounds = true;
+            root.Children.Add(frame);
+
+            Grid content = new Grid();
+            frame.Child = content;
+
+            double scale = c.Scale <= 0 ? 1.0 : c.Scale;
+            double cw = Math.Max(1, (c.Rect.Right - c.Rect.Left) / scale);
+            double ch = Math.Max(1, (c.Rect.Bottom - c.Rect.Top) / scale);
+            double stroke = U(c, Math.Max(1, c.Prop.SpinWidth));
+            double R = c.Prop.SpinRadius > 0 ? U(c, c.Prop.SpinRadius) : Math.Min(cw, ch) / 3.0;
+            R = Math.Max(4, Math.Min(R, Math.Min(cw, ch) / 2.0 - stroke));
+            double side = Math.Max(R * 2 + stroke * 2, Math.Min(cw, ch));
+            double cx = side / 2;
+            double cy = side / 2;
+
+            Canvas spin = new Canvas();
+            spin.Width = side;
+            spin.Height = side;
+            spin.HorizontalAlignment = HorizontalAlignment.Center;
+            spin.VerticalAlignment = VerticalAlignment.Center;
+            spin.RenderTransformOrigin = new Point(0, 0);
+            RotateTransform rot = new RotateTransform(0, cx, cy);
+            spin.RenderTransform = rot;
+            c.SpinRotate = rot;
+
+            int style = c.Prop.SpinStyle;
+            if (style == 1)
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    double ang = i * Math.PI / 4.0;
+                    double x = cx + Math.Cos(ang) * R;
+                    double y = cy - Math.Sin(ang) * R;
+                    double d = Math.Max(2, stroke * 2);
+                    System.Windows.Shapes.Ellipse dot = new System.Windows.Shapes.Ellipse();
+                    dot.Width = d;
+                    dot.Height = d;
+                    dot.Fill = new SolidColorBrush(fg);
+                    dot.Opacity = 0.15 + 0.85 * (i / 7.0);
+                    Canvas.SetLeft(dot, x - d / 2);
+                    Canvas.SetTop(dot, y - d / 2);
+                    spin.Children.Add(dot);
+                }
+            }
+            else if (style == 2)
+            {
+                System.Windows.Shapes.Ellipse pulse = new System.Windows.Shapes.Ellipse();
+                pulse.Width = R * 2;
+                pulse.Height = R * 2;
+                pulse.Stroke = new SolidColorBrush(fg);
+                pulse.StrokeThickness = stroke;
+                pulse.RenderTransformOrigin = new Point(0.5, 0.5);
+                ScaleTransform st = new ScaleTransform(1, 1);
+                pulse.RenderTransform = st;
+                Canvas.SetLeft(pulse, cx - R);
+                Canvas.SetTop(pulse, cy - R);
+                spin.Children.Add(pulse);
+                c.SpinPulse = st;
+
+                System.Windows.Shapes.Ellipse core = new System.Windows.Shapes.Ellipse();
+                core.Width = R * 2;
+                core.Height = R * 2;
+                core.Stroke = new SolidColorBrush(fg);
+                core.StrokeThickness = stroke;
+                core.Opacity = 0.35;
+                Canvas.SetLeft(core, cx - R);
+                Canvas.SetTop(core, cy - R);
+                spin.Children.Add(core);
+            }
+            else
+            {
+                PathFigure fig = new PathFigure();
+                fig.StartPoint = new Point(cx + R, cy);
+                fig.Segments.Add(new ArcSegment(new Point(cx, cy - R),
+                    new Size(R, R), 0, true, SweepDirection.Clockwise, true));
+                PathGeometry geo = new PathGeometry();
+                geo.Figures.Add(fig);
+                System.Windows.Shapes.Path arc = new System.Windows.Shapes.Path();
+                arc.Data = geo;
+                arc.Stroke = new SolidColorBrush(fg);
+                arc.StrokeThickness = stroke;
+                arc.StrokeStartLineCap = PenLineCap.Round;
+                arc.StrokeEndLineCap = PenLineCap.Round;
+                arc.Fill = null;
+                spin.Children.Add(arc);
+            }
+
+            content.Children.Add(spin);
+            if (c.Prop.SpinAuto != 0 && c.Prop.SpinPlaying != 0)
+                StartLoading(c);
+            return root;
+        }
+
+        private static void StartLoading(Comp c)
+        {
+            if (c == null)
+                return;
+            double speed = Math.Max(30, Math.Min(3600, c.Prop.SpinSpeed));
+            TimeSpan dur = TimeSpan.FromSeconds(Math.Max(0.15, 360.0 / speed));
+            if (c.SpinRotate != null && c.Prop.SpinStyle != 2)
+            {
+                DoubleAnimation a = new DoubleAnimation(0, 360, dur);
+                a.RepeatBehavior = RepeatBehavior.Forever;
+                c.SpinRotate.BeginAnimation(RotateTransform.AngleProperty, a);
+            }
+            if (c.SpinPulse != null)
+            {
+                DoubleAnimation sx = new DoubleAnimation(0.55, 1.15, TimeSpan.FromMilliseconds(1100));
+                sx.AutoReverse = true;
+                sx.RepeatBehavior = RepeatBehavior.Forever;
+                c.SpinPulse.BeginAnimation(ScaleTransform.ScaleXProperty, sx);
+                DoubleAnimation sy = new DoubleAnimation(0.55, 1.15, TimeSpan.FromMilliseconds(1100));
+                sy.AutoReverse = true;
+                sy.RepeatBehavior = RepeatBehavior.Forever;
+                c.SpinPulse.BeginAnimation(ScaleTransform.ScaleYProperty, sy);
+            }
+        }
+
+        private static void StopLoading(Comp c)
+        {
+            if (c == null)
+                return;
+            if (c.SpinRotate != null)
+                c.SpinRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+            if (c.SpinPulse != null)
+            {
+                c.SpinPulse.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                c.SpinPulse.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            }
         }
 
         private static string TrimPath(string path)
@@ -4920,6 +5074,18 @@ namespace ELanguageWPF
                 case Const.P_SOLID_REGION:   c.Prop.SolidRegion = cmd.IntValue; break;
                 case Const.P_SOLID_RADIUS:   c.Prop.SolidRadius = cmd.IntValue; break;
                 case Const.P_ICON:           CopyString(ref c.Prop.IconFile, text); break;
+                case Const.P_SPIN_STYLE:     c.Prop.SpinStyle = cmd.IntValue; break;
+                case Const.P_SPIN_WIDTH:     c.Prop.SpinWidth = cmd.IntValue; break;
+                case Const.P_SPIN_RADIUS:    c.Prop.SpinRadius = cmd.IntValue; break;
+                case Const.P_SPIN_SPEED:     c.Prop.SpinSpeed = cmd.IntValue; break;
+                case Const.P_SPIN_AUTO:      c.Prop.SpinAuto = cmd.IntValue; break;
+                case Const.P_SPIN_PLAYING:
+                    c.Prop.SpinPlaying = cmd.IntValue;
+                    if (cmd.IntValue != 0)
+                        StartLoading(c);
+                    else
+                        StopLoading(c);
+                    return;
                 case Const.P_COLOR_OPEN:
                     if (c.OpenPalette != null) c.OpenPalette();
                     return;

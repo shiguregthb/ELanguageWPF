@@ -546,6 +546,51 @@ static void TestColorPicker(PLIB_INFO li, HWND parent)
     printf("  color picker commands ok\n");
 }
 
+static void TestLoading(PLIB_INFO li, HWND parent)
+{
+    printf("== loading commands ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[34];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    PFN_GET_PROPERTY_DATA get = (PFN_GET_PROPERTY_DATA)t->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    if (!create || !notify || !get) { Fail("loading interface"); return; }
+
+    HUNIT h = create(NULL, 0, 0, parent, 955, NULL, 20, 20, 80, 80, 1, 955, NULL, TRUE);
+    if (!h) { Fail("loading create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 1;
+    notify(h, 0, &v, NULL);                                  // 样式=圆点
+    UNIT_PROPERTY_VALUE r;
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 0, &r) || r.m_int != 1) Fail("loading style");
+    ZeroMemory(&v, sizeof(v));
+    v.m_int = 6;
+    notify(h, 1, &v, NULL);                                  // 线宽
+    ZeroMemory(&r, sizeof(r));
+    if (!get(h, 1, &r) || r.m_int != 6) Fail("loading width");
+
+    MDATA_INF args[1];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 955;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 1, args);     // 停止
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 1, args);     // 取状态
+    if (ret.m_int != 0) Fail("loading stop state");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);     // 开始
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 1, args);
+    if (ret.m_int != 1) Fail("loading start state");
+
+    DestroyWindow((HWND)h);
+    Pump(30);
+}
+
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");
@@ -943,7 +988,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34)
         {
             if (g_events == 0)
             {
@@ -1035,6 +1080,7 @@ int main(int argc, char** argv)
     TestCalendar(li, parent);
     TestDateTimestamp(li, parent);
     TestColorPicker(li, parent);
+    TestLoading(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

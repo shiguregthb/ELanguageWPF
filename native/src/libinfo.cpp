@@ -78,6 +78,10 @@ extern "C" void __cdecl Cmd_GetColor(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetColor(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetColorHex(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_OpenColorPicker(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetLoadingHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StartLoading(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_StopLoading(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetLoadingState(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -663,6 +667,23 @@ static UNIT_PROPERTY s_progressProps[] =
     FROST_PROPS
 };
 
+static char s_spinStylePick[] = "环形\0" "圆点\0" "脉冲\0" "\0";
+
+static UNIT_PROPERTY s_loadingProps[] =
+{
+    FIXED_PROPS,
+    { _WT("样式"),     _WT("style"),      _WT("0=环形 1=圆点 2=脉冲"), UD_PICK_INT, _PROP_OS(OS_ALL), s_spinStylePick },
+    { _WT("线宽"),     _WT("lineWidth"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("半径"),     _WT("radiusPx"),   _WT("0=自动"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("旋转速度"), _WT("speed"),      _WT("度/秒"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动播放"), _WT("autoPlay"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"),   _WT("foreColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    ATTACHED_LAYOUT_PROPS,
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS
+};
+
 static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
 
 static UNIT_PROPERTY s_imageProps[] =
@@ -1182,6 +1203,10 @@ static CMD_INFO s_cmds[] =
     { _WT("置颜色"), _WT("SetColor"), _WT("设置当前颜色（COLORREF 整数）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
     { _WT("打开调色板"), _WT("OpenColorPicker"), _WT("打开预设色板/系统调色板"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取色值"), _WT("GetColorHex"), _WT("返回当前颜色的十六进制文本，如 #3A6EA5"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取等待动画句柄"), _WT("GetLoadingHandle"), _WT("返回等待动画窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("开始动画"), _WT("StartLoading"), _WT("开始播放等待动画"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("停止动画"), _WT("StopLoading"), _WT("停止播放等待动画"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取动画状态"), _WT("GetLoadingState"), _WT("返回 1=正在播放 0=已停止"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1290,6 +1315,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_SetColor,
     Cmd_OpenColorPicker,
     Cmd_GetColorHex,
+    Cmd_GetLoadingHandle,
+    Cmd_StartLoading,
+    Cmd_StopLoading,
+    Cmd_GetLoadingState,
 };
 
 static const char* const s_cmdNames[] =
@@ -1398,6 +1427,10 @@ static const char* const s_cmdNames[] =
     "Cmd_SetColor",
     "Cmd_OpenColorPicker",
     "Cmd_GetColorHex",
+    "Cmd_GetLoadingHandle",
+    "Cmd_StartLoading",
+    "Cmd_StopLoading",
+    "Cmd_GetLoadingState",
     NULL,
 };
 
@@ -1435,6 +1468,7 @@ static INT s_sepCmdIdx[] = { 89 };
 static INT s_dateCmdIdx[] = { 90, 91, 92, 93, 94 };
 static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
+static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1711,6 +1745,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_colorEvents,
         28, s_colorProps,
         Interface_ColorPicker,
+        0, NULL,
+    },
+    {
+        _WT("WPF等待动画"), _WT("WpfLoading"), _WT("环形/圆点/脉冲等待动画，可开始/停止"),
+        4, s_loadingCmdIdx, LDT_WIN_UNIT, 1035,
+        0, NULL,
+        29, s_loadingProps,
+        Interface_Loading,
         0, NULL,
     },
 };

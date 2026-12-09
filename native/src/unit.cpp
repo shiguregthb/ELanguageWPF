@@ -605,6 +605,19 @@ static void ClampProps(CUnit* u)
     if (u->prop.solidRadius < -1) u->prop.solidRadius = -1;
     if (u->prop.solidRadius > 64) u->prop.solidRadius = 64;
     ClampText(u->prop.iconFile, sizeof(u->prop.iconFile));
+    // 等待动画
+    if (u->prop.spinStyle < 0) u->prop.spinStyle = 0;
+    if (u->prop.spinStyle > 2) u->prop.spinStyle = 2;
+    if (u->prop.spinWidth < 1) u->prop.spinWidth = 1;
+    if (u->prop.spinWidth > 64) u->prop.spinWidth = 64;
+    if (u->prop.spinRadius < 0) u->prop.spinRadius = 0;
+    if (u->prop.spinRadius > 512) u->prop.spinRadius = 512;
+    if (u->prop.spinSpeed < 30) u->prop.spinSpeed = 30;
+    if (u->prop.spinSpeed > 3600) u->prop.spinSpeed = 3600;
+    if (u->prop.spinAuto < 0) u->prop.spinAuto = 0;
+    if (u->prop.spinAuto > 1) u->prop.spinAuto = 1;
+    if (u->prop.spinPlaying < 0) u->prop.spinPlaying = 0;
+    if (u->prop.spinPlaying > 1) u->prop.spinPlaying = 1;
     ClampText(u->prop.colorPresets, sizeof(u->prop.colorPresets));
     if (u->prop.imageMode < 0) u->prop.imageMode = 0;
     if (u->prop.imageMode > 3) u->prop.imageMode = 3;
@@ -927,6 +940,23 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.progressIndeterminate = 0;
         u->prop.progressSystemStyle = 1;
         u->prop.progressImageMode = 0;
+        break;
+    case K_LOADING:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(30, 111, 184);
+        u->prop.border = RGB(255, 255, 255);
+        u->prop.radius = 0;
+        u->prop.padding = 0;
+        u->prop.fontSize = 14;
+        u->prop.labelTransparent = 1;
+        u->prop.labelBorderless = 1;
+        u->prop.labelBorderWidth = 0;
+        u->prop.spinStyle = 0;
+        u->prop.spinWidth = 3;
+        u->prop.spinRadius = 0;
+        u->prop.spinSpeed = 360;
+        u->prop.spinAuto = 1;
+        u->prop.spinPlaying = 1;
         break;
     case K_IMAGE:
         u->prop.bg = RGB(255, 255, 255);
@@ -1911,6 +1941,32 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 19: return P_COLOR_PANEL;
         }
         break;
+    case K_LOADING:
+        switch (idx)
+        {
+        case 0: return P_SPIN_STYLE;
+        case 1: return P_SPIN_WIDTH;
+        case 2: return P_SPIN_RADIUS;
+        case 3: return P_SPIN_SPEED;
+        case 4: return P_SPIN_AUTO;
+        case 5: return P_FG;
+        case 6: return P_BG;
+        case 7: return P_BORDER;
+        case 8: return P_RADIUS;
+        case 9: return P_PADDING;
+        case 10: return P_MENU_OPACITY;
+        case 11: return P_DPI_SCALE;
+        case 12: return P_GRID_ROW;
+        case 13: return P_GRID_COL;
+        case 14: return P_GRID_ROWSPAN;
+        case 15: return P_GRID_COLSPAN;
+        case 16: return P_DOCK_EDGE;
+        case 17: return P_PAGE;
+        case 18: return P_TRANSPARENT_BG;
+        case 19: return P_LABEL_FROST;
+        case 20: return P_FROST_BLUR;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2083,6 +2139,12 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SOLID_REGION:   v->m_bool = u->prop.solidRegion ? TRUE : FALSE; return TRUE;
     case P_SOLID_RADIUS:   v->m_int = u->prop.solidRadius; return TRUE;
     case P_ICON:           v->m_szText = u->prop.iconFile; return TRUE;
+    case P_SPIN_STYLE:     v->m_int = u->prop.spinStyle; return TRUE;
+    case P_SPIN_WIDTH:     v->m_int = u->prop.spinWidth; return TRUE;
+    case P_SPIN_RADIUS:    v->m_int = u->prop.spinRadius; return TRUE;
+    case P_SPIN_SPEED:     v->m_int = u->prop.spinSpeed; return TRUE;
+    case P_SPIN_AUTO:      v->m_int = u->prop.spinAuto; return TRUE;
+    case P_SPIN_PLAYING:   v->m_int = u->prop.spinPlaying; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -3650,9 +3712,31 @@ static void UncheckRadioSiblings(CUnit* self){
     Unlock();
 }
 
-static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
+static void UpdateLoadingTimer(CUnit* u);
+
+static void UpdateLoadingTimer(CUnit* u)
 {
-    if (u == NULL || v == NULL)
+    if (u == NULL || u->hwnd == NULL)
+        return;
+    if (u->kind == K_LOADING && u->prop.spinPlaying)
+    {
+        if (u->timer != 2)
+        {
+            if (u->timer != 0)
+                KillTimer(u->hwnd, u->timer);
+            SetTimer(u->hwnd, 2, 33, NULL);
+            u->timer = 2;
+        }
+    }
+    else if (u->timer == 2)
+    {
+        KillTimer(u->hwnd, 2);
+        u->timer = 0;
+    }
+}
+
+static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
+{    if (u == NULL || v == NULL)
         return FALSE;
 
     INT pid = PropIdForIndex(u->kind, idx);
@@ -3736,6 +3820,12 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         text = v->m_szText;
         CopyApiText(u->prop.iconFile, sizeof(u->prop.iconFile), text);
         break;
+    case P_SPIN_STYLE:   u->prop.spinStyle = v->m_int; ival = u->prop.spinStyle; break;
+    case P_SPIN_WIDTH:   u->prop.spinWidth = v->m_int; ival = u->prop.spinWidth; break;
+    case P_SPIN_RADIUS:  u->prop.spinRadius = v->m_int; ival = u->prop.spinRadius; break;
+    case P_SPIN_SPEED:   u->prop.spinSpeed = v->m_int; ival = u->prop.spinSpeed; break;
+    case P_SPIN_AUTO:    u->prop.spinAuto = v->m_bool ? 1 : 0; ival = u->prop.spinAuto; break;
+    case P_SPIN_PLAYING: u->prop.spinPlaying = v->m_bool ? 1 : 0; ival = u->prop.spinPlaying; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;
@@ -3956,6 +4046,8 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     }
 
     ClampProps(u);
+    if (u->kind == K_LOADING)
+        UpdateLoadingTimer(u);
 
     if (IsEditKind(u->kind))
         UpdateEditChild(u);
@@ -4471,6 +4563,17 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         break;
 
     case WM_TIMER:
+        if (u && u->kind == K_LOADING)
+        {
+            if (u->prop.spinPlaying)
+            {
+                int step = u->prop.spinSpeed / 30;
+                if (step < 1) step = 1;
+                u->spinAngle = (u->spinAngle + step) % 360;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            return 0;
+        }
         // 宿主窗体被拖动时，子窗口不会收到 WM_WINDOWPOSCHANGED；窗口组件负责轮询。
         if (u && u->bridgeId && u->kind == K_WINDOW)
         {
@@ -5368,6 +5471,11 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
         UpdateDateChild(u);
     if (kind == K_CALENDAR)
         SyncCalendarMonth(u);
+    if (kind == K_LOADING)
+    {
+        u->spinAngle = 0;
+        UpdateLoadingTimer(u);
+    }
 
     // 标签页：新组件按「页」显示/隐藏，保证设计期也像选择夹一样分页。
     if (kind != K_WINDOW)
@@ -5629,6 +5737,12 @@ static HUNIT WINAPI Create_Progress(LPBYTE pAllData, INT nAllDataSize, DWORD dwS
     return CreateUnitCommon(K_PROGRESS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Loading(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_LOADING, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -5831,6 +5945,8 @@ static INT WINAPI Receiver_Slider(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Progress(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
+static INT WINAPI Receiver_Loading(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 120, 120); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -5918,6 +6034,8 @@ PFN_INTERFACE WINAPI Interface_Slider(INT no)
 { return MakeInterface(no, Create_Slider, (PFN_INTERFACE)Receiver_Slider); }
 PFN_INTERFACE WINAPI Interface_Progress(INT no)
 { return MakeInterface(no, Create_Progress, (PFN_INTERFACE)Receiver_Progress); }
+PFN_INTERFACE WINAPI Interface_Loading(INT no)
+{ return MakeInterface(no, Create_Loading, (PFN_INTERFACE)Receiver_Loading); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
@@ -7891,6 +8009,48 @@ extern "C" void __cdecl Cmd_GetRtf(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pA
         }
     }
     DeleteFileA(path);
+}
+
+extern "C" void __cdecl Cmd_GetLoadingHandle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = u ? (INT)(INT_PTR)u->hwnd : 0;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_StartLoading(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet; (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LOADING)
+        return;
+    u->prop.spinPlaying = 1;
+    UpdateLoadingTimer(u);
+    InvalidateRect(u->hwnd, NULL, FALSE);
+    if (u->bridgeId)
+        BridgeSet(u, P_SPIN_PLAYING, 1, "");
+}
+
+extern "C" void __cdecl Cmd_StopLoading(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet; (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LOADING)
+        return;
+    u->prop.spinPlaying = 0;
+    UpdateLoadingTimer(u);
+    InvalidateRect(u->hwnd, NULL, FALSE);
+    if (u->bridgeId)
+        BridgeSet(u, P_SPIN_PLAYING, 0, "");
+}
+
+extern "C" void __cdecl Cmd_GetLoadingState(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    pRet->m_int = (u && u->kind == K_LOADING) ? u->prop.spinPlaying : 0;
+    pRet->m_dtDataType = SDT_INT;
 }
 
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)

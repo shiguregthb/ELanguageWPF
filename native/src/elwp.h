@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 34
+#define ELWP_BLOB_VERSION 35
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        169
+#define ELWP_BUILD        170
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -65,7 +65,8 @@ enum ELWP_KIND
     K_SEPARATOR = 30,
     K_DATE = 31,
     K_CALENDAR = 32,
-    K_COLORPICKER = 33
+    K_COLORPICKER = 33,
+    K_LOADING = 34
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -248,7 +249,14 @@ enum ELWP_PROP
     // v32：实体区域圆角
     P_SOLID_RADIUS    = 167,   // -1=跟随窗口圆角，0=直角
     // v34：窗口标题栏图标
-    P_ICON            = 168    // 标题栏左侧图标（PNG/ICO/BMP）
+    P_ICON            = 168,
+    // v35：等待动画
+    P_SPIN_STYLE      = 169,   // 0 环形 / 1 圆点 / 2 脉冲
+    P_SPIN_WIDTH      = 170,   // 线宽
+    P_SPIN_RADIUS     = 171,   // 半径（0=自动）
+    P_SPIN_SPEED      = 172,   // 旋转速度（度/秒）
+    P_SPIN_AUTO       = 173,   // 自动播放
+    P_SPIN_PLAYING    = 174    // 运行状态（命令/托管同步）
 };
 
 enum ELWP_EFFECT
@@ -470,6 +478,14 @@ struct UnitBlob
 
     // ---- v34：窗口标题栏图标 ----
     char     iconFile[260];   // PNG/ICO/BMP 路径
+
+    // ---- v35：等待动画 ----
+    INT      spinStyle;       // 0 环形 / 1 圆点 / 2 脉冲
+    INT      spinWidth;       // 线宽
+    INT      spinRadius;      // 半径（0=自动）
+    INT      spinSpeed;       // 度/秒
+    INT      spinAuto;        // 自动播放
+    INT      spinPlaying;     // 当前是否播放
 };
 #pragma pack(pop)
 
@@ -516,6 +532,7 @@ struct CUnit
     HWND      dateHwnd;     // 日期选择：原生回退用的 STATIC
     INT       calYear;      // 日历：原生回退当前显示的年/月
     INT       calMonth;
+    INT       spinAngle;    // 等待动画：原生回退当前角度
     HFONT     editFont;
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
@@ -689,4 +706,5 @@ PFN_INTERFACE WINAPI Interface_Separator(INT no);
 PFN_INTERFACE WINAPI Interface_Date(INT no);
 PFN_INTERFACE WINAPI Interface_Calendar(INT no);
 PFN_INTERFACE WINAPI Interface_ColorPicker(INT no);
+PFN_INTERFACE WINAPI Interface_Loading(INT no);
 

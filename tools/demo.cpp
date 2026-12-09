@@ -356,6 +356,11 @@ int main(int argc, char** argv)
     BOOL colorPickNativeMode = (lstrcmpA(mode, "colornative") == 0);
     if (colorPickDesignMode) { design = TRUE; colorPickMode = TRUE; }
     if (colorPickNativeMode) { nativeOnly = TRUE; colorPickMode = TRUE; }
+    BOOL loadingMode = (lstrcmpA(mode, "loading") == 0);
+    BOOL loadingDesignMode = (lstrcmpA(mode, "loadingdesign") == 0);
+    BOOL loadingNativeMode = (lstrcmpA(mode, "loadingnative") == 0);
+    if (loadingDesignMode) { design = TRUE; loadingMode = TRUE; }
+    if (loadingNativeMode) { nativeOnly = TRUE; loadingMode = TRUE; }
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -868,9 +873,53 @@ int main(int argc, char** argv)
             printf("date timestamp13: %I64d\n", tsRet.m_int64);
         }
     }
-    else if (colorPickMode)
+    else if (loadingMode)
     {
-        // B18 颜色选择器：色块 / 预设色板 + 透明度 / 自定义色板
+        // B19 等待动画：环形 / 圆点 / 脉冲
+        Make(0, host, 40, 40, 560, 360, 101, design);
+        Make(34, host, 90, 90, 110, 110, 2701, design);
+        Make(34, host, 240, 90, 110, 110, 2702, design);
+        Make(34, host, 390, 90, 110, 110, 2703, design);
+        Make(16, host, 90, 250, 430, 26, 2704, design);
+        if (!design && g_unitCount >= 5)
+        {
+            SetIntProp(34, g_units[1], 0, 0);
+            SetIntProp(34, g_units[1], 1, 4);
+            SetIntProp(34, g_units[1], 3, 360);
+            SetBoolProp(34, g_units[1], 4, TRUE);
+            SetIntProp(34, g_units[1], 5, (int)RGB(30, 111, 184));
+
+            SetIntProp(34, g_units[2], 0, 1);
+            SetIntProp(34, g_units[2], 1, 5);
+            SetIntProp(34, g_units[2], 3, 240);
+            SetIntProp(34, g_units[2], 5, (int)RGB(220, 90, 50));
+
+            SetIntProp(34, g_units[3], 0, 2);
+            SetIntProp(34, g_units[3], 1, 4);
+            SetIntProp(34, g_units[3], 3, 180);
+            SetIntProp(34, g_units[3], 5, (int)RGB(76, 175, 80));
+
+            SetTextProp(16, g_units[4], 0, "等待动画：环形 / 圆点 / 脉冲");
+            PLIB_DATA_TYPE_INFO lt = &g_lib->m_pDataType[34];
+            MDATA_INF largs[1];
+            ZeroMemory(largs, sizeof(largs));
+            largs[0].m_unit.m_dwFormID = 1;
+            largs[0].m_unit.m_dwUnitID = 2702;
+            MDATA_INF lret;
+            ZeroMemory(&lret, sizeof(lret));
+            g_lib->m_pCmdsFunc[lt->m_pnCmdsIndex[2]](&lret, 1, largs);   // 停止
+            ZeroMemory(&lret, sizeof(lret));
+            g_lib->m_pCmdsFunc[lt->m_pnCmdsIndex[3]](&lret, 1, largs);   // 取状态
+            printf("loading state after stop: %d\n", lret.m_int);
+            ZeroMemory(&lret, sizeof(lret));
+            g_lib->m_pCmdsFunc[lt->m_pnCmdsIndex[1]](&lret, 1, largs);   // 开始
+            ZeroMemory(&lret, sizeof(lret));
+            g_lib->m_pCmdsFunc[lt->m_pnCmdsIndex[3]](&lret, 1, largs);
+            printf("loading state after start: %d\n", lret.m_int);
+        }
+    }
+    else if (colorPickMode)
+    {        // B18 颜色选择器：色块 / 预设色板 + 透明度 / 自定义色板
         Make(0, host, 40, 40, 900, 620, 101, design);
         Make(33, host, 170, 70, 260, 40, 2601, design);
         Make(33, host, 170, 130, 260, 40, 2602, design);

@@ -374,6 +374,14 @@ namespace ELanguageWPF
         // v34：标题栏图标
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
         public byte[] IconFile;
+
+        // v35：等待动画
+        public int SpinStyle;
+        public int SpinWidth;
+        public int SpinRadius;
+        public int SpinSpeed;
+        public int SpinAuto;
+        public int SpinPlaying;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -455,6 +463,7 @@ namespace ELanguageWPF
         public const int K_DATE = 31;
         public const int K_CALENDAR = 32;
         public const int K_COLORPICKER = 33;
+        public const int K_LOADING = 34;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -619,6 +628,12 @@ namespace ELanguageWPF
         public const int P_SOLID_REGION = 166;
         public const int P_SOLID_RADIUS = 167;
         public const int P_ICON = 168;
+        public const int P_SPIN_STYLE = 169;
+        public const int P_SPIN_WIDTH = 170;
+        public const int P_SPIN_RADIUS = 171;
+        public const int P_SPIN_SPEED = 172;
+        public const int P_SPIN_AUTO = 173;
+        public const int P_SPIN_PLAYING = 174;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;
