@@ -848,6 +848,15 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp10: %I64d\n", tsRet.m_int64);
+
+            ZeroMemory(&tsRet, sizeof(tsRet));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 1, tsArgs);   // 不传位数=默认 10 位
+            printf("date timestamp(default): %I64d\n", tsRet.m_int64);
+
+            tsArgs[1].m_int = 13;
+            ZeroMemory(&tsRet, sizeof(tsRet));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
+            printf("date timestamp13: %I64d\n", tsRet.m_int64);
         }
     }
     else if (calendarMode)
@@ -881,6 +890,15 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[3]](&tsRet, 2, tsArgs);
             printf("calendar timestamp10: %I64d\n", tsRet.m_int64);
+
+            ZeroMemory(&tsRet, sizeof(tsRet));
+            g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[3]](&tsRet, 1, tsArgs);   // 不传位数=默认 10 位
+            printf("calendar timestamp(default): %I64d\n", tsRet.m_int64);
+
+            tsArgs[1].m_int = 13;
+            ZeroMemory(&tsRet, sizeof(tsRet));
+            g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[3]](&tsRet, 2, tsArgs);
+            printf("calendar timestamp13: %I64d\n", tsRet.m_int64);
         }
     }
     else if (sepMode)

@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 150** · 库内组件 **33 类型 / 99 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 151** · 库内组件 **33 类型 / 99 命令** · 已安装到 `D:\Language-E\lib`
 >
 > GAF 支持范围、已知问题（嵌套 timeline / 蒙版 / 滤镜 / CAG / TLS）见 [gaf.md](gaf.md)。
 
@@ -76,7 +76,7 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 150（33 类型 / 99 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 151（33 类型 / 99 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
@@ -86,7 +86,7 @@ E06 动画 · E07 变换
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/对齐/标签/编辑框） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 150（旧 build 23 已备份） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 151（旧 build 23 已备份） |
 
 ## 3. 总体进度表
 
@@ -100,7 +100,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | 🟡 部分 | 仅 A04 `WPF菜单` 基础版 |
 | M4 | 媒体、图形与富内容 | ⬜ 未开始 | E01–E07 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 149，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 151，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -161,11 +161,12 @@ E06 动画 · E07 变换
 | 2026-12-09 | build 145 | 新增 B15 `WPF分隔线`（kind 30）：水平/垂直、线宽、线条颜色、通用皮肤、布局附加属性；设计期/原生 GDI 回退；属性块 v26，图标 1031 | `demo separator` / `separatornative` / `separatordesign`、`fnetest` 31/90、`fnesim` PASS | 已安装 build 145 |
 | 2026-12-09 | build 146–149 | 新增 B16 `WPF日期选择`（kind 31）：日期/格式/最小/最大/显示周数/可编辑、磨砂、`日期改变`（EV_TEXT）、`取日期时间戳`（10/13）；修复 DatePickerTextBox 白底遮挡磨砂；属性块 v27，图标 1032 | `demo date` / `datenative` / `datedesign`、`fnetest` 32/95、`fnesim` PASS | 已安装 build 149 |
 | 2026-12-09 | build 150 | 新增 B17 `WPF日历`（kind 32）：每月网格、单日/日期范围/多选、显示周数（ISO）、显示今天、最小/最大日期、通用皮肤/布局附加/磨砂；WPF `Calendar` + `Viewbox` 等比铺满，修高 DPI 下日历被裁列；原生回退 GDI 月历 + 点击选日/翻月；4 命令 + `日期改变`（EV_TEXT）；属性块升到 v28，图标 1033 | `demo calendar` / `calendarnative` / `calendardesign`、`fnetest` 33/99、`fnesim`（日历命令/点击事件）、`smoke` PASS | 已安装 build 150 |
+| 2026-12-09 | build 151 | 修复 `取日期时间戳`（日期选择/日历）：默认改回 **10 位（秒）**，只有参数显式写 `13` 才返回毫秒；`位数` 参数加 IDE 默认值 10（`AS_HAS_DEFAULT_VALUE`）并补全备注；参数为空/0/其它值一律按 10 处理，旧工程不再误拿 13 位 | `demo date`/`calendar` 打印 10/默认/13 三种结果、`fnetest` 校验参数默认值、`fnesim` 校验默认/0/13 三条路径、`smoke` PASS | 已安装 build 151 |
 
 ## 5. 当前待办（按顺序）
 
 1. B18 颜色选择器 → B19 等待动画；
-2. IDE 内复测 build 150：支持库树 33 组件、日历的拖放/属性/运行期选日与事件、日期选择、其余基础控件；UTF-8 模式、字节集读写、导出/导入；GIF/APNG/GAF 图片；网络 URL；GAF 动画名；高 DPI；
+2. IDE 内复测 build 151：支持库树 33 组件、日历的拖放/属性/运行期选日与事件、日期选择、其余基础控件；UTF-8 模式、字节集读写、导出/导入；GIF/APNG/GAF 图片；网络 URL；GAF 动画名；高 DPI；
 3. 技术债：滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
    编辑框原生回退的圆角/边框颜色不生效（标准 EDIT 限制），组件效果在原生回退只对 WPF 生效；
    日历 `Calendar` 为保持 7 列完整采用 Viewbox 等比缩放，宽高比与月历差异大时会留白。

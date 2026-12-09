@@ -6601,9 +6601,10 @@ static INT64 DateTextToUnix(const char* text, int digits)
 extern "C" void __cdecl Cmd_GetDateTimestamp(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     CUnit* u = UnitFromArg(pArgInf);
-    int digits = 13;
-    if (nArgCount > 1 && pArgInf != NULL)
-        digits = pArgInf[1].m_int == 10 ? 10 : 13;
+    // 默认 10 位（秒）；只有显式传 13 才返回毫秒，避免旧工程/空参数拿到 13 位。
+    int digits = 10;
+    if (nArgCount > 1 && pArgInf != NULL && pArgInf[1].m_int == 13)
+        digits = 13;
     pRet->m_int64 = DateTextToUnix(u && u->kind == K_DATE ? u->prop.dateText : "", digits);
     pRet->m_dtDataType = SDT_INT64;
 }
@@ -6655,9 +6656,10 @@ extern "C" void __cdecl Cmd_SetCalendarDate(PMDATA_INF pRet, INT nArgCount, PMDA
 extern "C" void __cdecl Cmd_GetCalendarTimestamp(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     CUnit* u = UnitFromArg(pArgInf);
-    int digits = 13;
-    if (nArgCount > 1 && pArgInf != NULL)
-        digits = pArgInf[1].m_int == 10 ? 10 : 13;
+    // 默认 10 位（秒）；只有显式传 13 才返回毫秒。
+    int digits = 10;
+    if (nArgCount > 1 && pArgInf != NULL && pArgInf[1].m_int == 13)
+        digits = 13;
     pRet->m_int64 = DateTextToUnix(u && u->kind == K_CALENDAR ? u->prop.calDate : "", digits);
     pRet->m_dtDataType = SDT_INT64;
 }

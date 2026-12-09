@@ -1028,7 +1028,8 @@ static ARG_INFO s_indexArg[] =
 
 static ARG_INFO s_timestampArg[] =
 {
-    { _WT("位数"), _WT("10=秒，13=毫秒"), 0, 0, SDT_INT, 0, 0 },
+    // 默认 10 位（秒）：旧工程/不填参数时也返回秒级时间戳；要毫秒显式写 13。
+    { _WT("位数"), _WT("10=秒（默认），13=毫秒；不填按 10 处理"), 0, 0, SDT_INT, 10, AS_HAS_DEFAULT_VALUE },
 };
 static ARG_INFO s_indexTextArgs[] =
 {
@@ -1141,11 +1142,11 @@ static CMD_INFO s_cmds[] =
     { _WT("取日期"), _WT("GetDate"), _WT("返回当前日期文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置日期"), _WT("SetDate"), _WT("设置当前日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("打开日历"), _WT("OpenDate"), _WT("打开日期下拉日历"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取日期时间戳"), _WT("GetDateTimestamp"), _WT("返回日期 0 点的时间戳：10=秒，13=毫秒"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
+    { _WT("取日期时间戳"), _WT("GetDateTimestamp"), _WT("返回日期 0 点的时间戳：默认 10 位（秒），参数填 13 返回 13 位（毫秒）"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
     { _WT("取日历句柄"), _WT("GetCalendarHandle"), _WT("返回日历窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取日期"), _WT("GetCalendarDate"), _WT("返回日历当前选中日期文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置日期"), _WT("SetCalendarDate"), _WT("设置日历选中日期文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
-    { _WT("取日期时间戳"), _WT("GetCalendarTimestamp"), _WT("返回日历选中日期 0 点的时间戳：10=秒，13=毫秒"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
+    { _WT("取日期时间戳"), _WT("GetCalendarTimestamp"), _WT("返回日历选中日期 0 点的时间戳：默认 10 位（秒），参数填 13 返回 13 位（毫秒）"), -1, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =

@@ -119,11 +119,29 @@ int main(int argc, char** argv)
         }
     }
 
+    // 日期选择/日历的「取日期时间戳」：默认 10 位（秒），参数显式 13 才是毫秒。
+    {
+        static const int kTsType[2] = { 31, 32 };
+        static const int kTsCmd[2] = { 4, 3 };
+        for (int i = 0; i < 2; i++)
+        {
+            PLIB_DATA_TYPE_INFO t = &li->m_pDataType[kTsType[i]];
+            PCMD_INFO cmd = &li->m_pBeginCmdInfo[t->m_pnCmdsIndex[kTsCmd[i]]];
+            Expect(cmd->m_nArgCount == 1, "timestamp arg count");
+            Expect(cmd->m_pBeginArgInfo != NULL, "timestamp arg table");
+            if (cmd->m_pBeginArgInfo != NULL)
+            {
+                Expect(cmd->m_pBeginArgInfo[0].m_nDefault == 10, "timestamp default 10");
+                Expect((cmd->m_pBeginArgInfo[0].m_dwState & AS_HAS_DEFAULT_VALUE) != 0,
+                       "timestamp default flag");
+            }
+        }
+    }
+
     if (g_fail == 0)
         printf("PASS\n");
     else
         printf("FAILED (%d)\n", g_fail);
-
     FreeLibrary(mod);
     return g_fail == 0 ? 0 : 1;
 }

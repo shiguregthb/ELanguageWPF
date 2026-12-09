@@ -334,8 +334,32 @@ static void TestCalendar(PLIB_INFO li, HWND parent)
     args[1].m_dtDataType = SDT_INT;
     ZeroMemory(&ret, sizeof(ret));
     li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 2, args);   // 取日期时间戳 10
-    if (ret.m_int64 < 1700000000LL)
-        Fail("calendar timestamp");
+    if (ret.m_int64 < 1700000000LL || ret.m_int64 >= 10000000000LL)
+        Fail("calendar timestamp 10 digits");
+    INT64 ts10 = ret.m_int64;
+
+    // 不传位数（只有组件参数）也必须按 10 位（秒）返回。
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 1, args);
+    if (ret.m_int64 != ts10)
+        Fail("calendar timestamp default 10 digits");
+
+    // 位数传 0 / 其它值也按 10 位，只有 13 才是毫秒。
+    ZeroMemory(args + 1, sizeof(args[1]));
+    args[1].m_int = 0;
+    args[1].m_dtDataType = SDT_INT;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 2, args);
+    if (ret.m_int64 != ts10)
+        Fail("calendar timestamp invalid digits -> 10");
+
+    ZeroMemory(args + 1, sizeof(args[1]));
+    args[1].m_int = 13;
+    args[1].m_dtDataType = SDT_INT;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 2, args);   // 取日期时间戳 13
+    if (ret.m_int64 != ts10 * 1000)
+        Fail("calendar timestamp 13 digits");
 
     UNIT_PROPERTY_VALUE v;
     ZeroMemory(&v, sizeof(v));
@@ -384,6 +408,48 @@ static void TestCalendar(PLIB_INFO li, HWND parent)
     DestroyChildren(parent);
     Pump(30);
     printf("  calendar commands ok\n");
+}
+
+// 日期选择与日历共用同一套时间戳语义：默认 10 位（秒），显式 13 才是毫秒。
+static void TestDateTimestamp(PLIB_INFO li, HWND parent)
+{
+    printf("== date timestamp digits ==\n");
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[31];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_NOTIFY_PROPERTY_CHANGED notify = (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!create || !notify) { Fail("date interface"); return; }
+
+    HUNIT h = create(NULL, 0, 0, parent, 952, NULL, 20, 20, 200, 30, 1, 952, NULL, TRUE);
+    if (!h) { Fail("date create"); return; }
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    v.m_szText = (LPTSTR)"2024-02-29";
+    notify(h, 0, &v, NULL);                                // 日期
+
+    MDATA_INF args[2];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 952;
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[4]](&ret, 1, args);   // 不传位数
+    if (ret.m_int64 < 1700000000LL || ret.m_int64 >= 10000000000LL)
+        Fail("date timestamp default 10 digits");
+    INT64 ts10 = ret.m_int64;
+
+    ZeroMemory(args + 1, sizeof(args[1]));
+    args[1].m_int = 13;
+    args[1].m_dtDataType = SDT_INT;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[4]](&ret, 2, args);   // 13
+    if (ret.m_int64 != ts10 * 1000)
+        Fail("date timestamp 13 digits");
+
+    DestroyWindow((HWND)h);
+    Pump(30);
+    printf("  date timestamp ok\n");
 }
 
 static void TestPagePersist(PLIB_INFO li, HWND parent)
@@ -869,6 +935,7 @@ int main(int argc, char** argv)
     TestTabPages(li, parent);
     TestPagePersist(li, parent);
     TestCalendar(li, parent);
+    TestDateTimestamp(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);
