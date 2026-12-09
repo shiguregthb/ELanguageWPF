@@ -6352,20 +6352,45 @@ namespace ELanguageWPF
                     Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
                     bmp.UnlockBits(data);
 
-                    // 窗口内部（按窗口矩形）逐像素清透明：阴影/发光只留在窗口外。
-                    int frameRight = m + fw;
-                    int frameBottom = m + fh;
-                    for (int y = Math.Max(0, m); y < Math.Min(sh, frameBottom); y++)
+                    // 窗口内部（按窗口自身的圆角形状）逐像素清透明：
+                    // 阴影/发光沿圆角外侧走，四角不会多出方角，也不会留黑块。
+                    using (System.Drawing.Drawing2D.GraphicsPath frame =
+                           RoundedRectPath(m, m, fw, fh, radius))
                     {
-                        int row = y * data.Stride;
-                        for (int x = Math.Max(0, m); x < Math.Min(sw, frameRight); x++)
+                        for (int y = 0; y < sh; y++)
                         {
-                            int o = row + x * 4;
-                            pixels[o] = 0;
-                            pixels[o + 1] = 0;
-                            pixels[o + 2] = 0;
-                            pixels[o + 3] = 0;
+                            int row = y * data.Stride;
+                            for (int x = 0; x < sw; x++)
+                            {
+                                if (!frame.IsVisible(x + 0.5f, y + 0.5f))
+                                    continue;
+                                int o = row + x * 4;
+                                pixels[o] = 0;
+                                pixels[o + 1] = 0;
+                                pixels[o + 2] = 0;
+                                pixels[o + 3] = 0;
+                            }
                         }
+                    }
+
+                    if (Environment.GetEnvironmentVariable("ELWP_DEBUG_EFFECT_IMAGE") == "1")
+                    {
+                        try
+                        {
+                            using (System.Drawing.Bitmap dbg = new System.Drawing.Bitmap(sw, sh,
+                                       System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                            {
+                                System.Drawing.Rectangle dr = new System.Drawing.Rectangle(0, 0, sw, sh);
+                                System.Drawing.Imaging.BitmapData dd = dbg.LockBits(dr,
+                                    System.Drawing.Imaging.ImageLockMode.WriteOnly,
+                                    System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                                Marshal.Copy(pixels, 0, dd.Scan0, pixels.Length);
+                                dbg.UnlockBits(dd);
+                                dbg.Save(Path.Combine(Path.GetTempPath(), "ELWP-effect-debug.png"),
+                                         System.Drawing.Imaging.ImageFormat.Png);
+                            }
+                        }
+                        catch { }
                     }
 
                     BitmapSource src = BitmapSource.Create(sw, sh, 96, 96,
