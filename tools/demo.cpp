@@ -876,6 +876,8 @@ int main(int argc, char** argv)
         if (!design && g_unitCount >= 6)
         {
             SetIntProp(33, g_units[1], 0, (int)RGB(58, 110, 165));
+            SetBoolProp(33, g_units[1], 17, TRUE);              // 磨砂
+            SetIntProp(33, g_units[1], 18, 12);
             SetIntProp(33, g_units[2], 0, (int)RGB(244, 67, 54));
             SetIntProp(33, g_units[2], 1, 160);
             SetBoolProp(33, g_units[2], 2, TRUE);              // 显示透明度

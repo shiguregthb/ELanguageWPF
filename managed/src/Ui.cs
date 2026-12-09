@@ -72,7 +72,7 @@ namespace ELanguageWPF
             public DatePicker DateBox;
             public Calendar CalendarBox;
             public Action OpenPalette;
-            public Border PaletteBox;
+            public FrameworkElement PalettePanel;
             public Border PaletteBackdrop;
             public Border CompactFill;
             public TextBlock CompactHex;
@@ -2910,7 +2910,7 @@ namespace ELanguageWPF
             if (c == null) return;
             if (s_openPalette != null && s_openPalette != c)
                 CloseColorPalette(s_openPalette);
-            if (c.PaletteBox != null)
+            if (c.PalettePanel != null)
             {
                 CloseColorPalette(c);
                 return;
@@ -2922,8 +2922,19 @@ namespace ELanguageWPF
             if (anchor == null)
                 return;
 
+            // 打开面板前后记录 WPF 窗口位置：宿主/布局若挪了窗口，马上恢复。
+            IntPtr winHwnd = IntPtr.Zero;
+            RECT winBefore = new RECT();
+            bool hasWinRect = false;
+            if (owner.Win != null)
+            {
+                winHwnd = new WindowInteropHelper(owner.Win).Handle;
+                if (winHwnd != IntPtr.Zero)
+                    hasWinRect = NativeMethods.GetWindowRect(winHwnd, out winBefore);
+            }
+
             Border backdrop = new Border();
-            backdrop.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+            backdrop.Background = Brushes.Transparent;
             backdrop.Width = Math.Max(1, owner.Canvas.ActualWidth);
             backdrop.Height = Math.Max(1, owner.Canvas.ActualHeight);
             Canvas.SetLeft(backdrop, 0);
@@ -2933,19 +2944,35 @@ namespace ELanguageWPF
             owner.Canvas.Children.Add(backdrop);
 
             Border box = new Border();
-            box.Background = Brushes.White;
+            bool frosted = FrostOn(c);
+            Bridge.Log("palette frost=" + frosted + " labelFrost=" + c.Prop.LabelFrost + " blur=" + c.Prop.LabelFrostBlur);
+            box.Background = frosted ? Brushes.Transparent : Brushes.White;
             box.BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200));
             box.BorderThickness = new Thickness(1);
             box.CornerRadius = new CornerRadius(U(c, 6));
             box.Padding = new Thickness(U(c, 8));
-            box.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.25 };
+            box.Effect = frosted ? null : new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.25 };
             box.Child = BuildColorPanelContent(c, delegate { CloseColorPalette(c); },
                                                c.CompactFill, c.CompactHex);
-            Panel.SetZIndex(box, 1001);
-            owner.Canvas.Children.Add(box);
 
-            box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            Size want = box.DesiredSize;
+            Grid host = new Grid();
+            if (frosted)
+            {
+                Border glass = new Border();
+                glass.Background = new SolidColorBrush(Color.FromArgb(145, 255, 255, 255));
+                glass.CornerRadius = new CornerRadius(U(c, 6));
+                host.Children.Add(glass);
+            }
+            host.Children.Add(box);
+            if (frosted)
+                host.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.25 };
+
+            FrameworkElement panelEl = host;
+            Panel.SetZIndex(panelEl, 1001);
+            owner.Canvas.Children.Add(panelEl);
+
+            panelEl.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Size want = panelEl.DesiredSize;
             double left = Canvas.GetLeft(anchor);
             double top = Canvas.GetTop(anchor);
             if (double.IsNaN(left)) left = 0;
@@ -2963,12 +2990,41 @@ namespace ELanguageWPF
                 double above = top - want.Height - U(c, 4);
                 below = above >= 0 ? above : Math.Max(0, windowH - want.Height - U(c, 4));
             }
-            Canvas.SetLeft(box, left);
-            Canvas.SetTop(box, below);
+            Canvas.SetLeft(panelEl, left);
+            Canvas.SetTop(panelEl, below);
+            if (frosted)
+            {
+                owner.Canvas.UpdateLayout();
+                ApplyPanelFrost(c, owner, host);
+            }
 
-            c.PaletteBox = box;
+
+            c.PalettePanel = panelEl;
             c.PaletteBackdrop = backdrop;
             s_openPalette = c;
+
+            if (hasWinRect && winHwnd != IntPtr.Zero)
+            {
+                owner.Win.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
+                {
+                    try
+                    {
+                        RECT now;
+                        if (!NativeMethods.GetWindowRect(winHwnd, out now) ||
+                            (now.Left == winBefore.Left && now.Top == winBefore.Top &&
+                             now.Right == winBefore.Right && now.Bottom == winBefore.Bottom))
+                            return;
+                        NativeMethods.SetWindowPos(winHwnd, IntPtr.Zero, winBefore.Left, winBefore.Top,
+                            winBefore.Right - winBefore.Left, winBefore.Bottom - winBefore.Top,
+                            0x0004 | 0x0010);   // NOZORDER | NOACTIVATE
+                        Bridge.Log("palette: restored window rect");
+                    }
+                    catch (Exception ex)
+                    {
+                        Bridge.Log("palette restore: " + ex.Message);
+                    }
+                }));
+            }
         }
 
         private static void CloseColorPalette(Comp c)
@@ -2977,15 +3033,64 @@ namespace ELanguageWPF
             Comp owner;
             if (s_comps.TryGetValue(c.OwnerId, out owner) && owner.Canvas != null)
             {
-                if (c.PaletteBox != null)
-                    owner.Canvas.Children.Remove(c.PaletteBox);
+                if (c.PalettePanel != null)
+                    owner.Canvas.Children.Remove(c.PalettePanel);
                 if (c.PaletteBackdrop != null)
                     owner.Canvas.Children.Remove(c.PaletteBackdrop);
             }
-            c.PaletteBox = null;
+            c.PalettePanel = null;
             c.PaletteBackdrop = null;
             if (s_openPalette == c)
                 s_openPalette = null;
+        }
+        // 面板磨砂：把面板背后的窗口内容截取、模糊后垫在面板下面。
+        private static void ApplyPanelFrost(Comp c, Comp owner, Grid host)
+        {
+            try
+            {
+                if (owner == null || owner.Win == null || owner.Win.Content == null)
+                    return;
+                FrameworkElement content = owner.Win.Content as FrameworkElement;
+                if (content == null || host.ActualWidth < 1 || host.ActualHeight < 1)
+                    return;
+                Point p = host.TransformToAncestor(content).Transform(new Point(0, 0));
+                double w = host.ActualWidth;
+                double h = host.ActualHeight;
+                Visibility old = host.Visibility;
+                int pw = 0, ph = 0;
+                RenderTargetBitmap rtb = null;
+                try
+                {
+                    host.Visibility = Visibility.Hidden;
+                    content.UpdateLayout();
+                    pw = Math.Max(1, (int)Math.Ceiling(content.ActualWidth));
+                    ph = Math.Max(1, (int)Math.Ceiling(content.ActualHeight));
+                    rtb = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32);
+                    rtb.Render(content);
+                }
+                finally
+                {
+                    host.Visibility = old;
+                }
+                if (rtb == null) return;
+                int x = Math.Max(0, Math.Min(pw - 1, (int)Math.Round(p.X)));
+                int y = Math.Max(0, Math.Min(ph - 1, (int)Math.Round(p.Y)));
+                int cw = Math.Min((int)Math.Round(w), pw - x);
+                int ch = Math.Min((int)Math.Round(h), ph - y);
+                if (cw < 1 || ch < 1) return;
+                Image img = new Image();
+                img.Source = new CroppedBitmap(rtb, new Int32Rect(x, y, cw, ch));
+                img.Stretch = Stretch.Fill;
+                img.Width = w;
+                img.Height = h;
+                img.IsHitTestVisible = false;
+                img.Effect = new BlurEffect { Radius = U(c, Math.Max(1, c.Prop.LabelFrostBlur)) };
+                host.Children.Insert(0, img);
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("palette frost: " + ex.Message);
+            }
         }
 
 

@@ -102,6 +102,9 @@ namespace ELanguageWPF
         public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+        [DllImport("user32.dll")]
         public static extern IntPtr GetDC(IntPtr hwnd);
 
         [DllImport("user32.dll")]
