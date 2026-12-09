@@ -900,6 +900,42 @@ int main(int argc, char** argv)
             SetTextProp(36, g_units[2], 0, "列表模式 1\n列表模式 2\n列表模式 3");
             SetIntProp(36, g_units[2], 5, 0);
             SetTextProp(16, g_units[3], 0, "列表视图：详情 / 列表");
+
+            PLIB_DATA_TYPE_INFO vt = &g_lib->m_pDataType[36];
+            MDATA_INF vargs[4];
+            MDATA_INF vret;
+            ZeroMemory(vargs, sizeof(vargs));
+            vargs[0].m_unit.m_dwFormID = 1;
+            vargs[0].m_unit.m_dwUnitID = 2901;
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[10]](&vret, 1, vargs);   // 取列数
+            printf("view column count: %d\n", vret.m_int);
+
+            vargs[1].m_int = 3;
+            vargs[2].m_pText = (LPTSTR)"备注";
+            vargs[3].m_int = 100;
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[11]](&vret, 4, vargs);   // 插入列
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[14]](&vret, 2, vargs);   // 取列标题
+            printf("view column 3: %s\n", vret.m_pText ? vret.m_pText : "(null)");
+            if (vret.m_pText) free(vret.m_pText);
+
+            vargs[2].m_pText = (LPTSTR)"备注X";
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[12]](&vret, 3, vargs);   // 置列标题
+            vargs[2].m_pText = (LPTSTR)"备注";
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[12]](&vret, 3, vargs);
+
+            MDATA_INF iargs[3];
+            ZeroMemory(iargs, sizeof(iargs));
+            iargs[0].m_unit.m_dwFormID = 1;
+            iargs[0].m_unit.m_dwUnitID = 2901;
+            iargs[1].m_int = 0;
+            iargs[2].m_pText = (LPTSTR)"Alpha\t文本\t第一项\t备注A";
+            ZeroMemory(&vret, sizeof(vret));
+            g_lib->m_pCmdsFunc[vt->m_pnCmdsIndex[9]](&vret, 3, iargs);   // 置项目文本
         }
     }
     else if (listMode)

@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 172** · 库内组件 **37 类型 / 118 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 172** · 库内组件 **37 类型 / 124 命令** · 已安装到 `D:\Language-E\lib`
 >
 > GAF 支持范围、已知问题（嵌套 timeline / 蒙版 / 滤镜 / CAG / TLS）见 [gaf.md](gaf.md)。
 
@@ -57,7 +57,7 @@
 | B18 | `WPF颜色选择器` | 33 | 28 | 颜色改变 | 取颜色选择器句柄 / 取颜色 / 取色值 / 置颜色 / 打开调色板 | ✅ 完成（色环取色/自定义面板/屏幕取色/取色值/图标按钮/面板模式/透明度） |
 | B19 | `WPF等待动画` | 34 | 29 | — | 取等待动画句柄 / 开始动画 / 停止动画 / 取动画状态 | ✅ 完成（环形/圆点/脉冲、速度/线宽/半径/自动播放、GDI 回退） |
 | C01 | `WPF列表框` | 35 | 42 | 选择改变 | 取列表框句柄 / 取项目数 / 取选中项 / 置选中项 / 加项目 / 插入项目 / 删除项目 / 清空项目 / 取项目文本 / 置项目文本 | ✅ 完成（单选/多选、WPF ListBox、原生 LISTBOX、设计期 GDI） |
-| C02 | `WPF列表视图` | 36 | 43 | 选择改变 | 同列表框命令 | ✅ 完成（详情/列表、列定义、WPF ListView、原生回退） |
+| C02 | `WPF列表视图` | 36 | 43 | 选择改变 | 列表框命令 + 取列数 / 插入列 / 置列标题 / 删除列 / 取列标题 / 置列宽 | ✅ 完成（详情/列表、列管理、WPF ListView、原生回退） |
 
 未开始：B19 等待动画
 
@@ -80,11 +80,11 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 172（37 类型 / 118 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 172（37 类型 / 124 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 37 类型 / 118 命令 / 图标 1001–1037 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 37 类型 / 124 命令 / 图标 1001–1037 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、文本/复选/单选事件、日历命令与点击事件 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/对齐/标签/编辑框/日历/颜色选择器） |
@@ -186,7 +186,7 @@ E06 动画 · E07 变换
 | 2026-12-09 | build 169 | 取色面板改为**预抓图缓存**：窗口显示/尺寸变化/面板关闭后 120ms 空闲抓一张内容图，点击面板时直接裁缓存，点击时不再执行 `RenderTargetBitmap`；`PrintWindow` 对 layered WPF 窗口返回黑图，已放弃并保留 RTB 回退；仍保留面板先 Measure/定位再挂载 | `demo color` 日志 `palette cached=True`、无 restored rect；`fnetest`/`fnesim`/`smoke` PASS | 已安装 build 169 |
 | 2026-12-09 | build 170 | 新增 **B19 WPF等待动画**（kind 34，属性块 v35）：环形/圆点/脉冲三种样式、线宽/半径/速度/自动播放/前景色/透明背景/磨砂；WPF 用旋转/缩放动画，原生回退 GDI 每 33ms 重绘；命令 `取等待动画句柄`/`开始动画`/`停止动画`/`取动画状态`；图标 1035 | `demo loading`（WPF 三样式）、`loadingnative`/`loadingdesign`（GDI）、命令状态 0/1；`fnetest` 35/108、`fnesim`（含 TestLoading）、`smoke` PASS | 已安装 build 170 |
 | 2026-12-09 | build 171 | 新增 **C01 WPF列表框**（kind 35，属性块 v36）：项目/选中项/多选/滚动条/字体/颜色/磨砂；WPF ListBox 选中回传、原生 LISTBOX 子窗口、设计期 GDI；10 个成员命令；图标 1036 | `demo list`（单选/多选，选中项=1）、`listnative`/`listdesign`；`fnetest` 36/118、`fnesim`（含 TestListBox）、`smoke` PASS | 已安装 build 171 |
-| 2026-12-09 | build 172 | 新增 **C02 WPF列表视图**（kind 36，属性块 v37）：详情/列表、列定义/项目 TAB 分列、选中/多选；WPF `ListView` 自绘表头/单元格，原生回退标准 `LISTBOX`，设计期 GDI；命令与列表框共用；图标 1037 | `demo view`（详情/列表）、`viewnative`/`viewdesign`；`fnetest` 37/118、`fnesim`（含 TestListView）、`smoke` PASS | 已安装 build 172 |
+| 2026-12-09 | build 172 | 新增 **C02 WPF列表视图**（kind 36，属性块 v37）：详情/列表、列定义/项目 TAB 分列、选中/多选；WPF `ListView` 自绘表头/单元格，原生回退标准 `LISTBOX`，设计期 GDI；命令与列表框共用并增加 `取列数/插入列/置列标题/删除列/取列标题/置列宽`；图标 1037 | `demo view`（详情/列表 + 列命令）、`viewnative`/`viewdesign`；`fnetest` 37/124、`fnesim`（含 TestListView 列命令）、`smoke` PASS | 已安装 build 172 |
 
 ## 5. 当前待办（按顺序）
 

@@ -92,6 +92,12 @@ extern "C" void __cdecl Cmd_RemoveListItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ClearListItems(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetListItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetListItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetViewColumnCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_InsertViewColumn(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetViewColumnTitle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_RemoveViewColumn(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetViewColumnTitle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SetViewColumnWidth(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -1164,6 +1170,17 @@ static ARG_INFO s_indexTextArgs[] =
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
     { _WT("文本"), _WT("项目文本"), 0, 0, SDT_TEXT, 0, 0 },
 };
+static ARG_INFO s_viewInsertArgs[] =
+{
+    { _WT("索引"), _WT("插入位置（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("标题"), _WT("列标题"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("宽度"), _WT("列宽像素"), 0, 0, SDT_INT, 120, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_indexWidthArgs[] =
+{
+    { _WT("索引"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("宽度"), _WT("列宽像素"), 0, 0, SDT_INT, 120, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_indexBinArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1294,6 +1311,11 @@ static CMD_INFO s_cmds[] =
     { _WT("清空项目"), _WT("ClearListItems"), _WT("清空所有项目"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取项目文本"), _WT("GetListItem"), _WT("返回指定索引项目文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("置项目文本"), _WT("SetListItem"), _WT("设置指定索引项目文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
+    { _WT("取列数"), _WT("GetViewColumnCount"), _WT("返回列表视图列数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },    { _WT("插入列"), _WT("InsertViewColumn"), _WT("在指定位置插入一列"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 3, s_viewInsertArgs },
+    { _WT("置列标题"), _WT("SetViewColumnTitle"), _WT("设置指定列的标题"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexTextArgs },
+    { _WT("删除列"), _WT("RemoveViewColumn"), _WT("删除指定列"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取列标题"), _WT("GetViewColumnTitle"), _WT("返回指定列的标题"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("置列宽"), _WT("SetViewColumnWidth"), _WT("设置指定列的宽度"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexWidthArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1416,6 +1438,12 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ClearListItems,
     Cmd_GetListItem,
     Cmd_SetListItem,
+    Cmd_GetViewColumnCount,
+    Cmd_InsertViewColumn,
+    Cmd_SetViewColumnTitle,
+    Cmd_RemoveViewColumn,
+    Cmd_GetViewColumnTitle,
+    Cmd_SetViewColumnWidth,
 };
 
 static const char* const s_cmdNames[] =
@@ -1538,6 +1566,12 @@ static const char* const s_cmdNames[] =
     "Cmd_ClearListItems",
     "Cmd_GetListItem",
     "Cmd_SetListItem",
+    "Cmd_GetViewColumnCount",
+    "Cmd_InsertViewColumn",
+    "Cmd_SetViewColumnTitle",
+    "Cmd_RemoveViewColumn",
+    "Cmd_GetViewColumnTitle",
+    "Cmd_SetViewColumnWidth",
     NULL,
 };
 
@@ -1577,7 +1611,7 @@ static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
 static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
-static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
+static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1874,7 +1908,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示"),
-        10, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
+        16, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
         1, s_listEvents,
         43, s_viewProps,
         Interface_ListView,

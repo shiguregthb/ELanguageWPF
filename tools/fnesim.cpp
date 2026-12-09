@@ -667,11 +667,33 @@ static void TestListView(PLIB_INFO li, HWND parent)
     v.m_szText = (LPTSTR)"名称:80,说明:80";
     notify(h, 1, &v, NULL);
 
-    MDATA_INF args[1];
+    MDATA_INF args[4];
     MDATA_INF ret;
     ZeroMemory(args, sizeof(args));
     args[0].m_unit.m_dwFormID = 1;
     args[0].m_unit.m_dwUnitID = 957;
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[10]](&ret, 1, args);     // 取列数
+    if (ret.m_int != 2) Fail("listview column count");
+    args[1].m_int = 1;
+    args[2].m_pText = (LPTSTR)"Extra";
+    args[3].m_int = 80;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[11]](&ret, 4, args);     // 插入列
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[10]](&ret, 1, args);
+    if (ret.m_int != 3) Fail("listview insert column");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[14]](&ret, 2, args);     // 取列标题
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "Extra") != 0) Fail("listview column title");
+    if (ret.m_pText) free(ret.m_pText);
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[13]](&ret, 2, args);     // 删除列
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[10]](&ret, 1, args);
+    if (ret.m_int != 2) Fail("listview remove column");
+
     ZeroMemory(&ret, sizeof(ret));
     li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);
     if (ret.m_int != 2) Fail("listview count");
@@ -683,7 +705,6 @@ static void TestListView(PLIB_INFO li, HWND parent)
     DestroyWindow((HWND)h);
     Pump(30);
 }
-
 static void TestPagePersist(PLIB_INFO li, HWND parent)
 {
     printf("== page persistence ==\n");

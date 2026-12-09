@@ -2787,6 +2787,20 @@ namespace ELanguageWPF
             if (cols.Count == 0)
                 cols.Add(new KeyValuePair<string, double>("项目", 240));
 
+            // 列总宽超过组件宽度时按比例压缩，避免新增的列被裁到外面。
+            double scale = c.Scale <= 0 ? 1.0 : c.Scale;
+            double availW = Math.Max(40, (c.Rect.Right - c.Rect.Left) / scale -
+                                          U(c, Math.Max(0, c.Prop.Padding)) * 2);
+            double totalW = 0;
+            for (int i = 0; i < cols.Count; i++) totalW += cols[i].Value;
+            if (totalW > availW && totalW > 0)
+            {
+                double factor = availW / totalW;
+                for (int i = 0; i < cols.Count; i++)
+                    cols[i] = new KeyValuePair<string, double>(cols[i].Key,
+                        Math.Max(24, cols[i].Value * factor));
+            }
+
             bool details = c.Prop.ViewMode != 0;
             Grid root = new Grid();
             Border frame = new Border();

@@ -8406,7 +8406,7 @@ extern "C" void __cdecl Cmd_SetListSelected(PMDATA_INF pRet, INT nArgCount, PMDA
         SendMessageA(u->listHwnd, LB_SETCURSEL, index, 0);
         u->suppressEditEvent = FALSE;
     }
-    if (u->bridgeId) BridgeSetSync(u, P_LIST_SELECTED, index, "");
+    if (u->bridgeId) BridgeSet(u, P_LIST_SELECTED, index, "");
 }
 
 static void ListJoin(CUnit* u, char lines[][512], INT count)
@@ -8445,7 +8445,7 @@ static INT ListSplit(CUnit* u, char lines[][512], INT max)
 static void ListChanged(CUnit* u)
 {
     if (u->listHwnd) UpdateListChild(u);
-    if (u->bridgeId) BridgeSetSync(u, P_LIST_ITEMS, 0, u->prop.listItems);
+    if (u->bridgeId) BridgeSet(u, P_LIST_ITEMS, 0, u->prop.listItems);
 }
 
 extern "C" void __cdecl Cmd_AddListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
@@ -8532,6 +8532,157 @@ extern "C" void __cdecl Cmd_SetListItem(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     CopyApiText(lines[index], sizeof(lines[index]), pArgInf[2].m_pText ? pArgInf[2].m_pText : "");
     ListJoin(u, lines, count);
     ListChanged(u);
+}
+
+typedef struct
+{
+    char title[128];
+    int  width;
+} VIEWCOL;
+
+static INT ViewSplitCols(CUnit* u, VIEWCOL* cols, INT max)
+{
+    INT count = 0;
+    char copy[1024];
+    CopyUtf8(copy, sizeof(copy), u->prop.viewColumns);
+    char* part = copy;
+    while (part != NULL && *part != 0 && count < max)
+    {
+        char* next = part;
+        while (*next && *next != ',' && *next != ';' && *next != '\n') next++;
+        char sep = *next;
+        *next = 0;
+        while (*part == ' ' || *part == '\t') part++;
+        char* end = part + strlen(part);
+        while (end > part && (end[-1] == ' ' || end[-1] == '\t')) *--end = 0;
+        if (*part)
+        {
+            char* colon = strrchr(part, ':');
+            int width = 120;
+            if (colon != NULL)
+            {
+                *colon = 0;
+                width = atoi(colon + 1);
+            }
+            if (width < 24) width = 24;
+            if (width > 2000) width = 2000;
+            CopyApiText(cols[count].title, sizeof(cols[count].title), part);
+            cols[count].width = width;
+            count++;
+        }
+        part = (sep != 0) ? next + 1 : NULL;
+    }
+    return count;
+}
+
+static void ViewJoinCols(CUnit* u, VIEWCOL* cols, INT count)
+{
+    u->prop.viewColumns[0] = 0;
+    size_t pos = 0;
+    for (INT i = 0; i < count; i++)
+    {
+        char one[200];
+        sprintf_s(one, sizeof(one), "%s:%d", cols[i].title, cols[i].width);
+        size_t n = strlen(one);
+        if (pos + n + 2 >= sizeof(u->prop.viewColumns)) break;
+        if (i > 0) u->prop.viewColumns[pos++] = ',';
+        memcpy(u->prop.viewColumns + pos, one, n);
+        pos += n;
+        u->prop.viewColumns[pos] = 0;
+    }
+    if (u->bridgeId)
+        BridgeSet(u, P_VIEW_COLUMNS, 0, u->prop.viewColumns);
+    InvalidateRect(u->hwnd, NULL, TRUE);
+}
+
+extern "C" void __cdecl Cmd_GetViewColumnCount(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    VIEWCOL cols[128];
+    INT count = (u && u->kind == K_LISTVIEW) ? ViewSplitCols(u, cols, 128) : 0;
+    pRet->m_int = count;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_InsertViewColumn(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 3) return;
+    VIEWCOL cols[128];
+    INT count = ViewSplitCols(u, cols, 128);
+    INT index = pArgInf[1].m_int;
+    if (index < 0) index = 0;
+    if (index > count) index = count;
+    if (count >= 128) return;
+    for (INT i = count; i > index; i--)
+        cols[i] = cols[i - 1];
+    CopyApiText(cols[index].title, sizeof(cols[index].title),
+                pArgInf[2].m_pText ? pArgInf[2].m_pText : "");
+    cols[index].width = (nArgCount > 3) ? pArgInf[3].m_int : 120;
+    if (cols[index].width < 24) cols[index].width = 24;
+    ViewJoinCols(u, cols, count + 1);
+}
+
+extern "C" void __cdecl Cmd_SetViewColumnTitle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 3) return;
+    VIEWCOL cols[128];
+    INT count = ViewSplitCols(u, cols, 128);
+    INT index = pArgInf[1].m_int;
+    if (index < 0 || index >= count) return;
+    CopyApiText(cols[index].title, sizeof(cols[index].title),
+                pArgInf[2].m_pText ? pArgInf[2].m_pText : "");
+    ViewJoinCols(u, cols, count);
+}
+
+extern "C" void __cdecl Cmd_RemoveViewColumn(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 2) return;
+    VIEWCOL cols[128];
+    INT count = ViewSplitCols(u, cols, 128);
+    INT index = pArgInf[1].m_int;
+    if (index < 0 || index >= count) return;
+    for (INT i = index; i < count - 1; i++)
+        cols[i] = cols[i + 1];
+    ViewJoinCols(u, cols, count - 1);
+}
+
+extern "C" void __cdecl Cmd_GetViewColumnTitle(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    char title[128] = { 0 };
+    if (u && u->kind == K_LISTVIEW)
+    {
+        VIEWCOL cols[128];
+        INT count = ViewSplitCols(u, cols, 128);
+        INT index = (nArgCount > 1) ? pArgInf[1].m_int : 0;
+        if (index >= 0 && index < count)
+            CopyGbk(title, sizeof(title), cols[index].title);
+    }
+    pRet->m_pText = CloneGbkText(title);
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+extern "C" void __cdecl Cmd_SetViewColumnWidth(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u == NULL || u->kind != K_LISTVIEW || nArgCount < 3) return;
+    VIEWCOL cols[128];
+    INT count = ViewSplitCols(u, cols, 128);
+    INT index = pArgInf[1].m_int;
+    if (index < 0 || index >= count) return;
+    int width = pArgInf[2].m_int;
+    if (width < 24) width = 24;
+    if (width > 2000) width = 2000;
+    cols[index].width = width;
+    ViewJoinCols(u, cols, count);
 }
 
 BOOL WINAPI DllMain(HINSTANCE hInst, DWORD reason, LPVOID reserved)
