@@ -679,6 +679,12 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.trayIcon, sizeof(u->prop.trayIcon));
     ClampText(u->prop.trayTip, sizeof(u->prop.trayTip));
     ClampText(u->prop.trayMenu, sizeof(u->prop.trayMenu));
+    u->prop.toolShowText = u->prop.toolShowText ? 1 : 0;
+    u->prop.toolOrient = u->prop.toolOrient ? 1 : 0;
+    if (u->prop.toolIconSize < 8) u->prop.toolIconSize = 8;
+    if (u->prop.toolIconSize > 64) u->prop.toolIconSize = 64;
+    if (u->prop.toolSpacing < 0) u->prop.toolSpacing = 0;
+    if (u->prop.toolSpacing > 64) u->prop.toolSpacing = 64;
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1217,6 +1223,21 @@ static void SetDefaults(CUnit* u, INT kind)
         CopyGbk(u->prop.trayIcon, sizeof(u->prop.trayIcon), "");
         CopyGbk(u->prop.trayTip, sizeof(u->prop.trayTip), "托盘图标");
         CopyGbk(u->prop.trayMenu, sizeof(u->prop.trayMenu), "显示\n退出");
+        break;
+    case K_TOOLBAR:
+        u->prop.bg = RGB(247, 247, 247);
+        u->prop.fg = RGB(31, 31, 31);
+        u->prop.border = RGB(224, 224, 224);
+        u->prop.radius = 4;
+        u->prop.padding = 4;
+        u->prop.fontSize = 13;
+        u->prop.labelBorderless = 0;
+        u->prop.labelBorderWidth = 1;
+        u->prop.toolIconSize = 16;
+        u->prop.toolShowText = 1;
+        u->prop.toolOrient = 0;
+        u->prop.toolSpacing = 4;
+        CopyGbk(u->prop.text, sizeof(u->prop.text), "新建\n打开\n-\n设置");
         break;
     }
     ClampProps(u);
@@ -2312,6 +2333,40 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 3: return P_TRAY_VISIBLE;
         }
         break;
+    case K_TOOLBAR:
+        switch (idx)
+        {
+        case 0: return P_TEXT;
+        case 1: return P_TOOL_ICON_SIZE;
+        case 2: return P_TOOL_SHOWTEXT;
+        case 3: return P_TOOL_ORIENT;
+        case 4: return P_TOOL_SPACING;
+        case 5: return P_FONT_NAME;
+        case 6: return P_FONTSIZE;
+        case 7: return P_FONT_BOLD;
+        case 8: return P_FONT_ITALIC;
+        case 9: return P_FONT_UNDERLINE;
+        case 10: return P_TEXT_ALIGN;
+        case 11: return P_FG;
+        case 12: return P_BG;
+        case 13: return P_BORDER;
+        case 14: return P_RADIUS;
+        case 15: return P_PADDING;
+        case 16: return P_MENU_OPACITY;
+        case 17: return P_DPI_SCALE;
+        case 18: return P_LABEL_BORDERLESS;
+        case 19: return P_BORDER_WIDTH;
+        case 20: return P_TRANSPARENT_BG;
+        case 21: return P_LABEL_FROST;
+        case 22: return P_FROST_BLUR;
+        case 23: return P_GRID_ROW;
+        case 24: return P_GRID_COL;
+        case 25: return P_GRID_ROWSPAN;
+        case 26: return P_GRID_COLSPAN;
+        case 27: return P_DOCK_EDGE;
+        case 28: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2499,6 +2554,10 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TRAY_TIP:       v->m_szText = u->prop.trayTip; return TRUE;
     case P_TRAY_MENU:      v->m_szText = u->prop.trayMenu; return TRUE;
     case P_TRAY_VISIBLE:   v->m_bool = u->prop.trayVisible ? TRUE : FALSE; return TRUE;
+    case P_TOOL_ICON_SIZE: v->m_int = u->prop.toolIconSize; return TRUE;
+    case P_TOOL_SHOWTEXT:  v->m_bool = u->prop.toolShowText ? TRUE : FALSE; return TRUE;
+    case P_TOOL_ORIENT:    v->m_int = u->prop.toolOrient; return TRUE;
+    case P_TOOL_SPACING:   v->m_int = u->prop.toolSpacing; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4370,6 +4429,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         ival = u->prop.trayVisible;
         if (u->kind == K_TRAY) TrayApply(u);
         break;
+    case P_TOOL_ICON_SIZE: u->prop.toolIconSize = v->m_int; ival = u->prop.toolIconSize; break;
+    case P_TOOL_SHOWTEXT:  u->prop.toolShowText = v->m_bool ? 1 : 0; ival = u->prop.toolShowText; break;
+    case P_TOOL_ORIENT:    u->prop.toolOrient = v->m_int ? 1 : 0; ival = u->prop.toolOrient; break;
+    case P_TOOL_SPACING:   u->prop.toolSpacing = v->m_int; ival = u->prop.toolSpacing; break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -5405,6 +5468,19 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->kind == K_TRAY && PointIn(hwnd, x, y))
             {
                 FireEvent(u, 0, 0, NULL, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_TOOLBAR && PointIn(hwnd, x, y))
+            {
+                INT idx = ToolbarHitTest(u, x, y);
+                if (idx >= 0)
+                {
+                    char text[512] = { 0 };
+                    ToolbarItemText(u, idx, text, sizeof(text));
+                    INT a[1] = { idx };
+                    FireEvent(u, 0, 1, a, text);
+                }
                 return 0;
             }
 
@@ -6564,6 +6640,12 @@ static HUNIT WINAPI Create_Tray(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle
     return CreateUnitCommon(K_TRAY, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Toolbar(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TOOLBAR, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6788,6 +6870,8 @@ static INT WINAPI Receiver_Notify(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 64); }
 static INT WINAPI Receiver_Tray(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 80, 24); }
+static INT WINAPI Receiver_Toolbar(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 360, 36); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6897,6 +6981,8 @@ PFN_INTERFACE WINAPI Interface_Notify(INT no)
 { return MakeInterface(no, Create_Notify, (PFN_INTERFACE)Receiver_Notify); }
 PFN_INTERFACE WINAPI Interface_Tray(INT no)
 { return MakeInterface(no, Create_Tray, (PFN_INTERFACE)Receiver_Tray); }
+PFN_INTERFACE WINAPI Interface_Toolbar(INT no)
+{ return MakeInterface(no, Create_Toolbar, (PFN_INTERFACE)Receiver_Toolbar); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

@@ -726,6 +726,7 @@ namespace ELanguageWPF
                 case Const.K_PAGER: el = WithEffect(BuildPager(c), c); break;
                 case Const.K_STATUS: el = WithEffect(BuildStatusBar(c), c); break;
                 case Const.K_NOTIFY: el = WithEffect(BuildNotify(c), c); break;
+                case Const.K_TOOLBAR: el = WithEffect(BuildToolbar(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3427,6 +3428,149 @@ namespace ELanguageWPF
             return root;
         }
 
+        private static FrameworkElement BuildToolbar(Comp c)
+        {
+            Color bg = ColorOf(c.Prop.Bg);
+            Color fg = ColorOf(c.Prop.Fg);
+            Color bd = ColorOf(c.Prop.Border);
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.MenuOpacity)) / 100.0;
+
+            Border frame = new Border();
+            frame.Background = c.Prop.LabelTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), bg.R, bg.G, bg.B));
+            frame.BorderBrush = new SolidColorBrush(bd);
+            frame.BorderThickness = c.Prop.LabelBorderless != 0
+                ? new Thickness(0)
+                : new Thickness(U(c, Math.Max(1, c.Prop.LabelBorderWidth)));
+            frame.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+            frame.Padding = new Thickness(U(c, Math.Max(0, c.Prop.Padding)));
+            frame.ClipToBounds = true;
+
+            bool vertical = c.Prop.ToolOrient != 0;
+            StackPanel panel = new StackPanel();
+            panel.Orientation = vertical ? Orientation.Vertical : Orientation.Horizontal;
+            panel.VerticalAlignment = vertical ? VerticalAlignment.Top : VerticalAlignment.Center;
+            frame.Child = panel;
+
+            List<MenuEntry> entries = ParseMenuTree(Text.FromBytes(c.Prop.Text));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                int index = i;
+                MenuEntry entry = entries[i];
+                double spacing = U(c, Math.Max(0, c.Prop.ToolSpacing));
+                if (!vertical)
+                    spacing = 0;
+
+                if (entry.IsSeparator)
+                {
+                    Border sep = new Border();
+                    if (vertical)
+                    {
+                        sep.Height = U(c, 1);
+                        sep.HorizontalAlignment = HorizontalAlignment.Stretch;
+                        sep.Margin = new Thickness(0, spacing, 0, spacing);
+                    }
+                    else
+                    {
+                        sep.Width = U(c, 1);
+                        sep.VerticalAlignment = VerticalAlignment.Stretch;
+                        sep.Margin = new Thickness(spacing, 0, spacing, 0);
+                    }
+                    sep.Background = new SolidColorBrush(Mix(bd, bg, 0.4));
+                    panel.Children.Add(sep);
+                    continue;
+                }
+
+                Border button = new Border();
+                button.Padding = new Thickness(U(c, 8), U(c, 4), U(c, 8), U(c, 4));
+                button.Margin = vertical
+                    ? new Thickness(0, 0, 0, spacing)
+                    : new Thickness(0, 0, U(c, Math.Max(0, c.Prop.ToolSpacing)), 0);
+                button.CornerRadius = new CornerRadius(U(c, Math.Max(0, c.Prop.Radius)));
+                button.Background = Brushes.Transparent;
+                button.Cursor = entry.Enabled ? Cursors.Hand : Cursors.Arrow;
+                button.ToolTip = entry.Text;
+                if (!entry.Enabled)
+                    button.Opacity = 0.45;
+
+                StackPanel content = new StackPanel();
+                content.Orientation = vertical ? Orientation.Horizontal : Orientation.Vertical;
+                content.HorizontalAlignment = HorizontalAlignment.Center;
+                content.VerticalAlignment = VerticalAlignment.Center;
+
+                if (!string.IsNullOrEmpty(entry.IconPath))
+                {
+                    Border icon = new Border();
+                    double size = U(c, Math.Max(8, c.Prop.ToolIconSize));
+                    icon.Width = size;
+                    icon.Height = size;
+                    icon.Margin = vertical ? new Thickness(0, 0, U(c, 6), 0) : new Thickness(0, 0, 0, U(c, 2));
+                    icon.Background = LoadImageBrush(entry.IconPath, 1);
+                    content.Children.Add(icon);
+                }
+
+                if (c.Prop.ToolShowText != 0 || string.IsNullOrEmpty(entry.IconPath))
+                {
+                    StackPanel textLine = new StackPanel();
+                    textLine.Orientation = Orientation.Horizontal;
+                    textLine.HorizontalAlignment = HorizontalAlignment.Center;
+
+                    if (entry.Checked)
+                    {
+                        TextBlock check = new TextBlock();
+                        check.Text = "\u2713";
+                        check.FontFamily = UiFont;
+                        check.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                        check.Foreground = new SolidColorBrush(fg);
+                        check.VerticalAlignment = VerticalAlignment.Center;
+                        check.Margin = new Thickness(0, 0, U(c, 3), 0);
+                        textLine.Children.Add(check);
+                    }
+
+                    TextBlock text = new TextBlock();
+                    text.Text = entry.Text;
+                    text.FontFamily = UiFont;
+                    text.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                    ApplyTextFont(c, text, U(c, Math.Max(6, c.Prop.FontSize)));
+                    text.Foreground = new SolidColorBrush(entry.Enabled ? fg : Mix(fg, bg, 55));
+                    text.VerticalAlignment = VerticalAlignment.Center;
+                    text.HorizontalAlignment = HorizontalAlignment.Center;
+                    textLine.Children.Add(text);
+                    content.Children.Add(textLine);
+                }
+                else if (entry.Checked)
+                {
+                    TextBlock check = new TextBlock();
+                    check.Text = "\u2713";
+                    check.FontFamily = UiFont;
+                    check.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
+                    check.Foreground = new SolidColorBrush(fg);
+                    check.HorizontalAlignment = HorizontalAlignment.Center;
+                    content.Children.Add(check);
+                }
+
+                button.Child = content;
+                if (entry.Enabled)
+                {
+                    button.MouseEnter += delegate
+                    {
+                        button.Background = new SolidColorBrush(Color.FromRgb(229, 241, 251));
+                    };
+                    button.MouseLeave += delegate { button.Background = Brushes.Transparent; };
+                }
+                string itemText = entry.Text;
+                button.MouseLeftButtonUp += delegate
+                {
+                    if (!entry.Enabled)
+                        return;
+                    Raise(c.Id, Const.EV_MENU, index, itemText);
+                };
+                panel.Children.Add(button);
+            }
+            return frame;
+        }
+
         private static FrameworkElement BuildNotify(Comp c)
         {
             Color bg = ColorOf(c.Prop.Bg);
@@ -6054,6 +6198,10 @@ namespace ELanguageWPF
                 case Const.P_NOTIFY_ICON:    CopyString(ref c.Prop.NotifyIcon, text); break;
                 case Const.P_NOTIFY_CLOSABLE:c.Prop.NotifyClosable = cmd.IntValue; break;
                 case Const.P_NOTIFY_AUTOCLOSE: c.Prop.NotifyAutoClose = cmd.IntValue; break;
+                case Const.P_TOOL_ICON_SIZE: c.Prop.ToolIconSize = cmd.IntValue; break;
+                case Const.P_TOOL_SHOWTEXT:  c.Prop.ToolShowText = cmd.IntValue; break;
+                case Const.P_TOOL_ORIENT:    c.Prop.ToolOrient = cmd.IntValue; break;
+                case Const.P_TOOL_SPACING:   c.Prop.ToolSpacing = cmd.IntValue; break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;

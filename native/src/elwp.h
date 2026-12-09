@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 45
+#define ELWP_BLOB_VERSION 46
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        188
+#define ELWP_BUILD        189
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -76,7 +76,8 @@ enum ELWP_KIND
     K_DATASET = 41,
     K_STATUS = 42,
     K_NOTIFY = 43,
-    K_TRAY = 44
+    K_TRAY = 44,
+    K_TOOLBAR = 45
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -308,7 +309,12 @@ enum ELWP_PROP
     P_TRAY_ICON         = 206,   // 图标文件（ICO/BMP）
     P_TRAY_TIP          = 207,   // 提示文字
     P_TRAY_MENU         = 208,   // 右键菜单项（一行一个）
-    P_TRAY_VISIBLE      = 209    // 是否显示托盘图标
+    P_TRAY_VISIBLE      = 209,   // 是否显示托盘图标
+    // v46：工具栏（D04）
+    P_TOOL_ICON_SIZE    = 210,   // 图标像素（16/24/32）
+    P_TOOL_SHOWTEXT     = 211,   // 是否显示文字
+    P_TOOL_ORIENT       = 212,   // 0 水平 / 1 垂直
+    P_TOOL_SPACING      = 213    // 项目间距
 };
 
 enum ELWP_EFFECT
@@ -590,6 +596,12 @@ struct UnitBlob
     char     trayTip[128];      // 提示文字
     char     trayMenu[512];     // 右键菜单项
     INT      trayVisible;       // 是否显示托盘图标
+
+    // ---- v46：工具栏（D04） ----
+    INT      toolIconSize;      // 图标像素
+    INT      toolShowText;      // 是否显示文字
+    INT      toolOrient;        // 0 水平 / 1 垂直
+    INT      toolSpacing;       // 项目间距
 };
 #pragma pack(pop)
 
@@ -822,6 +834,8 @@ void TrayApply(CUnit* u);
 void TrayRemove(CUnit* u);
 void TrayOnCallback(CUnit* u, LPARAM lParam);
 void TrayShowMenu(CUnit* u);
+INT  ToolbarHitTest(CUnit* u, INT x, INT y);
+BOOL ToolbarItemText(CUnit* u, INT index, char* out, size_t cap);
 INT  DataSetRowCount(CUnit* u);
 BOOL DataSetRowLine(CUnit* u, INT index, char* out, size_t cap);
 
@@ -887,4 +901,5 @@ PFN_INTERFACE WINAPI Interface_DataSet(INT no);
 PFN_INTERFACE WINAPI Interface_Status(INT no);
 PFN_INTERFACE WINAPI Interface_Notify(INT no);
 PFN_INTERFACE WINAPI Interface_Tray(INT no);
+PFN_INTERFACE WINAPI Interface_Toolbar(INT no);
 

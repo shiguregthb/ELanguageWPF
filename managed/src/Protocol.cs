@@ -435,6 +435,12 @@ namespace ELanguageWPF
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
         public byte[] TrayMenu;
         public int TrayVisible;
+
+        // v46：工具栏（D04）
+        public int ToolIconSize;
+        public int ToolShowText;
+        public int ToolOrient;
+        public int ToolSpacing;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -548,6 +554,7 @@ namespace ELanguageWPF
         public const int K_STATUS = 42;
         public const int K_NOTIFY = 43;
         public const int K_TRAY = 44;
+        public const int K_TOOLBAR = 45;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -753,6 +760,10 @@ namespace ELanguageWPF
         public const int P_TRAY_TIP = 207;
         public const int P_TRAY_MENU = 208;
         public const int P_TRAY_VISIBLE = 209;
+        public const int P_TOOL_ICON_SIZE = 210;
+        public const int P_TOOL_SHOWTEXT = 211;
+        public const int P_TOOL_ORIENT = 212;
+        public const int P_TOOL_SPACING = 213;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

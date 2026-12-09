@@ -265,6 +265,7 @@ int main(int argc, char** argv)
     BOOL contextMode = (lstrcmpA(mode, "context") == 0);
     BOOL statusMode = (lstrcmpA(mode, "status") == 0);
     BOOL notifyMode = (lstrcmpA(mode, "notify") == 0);
+    BOOL toolbarMode = (lstrcmpA(mode, "toolbar") == 0);
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
@@ -1882,6 +1883,10 @@ int main(int argc, char** argv)
         {
             Make(43, host, 60, 100, 380, 90, 106, design);  // 通知条
         }
+        else if (toolbarMode)
+        {
+            Make(45, host, 60, 100, 420, 54, 107, design);  // 工具栏
+        }
         else if (contextMode)
         {
             Make(2, host, 120, 180, 180, 48, 104, design);  // 右键目标按钮
@@ -1950,6 +1955,17 @@ int main(int argc, char** argv)
         SetIntProp(43, g_units[1], 7, 14);                        // 字号
         SetIntProp(43, g_units[1], 12, (int)RGB(31, 31, 31));     // 前景色
         SetIntProp(43, g_units[1], 13, (int)RGB(255, 255, 255));  // 背景色
+    }
+
+    if (toolbarMode && !design && g_unitCount >= 2)
+    {
+        SetTextProp(45, g_units[1], 0,
+                    "新建\n*打开\n#删除\n-\n@native\\res\\icon_menu.bmp|设置");
+        SetIntProp(45, g_units[1], 1, 20);        // 图标大小
+        SetBoolProp(45, g_units[1], 2, TRUE);     // 显示文字
+        SetIntProp(45, g_units[1], 3, 0);         // 水平
+        SetIntProp(45, g_units[1], 4, 6);         // 间距
+        SetIntProp(45, g_units[1], 6, 13);        // 字号
     }
 
     if (contextMode && !design && g_unitCount >= 3)
@@ -2203,7 +2219,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode && !toolbarMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2326,6 +2342,7 @@ int main(int argc, char** argv)
                        menuTitleMode ? "demo-menutitle.bmp" :
                        statusMode ? "demo-status.bmp" :
                        notifyMode ? "demo-notify.bmp" :
+                       toolbarMode ? "demo-toolbar.bmp" :
                        contextMode ? "demo-context.bmp" :
                        menuOpenMode ? "demo-menuopen.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";

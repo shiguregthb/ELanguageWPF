@@ -910,6 +910,193 @@ static void PaintNotify(CUnit* u, HDC dc, const RECT& rc)
     }
 }
 
+#define TOOLBAR_MAX_ITEMS 32
+
+static INT ToolbarParse(CUnit* u, char texts[TOOLBAR_MAX_ITEMS][128],
+                        BOOL checked[TOOLBAR_MAX_ITEMS],
+                        BOOL enabled[TOOLBAR_MAX_ITEMS],
+                        BOOL sep[TOOLBAR_MAX_ITEMS])
+{
+    if (u == NULL)
+        return 0;
+    char copy[4096] = { 0 };
+    CopyApiText(copy, sizeof(copy), u->prop.text);
+    INT count = 0;
+    char* line = copy;
+    while (line != NULL && *line && count < TOOLBAR_MAX_ITEMS)
+    {
+        char* next = strchr(line, '\n');
+        if (next != NULL) *next = 0;
+        Trim(line);
+        if (line[0] == 0)
+        {
+            line = next ? next + 1 : NULL;
+            continue;
+        }
+
+        sep[count] = FALSE;
+        checked[count] = FALSE;
+        enabled[count] = TRUE;
+        texts[count][0] = 0;
+
+        if (strcmp(line, "-") == 0 || strcmp(line, "--") == 0)
+        {
+            sep[count] = TRUE;
+        }
+        else
+        {
+            char* item = line;
+            while (*item == '*' || *item == '#')
+            {
+                if (*item == '*') checked[count] = TRUE;
+                if (*item == '#') enabled[count] = FALSE;
+                item++;
+            }
+            if (*item == '@')
+            {
+                char* bar = strchr(item, '|');
+                if (bar != NULL && bar[1] != 0)
+                    item = bar + 1;
+            }
+            lstrcpynA(texts[count], item, 128);
+        }
+        count++;
+        line = next ? next + 1 : NULL;
+    }
+    return count;
+}
+
+BOOL ToolbarItemText(CUnit* u, INT index, char* out, size_t cap)
+{
+    if (out == NULL || cap == 0)
+        return FALSE;
+    out[0] = 0;
+    char texts[TOOLBAR_MAX_ITEMS][128];
+    BOOL checked[TOOLBAR_MAX_ITEMS], enabled[TOOLBAR_MAX_ITEMS], sep[TOOLBAR_MAX_ITEMS];
+    ZeroMemory(texts, sizeof(texts));
+    INT n = ToolbarParse(u, texts, checked, enabled, sep);
+    if (index < 0 || index >= n)
+        return FALSE;
+    lstrcpynA(out, texts[index], (int)cap);
+    return TRUE;
+}
+
+static INT ToolbarLayout(CUnit* u, HDC dc, RECT rects[TOOLBAR_MAX_ITEMS],
+                         char texts[TOOLBAR_MAX_ITEMS][128],
+                         BOOL enabled[TOOLBAR_MAX_ITEMS],
+                         BOOL sep[TOOLBAR_MAX_ITEMS])
+{
+    BOOL checked[TOOLBAR_MAX_ITEMS];
+    ZeroMemory(texts, sizeof(char) * TOOLBAR_MAX_ITEMS * 128);
+    INT n = ToolbarParse(u, texts, checked, enabled, sep);
+    if (n <= 0) return 0;
+
+    RECT rc;
+    GetClientRect(u->hwnd, &rc);
+    INT pad = u->prop.padding > 0 ? u->prop.padding : 0;
+    INT space = u->prop.toolSpacing;
+    HFONT font = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    HGDIOBJ old = SelectObject(dc, font);
+
+    INT x = rc.left + pad;
+    INT y = rc.top + pad;
+    for (INT i = 0; i < n; i++)
+    {
+        INT w, h;
+        if (sep[i])
+        {
+            w = u->prop.toolOrient ? rc.right - rc.left - pad * 2 : 8;
+            h = u->prop.toolOrient ? 8 : rc.bottom - rc.top - pad * 2;
+        }
+        else
+        {
+            SIZE sz = { 0, 0 };
+            WCHAR wide[128] = { 0 };
+            MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, texts[i], -1, wide, 128);
+            GetTextExtentPoint32W(dc, wide, (int)wcslen(wide), &sz);
+            w = sz.cx + 16;
+            h = u->prop.fontSize + 14;
+        }
+        rects[i].left = x;
+        rects[i].top = y;
+        rects[i].right = x + w;
+        rects[i].bottom = y + h;
+
+        if (u->prop.toolOrient)
+            y += h + space;
+        else
+            x += w + space;
+    }
+
+    SelectObject(dc, old);
+    DeleteObject(font);
+    return n;
+}
+
+INT ToolbarHitTest(CUnit* u, INT x, INT y)
+{
+    if (u == NULL || u->kind != K_TOOLBAR)
+        return -1;
+    HDC dc = GetDC(u->hwnd);
+    if (dc == NULL) return -1;
+    RECT rects[TOOLBAR_MAX_ITEMS];
+    char texts[TOOLBAR_MAX_ITEMS][128];
+    BOOL enabled[TOOLBAR_MAX_ITEMS], sep[TOOLBAR_MAX_ITEMS];
+    INT n = ToolbarLayout(u, dc, rects, texts, enabled, sep);
+    ReleaseDC(u->hwnd, dc);
+    for (INT i = 0; i < n; i++)
+    {
+        if (sep[i] || !enabled[i]) continue;
+        if (x >= rects[i].left && x < rects[i].right &&
+            y >= rects[i].top && y < rects[i].bottom)
+            return i;
+    }
+    return -1;
+}
+
+static void PaintToolbar(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+
+    RECT rects[TOOLBAR_MAX_ITEMS];
+    char texts[TOOLBAR_MAX_ITEMS][128];
+    BOOL enabled[TOOLBAR_MAX_ITEMS], sep[TOOLBAR_MAX_ITEMS];
+    INT n = ToolbarLayout(u, dc, rects, texts, enabled, sep);
+    if (n <= 0) return;
+
+    HFONT font = MakeFont(u->prop.fontSize, u->prop.fontBold);
+    HGDIOBJ old = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT);
+
+    for (INT i = 0; i < n; i++)
+    {
+        if (sep[i])
+        {
+            if (u->prop.toolOrient)
+            {
+                MoveToEx(dc, rects[i].left, (rects[i].top + rects[i].bottom) / 2, NULL);
+                LineTo(dc, rects[i].right, (rects[i].top + rects[i].bottom) / 2);
+            }
+            else
+            {
+                MoveToEx(dc, (rects[i].left + rects[i].right) / 2, rects[i].top, NULL);
+                LineTo(dc, (rects[i].left + rects[i].right) / 2, rects[i].bottom);
+            }
+            continue;
+        }
+
+        SetTextColor(dc, enabled[i] ? u->prop.fg : MixColor(u->prop.fg, u->prop.bg, 55));
+        WCHAR wide[256] = { 0 };
+        if (u->prop.toolShowText)
+            MultiByteToWideChar(g_utf8Mode ? CP_UTF8 : 936, 0, texts[i], -1, wide, 256);
+        RECT tr = rects[i];
+        DrawTextW(dc, wide, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+
+    SelectObject(dc, old);
+    DeleteObject(font);
+}
+
 static void PaintMenu(CUnit* u, HDC dc, const RECT& rc)
 {
     if (u != NULL && u->prop.menuMode != 0)
@@ -1733,6 +1920,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_MENU:   PaintMenu(u, dc, rc); break;
     case K_STATUS: PaintStatusBar(u, dc, rc); break;
     case K_NOTIFY: PaintNotify(u, dc, rc); break;
+    case K_TOOLBAR: PaintToolbar(u, dc, rc); break;
     case K_GRID:
     case K_STACK:
     case K_DOCK:

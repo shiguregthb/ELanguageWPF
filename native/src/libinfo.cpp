@@ -163,6 +163,9 @@ extern "C" void __cdecl Cmd_TraySetIcon(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TraySetTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TraySetMenu(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TrayPopup(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ToolbarHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ToolbarCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ToolbarItem(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -818,6 +821,29 @@ static UNIT_PROPERTY s_trayProps[] =
     { _WT("显示"),     _WT("visible"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL }
 };
 
+static UNIT_PROPERTY s_toolbarProps[] =
+{
+    FIXED_PROPS,
+    { _WT("项目"),     _WT("items"),     _WT("一行一个；支持 * 勾选 / # 禁用 / - 分隔线 / @图标|文字"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("图标大小"), _WT("iconSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示文字"), _WT("showText"),  NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("方向"),     _WT("orientation"), _WT("0=水平 1=垂直"), UD_PICK_INT, _PROP_OS(OS_ALL), s_orientPick },
+    { _WT("间距"),     _WT("spacing"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("字体"),     _WT("fontName"),  NULL, UD_TEXT,  _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),  _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("粗体"),     _WT("bold"),      NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("斜体"),     _WT("italic"),    NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("下划线"),   _WT("underline"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("文本对齐"), _WT("textAlign"), _WT("左/中/右"), UD_PICK_INT, _PROP_OS(OS_ALL), s_alignPick },
+    { _WT("前景色"),   _WT("foreColor"), NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    LAYOUT_SKIN_PROPS,
+    { _WT("无边框"),   _WT("borderless"), NULL, UD_BOOL,  _PROP_OS(OS_ALL), NULL },
+    { _WT("边框粗细"), _WT("borderWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    FROST_PROPS,
+    ATTACHED_LAYOUT_PROPS
+};
+
 static UNIT_PROPERTY s_notifyProps[] =
 {
     FIXED_PROPS,
@@ -1222,6 +1248,10 @@ static EVENT_INFO2 s_notifyEvents[] =
 {
     { _WT("被单击"), _WT("通知条正文被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
     { _WT("关闭"),   _WT("点击关闭按钮或自动关闭时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+};
+static EVENT_INFO2 s_toolbarEvents[] =
+{
+    { _WT("项目被单击"), _WT("工具栏项目被单击时触发，参数为索引和文本"), EV_IS_VER2, 2, s_listArgs, _SDT_NULL },
 };
 static EVENT_INFO2 s_trayEvents[] =
 {
@@ -1649,6 +1679,9 @@ static CMD_INFO s_cmds[] =
     { _WT("置提示"), _WT("TraySetTip"), _WT("设置托盘悬停提示"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("置菜单"), _WT("TraySetMenu"), _WT("设置右键菜单文本（一行一个，支持 * / # / -）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("弹出托盘菜单"), _WT("TrayPopup"), _WT("在鼠标位置弹出托盘右键菜单"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取工具栏句柄"), _WT("ToolbarHandle"), _WT("返回工具栏窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取项目数"), _WT("ToolbarCount"), _WT("返回工具栏项目数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取项目文本"), _WT("ToolbarItem"), _WT("返回指定索引的项目文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1849,6 +1882,9 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TraySetTip,
     Cmd_TraySetMenu,
     Cmd_TrayPopup,
+    Cmd_ToolbarHandle,
+    Cmd_ToolbarCount,
+    Cmd_ToolbarItem,
 };
 
 static const char* const s_cmdNames[] =
@@ -2049,6 +2085,9 @@ static const char* const s_cmdNames[] =
     "Cmd_TraySetTip",
     "Cmd_TraySetMenu",
     "Cmd_TrayPopup",
+    "Cmd_ToolbarHandle",
+    "Cmd_ToolbarCount",
+    "Cmd_ToolbarItem",
     NULL,
 };
 
@@ -2059,6 +2098,7 @@ static INT s_menuCmdIdx[]   = { 3, 9, 177 };
 static INT s_statusCmdIdx[] = { 178, 179, 180, 181, 182 };
 static INT s_notifyCmdIdx[] = { 183, 184, 185, 186, 187, 188 };
 static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
+static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2461,6 +2501,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         3, s_trayEvents,
         12, s_trayProps,
         Interface_Tray,
+        0, NULL,
+    },
+    {
+        _WT("WPF工具栏"), _WT("WpfToolbar"), _WT("工具栏：图标/文字按钮、分隔线、勾选/禁用"),
+        3, s_toolbarCmdIdx, LDT_WIN_UNIT, 1046,
+        1, s_toolbarEvents,
+        37, s_toolbarProps,
+        Interface_Toolbar,
         0, NULL,
     },
 };
