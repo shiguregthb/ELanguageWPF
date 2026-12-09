@@ -2918,6 +2918,7 @@ namespace ELanguageWPF
             Comp owner;
             if (!s_comps.TryGetValue(c.OwnerId, out owner) || owner.Canvas == null)
                 return;
+            SyncWindowToNative(owner);
             FrameworkElement anchor = c.Element;
             if (anchor == null)
                 return;
@@ -2945,7 +2946,6 @@ namespace ELanguageWPF
 
             Border box = new Border();
             bool frosted = FrostOn(c);
-            Bridge.Log("palette frost=" + frosted + " labelFrost=" + c.Prop.LabelFrost + " blur=" + c.Prop.LabelFrostBlur);
             box.Background = frosted ? Brushes.Transparent : Brushes.White;
             box.BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200));
             box.BorderThickness = new Thickness(1);
@@ -2994,8 +2994,11 @@ namespace ELanguageWPF
             Canvas.SetTop(panelEl, below);
             if (frosted)
             {
-                owner.Canvas.UpdateLayout();
-                ApplyPanelFrost(c, owner, host);
+                // 等布局完成再截取，避免强制 UpdateLayout 触发窗口重排/位移
+                owner.Win.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
+                {
+                    ApplyPanelFrost(c, owner, host);
+                }));
             }
 
 
@@ -3042,6 +3045,31 @@ namespace ELanguageWPF
             c.PaletteBackdrop = null;
             if (s_openPalette == c)
                 s_openPalette = null;
+        }
+        // 把 WPF 窗口的 Left/Top/Width/Height 同步成原生窗口真实矩形，
+        // 避免后续布局时 WPF 重设位置造成可见位移。
+        private static void SyncWindowToNative(Comp owner)
+        {
+            if (owner == null || owner.Win == null)
+                return;
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(owner.Win).Handle;
+                if (hwnd == IntPtr.Zero)
+                    return;
+                RECT r;
+                if (!NativeMethods.GetWindowRect(hwnd, out r))
+                    return;
+                double s = owner.Scale <= 0 ? 1.0 : owner.Scale;
+                owner.Win.Left = r.Left / s;
+                owner.Win.Top = r.Top / s;
+                owner.Win.Width = Math.Max(1, (r.Right - r.Left) / s);
+                owner.Win.Height = Math.Max(1, (r.Bottom - r.Top) / s);
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("sync window: " + ex.Message);
+            }
         }
         // 面板磨砂：把面板背后的窗口内容截取、模糊后垫在面板下面。
         private static void ApplyPanelFrost(Comp c, Comp owner, Grid host)
