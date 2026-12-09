@@ -95,7 +95,7 @@ M2（C01–C08）已完成。建议下一项：
 ## 6. 最近提交
 
 ```text
-（build 181 提交待生成）
+fe86e4e feat: C07 数据绑定 + C08 虚拟化列表（build 181）
 4354ef4 feat: 新增 C06 WPF数据集合（非可视行列数据，build 180）
 edd34e6 feat: 分页条原生回退绘制/点击（build 179）
 ba27100 feat: 新增 C05 WPF分页条（自动/外部模式，build 179）
