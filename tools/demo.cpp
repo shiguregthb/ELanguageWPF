@@ -897,6 +897,7 @@ int main(int argc, char** argv)
         if (!design && g_unitCount >= 3)
         {
             SetTextProp(37, g_units[1], 1, "名称:120,类型:80,说明:220");
+            SetIntProp(37, g_units[1], 35, (int)RGB(232, 240, 250));   // 交替背景色
             PLIB_DATA_TYPE_INFO tt = &g_lib->m_pDataType[37];
             MDATA_INF targs[3];
             MDATA_INF tret;
@@ -908,6 +909,24 @@ int main(int argc, char** argv)
             ZeroMemory(&tret, sizeof(tret));
             g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[16]](&tret, 3, targs);
             SetTextProp(16, g_units[2], 0, "数据表格：CSV 虚表导入");
+
+            MDATA_INF sargs[4];
+            ZeroMemory(sargs, sizeof(sargs));
+            sargs[0].m_unit.m_dwFormID = 1;
+            sargs[0].m_unit.m_dwUnitID = 3001;
+            sargs[1].m_int = 1;
+            sargs[2].m_int = 4;   // 计数
+            ZeroMemory(&tret, sizeof(tret));
+            g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[17]](&tret, 3, sargs);   // 统计列
+            printf("table count: %d\n", tret.m_int);
+
+            sargs[2].m_pText = (LPTSTR)"文本";
+            sargs[3].m_int = 1;   // 等于
+            ZeroMemory(&tret, sizeof(tret));
+            g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[18]](&tret, 4, sargs);   // 筛选
+            printf("table filter: %d\n", tret.m_int);
+            ZeroMemory(&tret, sizeof(tret));
+            g_lib->m_pCmdsFunc[tt->m_pnCmdsIndex[19]](&tret, 1, sargs);   // 取消筛选
         }
     }
     else if (viewMode)

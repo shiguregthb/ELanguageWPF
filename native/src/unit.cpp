@@ -996,6 +996,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.listScroll = 1;
         u->prop.listSelected = 0;
         u->prop.viewMode = 1;
+        u->prop.tableAltBg = RGB(247, 247, 247);
         CopyGbk(u->prop.listItems, sizeof(u->prop.listItems), "名称\t说明\n项目一\t示例\n项目二\t示例");
         CopyGbk(u->prop.viewColumns, sizeof(u->prop.viewColumns), "名称:160,说明:260");
         break;
@@ -2086,6 +2087,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 32: return P_TRANSPARENT_BG;
         case 33: return P_LABEL_FROST;
         case 34: return P_FROST_BLUR;
+        case 35: return P_TABLE_ALT_BG;
         }
         break;
     case K_POPUP:
@@ -2272,6 +2274,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_LIST_SCROLL:    v->m_int = u->prop.listScroll; return TRUE;
     case P_VIEW_COLUMNS:   v->m_szText = u->prop.viewColumns; return TRUE;
     case P_VIEW_MODE:      v->m_int = u->prop.viewMode; return TRUE;
+    case P_TABLE_ALT_BG:   v->m_clr = u->prop.tableAltBg; return TRUE;
     case P_MENU_ALIGN:     v->m_int = (u->prop.menuOrient >> 4) & 3; return TRUE;
     case P_FONT_NAME:      v->m_szText = u->prop.fontName; return TRUE;
     case P_FONT_BOLD:      v->m_bool = u->prop.fontBold ? TRUE : FALSE; return TRUE;
@@ -4060,6 +4063,7 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         CopyApiText(u->prop.viewColumns, sizeof(u->prop.viewColumns), text);
         break;
     case P_VIEW_MODE:     u->prop.viewMode = v->m_int; ival = u->prop.viewMode; break;
+    case P_TABLE_ALT_BG:  u->prop.tableAltBg = v->m_clr; ival = (INT)v->m_clr; break;
     case P_MENU_ALIGN:      u->prop.menuOrient = (u->prop.menuOrient & ~0x30) | ((v->m_int & 3) << 4); ival = (u->prop.menuOrient >> 4) & 3; break;
     case P_FONT_NAME:
         text = v->m_szText;
@@ -8627,6 +8631,165 @@ static void ViewJoinCols(CUnit* u, VIEWCOL* cols, INT count)
     if (u->bridgeId)
         BridgeSet(u, P_VIEW_COLUMNS, 0, u->prop.viewColumns);
     InvalidateRect(u->hwnd, NULL, TRUE);
+}
+
+static INT TableRows(CUnit* u)
+{
+    if (u == NULL) return 0;
+    if (u->viewDataFile[0]) return u->viewVirtualRows;
+    return ListCount(u);
+}
+
+static void TableCell(CUnit* u, INT row, INT col, char* out, size_t cap)
+{
+    if (out == NULL || cap == 0) return;
+    out[0] = 0;
+    char line[4096];
+    if (u->viewDataFile[0])
+    {
+        if (!ReadVirtualLine(u, row, line, sizeof(line))) return;
+    }
+    else if (!ListGetLine(u, row, line, sizeof(line))) return;
+
+    char* p = line;
+    INT index = 0;
+    while (p != NULL)
+    {
+        char* next = strchr(p, u->viewVirtualStructure == 2 ? ',' : '\t');
+        if (next != NULL) *next = 0;
+        if (index == col)
+        {
+            CopyGbk(out, cap, p);
+            return;
+        }
+        index++;
+        p = next ? next + 1 : NULL;
+    }
+}
+
+static double TableCellNum(CUnit* u, INT row, INT col)
+{
+    char cell[256];
+    TableCell(u, row, col, cell, sizeof(cell));
+    char* end = NULL;
+    double v = strtod(cell, &end);
+    return (end && end != cell) ? v : 0.0;
+}
+
+extern "C" void __cdecl Cmd_TableStat(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    INT col = (nArgCount > 1) ? pArgInf[1].m_int : 0;
+    INT mode = (nArgCount > 2) ? pArgInf[2].m_int : 0;
+    double sum = 0, mn = 0, mx = 0;
+    INT count = 0;
+    INT rows = TableRows(u);
+    for (INT i = 0; i < rows; i++)
+    {
+        char cell[256];
+        TableCell(u, i, col, cell, sizeof(cell));
+        if (cell[0] == 0) continue;
+        double v = TableCellNum(u, i, col);
+        if (count == 0) { mn = mx = v; }
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+        sum += v;
+        count++;
+    }
+    double r = 0;
+    if (mode == 0) r = sum;
+    else if (mode == 1) r = count ? sum / count : 0;
+    else if (mode == 2) r = mx;
+    else if (mode == 3) r = mn;
+    else r = count;
+    pRet->m_double = r;
+    pRet->m_dtDataType = (mode == 4) ? SDT_INT : SDT_DOUBLE;
+    if (mode == 4) pRet->m_int = count;
+}
+
+extern "C" void __cdecl Cmd_TableFilter(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    INT col = (nArgCount > 1) ? pArgInf[1].m_int : 0;
+    const char* key = (nArgCount > 2 && pArgInf[2].m_pText) ? pArgInf[2].m_pText : "";
+    INT mode = (nArgCount > 3) ? pArgInf[3].m_int : 0;
+    INT rows = TableRows(u);
+    INT count = 0;
+    for (INT i = 0; i < rows; i++)
+    {
+        char cell[512];
+        TableCell(u, i, col, cell, sizeof(cell));
+        int hit = 0;
+        if (mode == 0) hit = strstr(cell, key) != NULL;
+        else if (mode == 1) hit = strcmp(cell, key) == 0;
+        else if (mode == 2) hit = strstr(cell, key) == NULL;
+        else hit = strstr(cell, key) != NULL;
+        if (hit) count++;
+    }
+    char filter[600];
+    sprintf_s(filter, sizeof(filter), "%d|%d|%s", col, mode, key);
+    if (u->bridgeId)
+        BridgeSet(u, P_TABLE_FILTER, count, filter);
+    pRet->m_int = count;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_TableClearFilter(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)pRet; (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    if (u && u->bridgeId)
+        BridgeSet(u, P_TABLE_FILTER, 0, "");
+}
+
+extern "C" void __cdecl Cmd_TableMatch(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    INT col = (nArgCount > 1) ? pArgInf[1].m_int : 0;
+    const char* key = (nArgCount > 2 && pArgInf[2].m_pText) ? pArgInf[2].m_pText : "";
+    INT mode = (nArgCount > 3) ? pArgInf[3].m_int : 0;
+    INT rows = TableRows(u);
+    INT found = -1;
+    for (INT i = 0; i < rows; i++)
+    {
+        char cell[512];
+        TableCell(u, i, col, cell, sizeof(cell));
+        if ((mode == 1 && strstr(cell, key)) || (mode != 1 && strcmp(cell, key) == 0))
+        {
+            found = i;
+            break;
+        }
+    }
+    pRet->m_int = found;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_TableFind(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = UnitFromArg(pArgInf);
+    const char* key = (nArgCount > 1 && pArgInf[1].m_pText) ? pArgInf[1].m_pText : "";
+    INT start = (nArgCount > 2) ? pArgInf[2].m_int : 0;
+    INT col = (nArgCount > 3) ? pArgInf[3].m_int : -1;
+    INT rows = TableRows(u);
+    INT found = -1;
+    for (INT i = start; i < rows; i++)
+    {
+        if (col >= 0)
+        {
+            char cell[512];
+            TableCell(u, i, col, cell, sizeof(cell));
+            if (strstr(cell, key)) { found = i; break; }
+        }
+        else
+        {
+            char line[4096];
+            if (u->viewDataFile[0] ? ReadVirtualLine(u, i, line, sizeof(line))
+                                   : ListGetLine(u, i, line, sizeof(line)))
+                if (strstr(line, key)) { found = i; break; }
+        }
+    }
+    pRet->m_int = found;
+    pRet->m_dtDataType = SDT_INT;
 }
 
 extern "C" void __cdecl Cmd_GetViewColumnCount(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

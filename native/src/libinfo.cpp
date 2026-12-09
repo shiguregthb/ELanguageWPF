@@ -99,6 +99,11 @@ extern "C" void __cdecl Cmd_RemoveViewColumn(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetViewColumnTitle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetViewColumnWidth(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ImportVirtualTable(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableStat(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableFilter(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableClearFilter(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableMatch(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TableFind(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -755,7 +760,8 @@ static UNIT_PROPERTY s_viewProps[] =
     { _WT("效果不透明度"), _WT("effectOpacity"), _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS,
     { _WT("透明背景"), _WT("transparentBg"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
-    FROST_PROPS
+    FROST_PROPS,
+    { _WT("交替背景色"), _WT("altRowColor"), _WT("数据表格奇数行背景"), UD_COLOR, _PROP_OS(OS_ALL), NULL }
 };
 
 static char s_imageModePick[] = "填充\0" "适应\0" "居中\0" "平铺\0" "\0";
@@ -1187,6 +1193,29 @@ static ARG_INFO s_importViewArgs[] =
     { _WT("数据"), _WT("多行文本/CSV 数据"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("结构"), _WT("0=沿用列定义+TAB；1=第一行作表头；2=CSV 逗号分列"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
+static ARG_INFO s_tableStatArgs[] =
+{
+    { _WT("列"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("模式"), _WT("0=求和 1=平均 2=最大 3=最小 4=计数"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_tableFilterArgs[] =
+{
+    { _WT("列"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("关键字"), _WT("筛选文本"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模式"), _WT("0=包含 1=等于 2=不等于 3=开头 4=结尾"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_tableMatchArgs[] =
+{
+    { _WT("列"), _WT("列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("值"), _WT("要匹配的文本"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模式"), _WT("0=精确 1=包含"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_tableFindArgs[] =
+{
+    { _WT("关键字"), _WT("查找文本"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("起始行"), _WT("从 0 开始"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("列"), _WT("-1=所有列"), 0, 0, SDT_INT, -1, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_indexBinArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1323,6 +1352,11 @@ static CMD_INFO s_cmds[] =
     { _WT("取列标题"), _WT("GetViewColumnTitle"), _WT("返回指定列的标题"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
     { _WT("置列宽"), _WT("SetViewColumnWidth"), _WT("设置指定列的宽度"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_indexWidthArgs },
     { _WT("导入虚表"), _WT("ImportVirtualTable"), _WT("导入多行文本作为虚表数据。结构：0=沿用列定义+按 TAB 分列；1=第一行作为表头（列宽沿用列定义）；2=按 CSV 逗号分列（列标题沿用列定义）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_importViewArgs },
+    { _WT("统计列"), _WT("TableStat"), _WT("统计指定列：模式 0=求和 1=平均 2=最大 3=最小 4=计数"), -1, 0, SDT_DOUBLE, 0, LVL_SIMPLE, 0, 0, 2, s_tableStatArgs },
+    { _WT("筛选"), _WT("TableFilter"), _WT("按列筛选：模式 0=包含 1=等于 2=不等于 3=开头 4=结尾；返回命中行数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_tableFilterArgs },
+    { _WT("取消筛选"), _WT("TableClearFilter"), _WT("清除数据表格筛选"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("匹配"), _WT("TableMatch"), _WT("在指定列查找值：模式 0=精确 1=包含；返回行索引或 -1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_tableMatchArgs },
+    { _WT("查找"), _WT("TableFind"), _WT("从起始行查找文本；列=-1 时查所有列；返回行索引或 -1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_tableFindArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1452,6 +1486,11 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetViewColumnTitle,
     Cmd_SetViewColumnWidth,
     Cmd_ImportVirtualTable,
+    Cmd_TableStat,
+    Cmd_TableFilter,
+    Cmd_TableClearFilter,
+    Cmd_TableMatch,
+    Cmd_TableFind,
 };
 
 static const char* const s_cmdNames[] =
@@ -1581,6 +1620,11 @@ static const char* const s_cmdNames[] =
     "Cmd_GetViewColumnTitle",
     "Cmd_SetViewColumnWidth",
     "Cmd_ImportVirtualTable",
+    "Cmd_TableStat",
+    "Cmd_TableFilter",
+    "Cmd_TableClearFilter",
+    "Cmd_TableMatch",
+    "Cmd_TableFind",
     NULL,
 };
 
@@ -1621,6 +1665,7 @@ static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
+static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1919,15 +1964,15 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF列表视图"), _WT("WpfListView"), _WT("列表/详情模式，多列显示"),
         17, s_viewCmdIdx, LDT_WIN_UNIT, 1037,
         1, s_listEvents,
-        43, s_viewProps,
+        44, s_viewProps,
         Interface_ListView,
         0, NULL,
     },
     {
-        _WT("WPF数据表格"), _WT("WpfTable"), _WT("只读多列数据表格，支持虚表导入/列管理"),
-        17, s_viewCmdIdx, LDT_WIN_UNIT, 1038,
+        _WT("WPF数据表格"), _WT("WpfTable"), _WT("只读多列数据表格，支持虚表导入/列管理/统计筛选"),
+        22, s_tableCmdIdx, LDT_WIN_UNIT, 1038,
         1, s_listEvents,
-        43, s_viewProps,
+        44, s_viewProps,
         Interface_Table,
         0, NULL,
     },

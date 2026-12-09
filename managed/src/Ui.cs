@@ -86,6 +86,9 @@ namespace ELanguageWPF
             public bool SuppressListEvent;
             public string[] VirtualRows;
             public int VirtualStructure;
+            public int TableFilterCol = -1;
+            public int TableFilterMode;
+            public string TableFilterKey = "";
 
             public Window Win;
             public Border Skin;
@@ -3143,6 +3146,23 @@ namespace ELanguageWPF
                 data.Add(row);
             }
 
+            if (c.TableFilterCol >= 0 && !string.IsNullOrEmpty(c.TableFilterKey))
+            {
+                List<ViewRow> filtered = new List<ViewRow>();
+                foreach (ViewRow row in data)
+                {
+                    string cell = c.TableFilterCol < row.Cells.Length ? row.Cells[c.TableFilterCol] : "";
+                    bool hit;
+                    if (c.TableFilterMode == 1) hit = cell == c.TableFilterKey;
+                    else if (c.TableFilterMode == 2) hit = cell != c.TableFilterKey;
+                    else if (c.TableFilterMode == 3) hit = cell.StartsWith(c.TableFilterKey);
+                    else if (c.TableFilterMode == 4) hit = cell.EndsWith(c.TableFilterKey);
+                    else hit = cell.IndexOf(c.TableFilterKey, StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (hit) filtered.Add(row);
+                }
+                data = filtered;
+            }
+
             Grid root = new Grid();
             Border frame = new Border();
             frame.Background = c.Prop.LabelTransparent != 0
@@ -3168,6 +3188,8 @@ namespace ELanguageWPF
             dg.Background = Brushes.Transparent;
             dg.BorderThickness = new Thickness(0);
             dg.RowBackground = Brushes.Transparent;
+            dg.AlternationCount = 2;
+            dg.AlternatingRowBackground = new SolidColorBrush(ColorOf(c.Prop.TableAltBg));
             dg.Foreground = new SolidColorBrush(fg);
             dg.FontFamily = UiFont;
             dg.FontSize = U(c, Math.Max(6, c.Prop.FontSize));
@@ -5601,12 +5623,27 @@ namespace ELanguageWPF
                 case Const.P_SPIN_SPEED:     c.Prop.SpinSpeed = cmd.IntValue; break;
                 case Const.P_SPIN_AUTO:      c.Prop.SpinAuto = cmd.IntValue; break;
                 case Const.P_LIST_ITEMS:     CopyString(ref c.Prop.ListItems, text);
-                    c.VirtualRows = null; break;
+                    c.VirtualRows = null; c.TableFilterCol = -1; c.TableFilterKey = ""; break;
                 case Const.P_LIST_SELECTED:  c.Prop.ListSelected = cmd.IntValue; break;
                 case Const.P_LIST_MULTI:     c.Prop.ListMulti = cmd.IntValue; break;
                 case Const.P_LIST_SCROLL:    c.Prop.ListScroll = cmd.IntValue; break;
                 case Const.P_VIEW_COLUMNS:   CopyString(ref c.Prop.ViewColumns, text); break;
                 case Const.P_VIEW_MODE:      c.Prop.ViewMode = cmd.IntValue; break;
+                case Const.P_TABLE_ALT_BG:   c.Prop.TableAltBg = (uint)cmd.IntValue; break;
+                case Const.P_TABLE_FILTER:
+                    c.TableFilterKey = "";
+                    c.TableFilterCol = -1;
+                    if (!string.IsNullOrEmpty(text))
+                    {
+                        string[] parts = text.Split(new char[] { '|' }, 3);
+                        if (parts.Length >= 3)
+                        {
+                            int.TryParse(parts[0], out c.TableFilterCol);
+                            int.TryParse(parts[1], out c.TableFilterMode);
+                            c.TableFilterKey = parts[2];
+                        }
+                    }
+                    break;
                 case Const.P_VIEW_IMPORT:
                     try
                     {
@@ -5619,6 +5656,8 @@ namespace ELanguageWPF
                     }
                     c.VirtualStructure = cmd.IntValue;
                     c.Prop.ListSelected = 0;
+                    c.TableFilterCol = -1;
+                    c.TableFilterKey = "";
                     break;
                 case Const.P_SPIN_PLAYING:
                     c.Prop.SpinPlaying = cmd.IntValue;
