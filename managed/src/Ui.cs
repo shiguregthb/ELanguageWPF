@@ -3048,6 +3048,17 @@ namespace ELanguageWPF
                 };
             }
 
+            public void SetColor(Color color)
+            {
+                double h, s, v;
+                RgbToHsv(color, out h, out s, out v);
+                hue = h;
+                sat = s;
+                val = v;
+                UpdateSvImage();
+                UpdateMarkers();
+            }
+
             private static double U25(double px)
             {
                 return Math.Max(8, px * 0.075);
@@ -3193,41 +3204,50 @@ namespace ELanguageWPF
 
         // 取色面板内容：色环 + 预览/十六进制/RGB + 预设色板 + 透明度。
         // pop 为 null 时是面板模式（内容直接铺在组件里），否则放在弹出层里。
+        // 十六进制/RGB 输入即时生效，不设“确认”；右侧图标按钮改为复制对应色值。
         private static StackPanel BuildColorPanelContent(Comp c, Popup pop, Border outerFill, TextBlock outerHex)
         {
             Color col = ColorOf(c.Prop.ColorValue);
             int alpha = Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
             bool compact = pop != null;
-            Action<Color> apply = delegate(Color nc)
-            {
-                if (pop != null) pop.IsOpen = false;
-                SetColorValue(c, nc);
-            };
+            bool updating = false;
+            ColorWheel wheel = null;
 
             TextBox hexInput = new TextBox();
             TextBox[] rgbBoxes = new TextBox[3];
             Border previewFill = new Border();
 
-            Action<Color, bool> wheelChanged = delegate(Color nc, bool final)
+            Action<Color, bool, bool> setColor = delegate(Color nc, bool raiseEvent, bool syncWheel)
             {
                 c.Prop.ColorValue = ToColorRef(nc);
-                byte a = (byte)Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
                 string hx = HexOf(nc);
-                if (hexInput != null) hexInput.Text = hx;
-                if (rgbBoxes[0] != null)
+                updating = true;
+                try
                 {
-                    rgbBoxes[0].Text = nc.R.ToString();
-                    rgbBoxes[1].Text = nc.G.ToString();
-                    rgbBoxes[2].Text = nc.B.ToString();
+                    if (hexInput.Text != hx) hexInput.Text = hx;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        string v = (i == 0 ? nc.R : (i == 1 ? nc.G : nc.B)).ToString();
+                        if (rgbBoxes[i] != null && rgbBoxes[i].Text != v)
+                            rgbBoxes[i].Text = v;
+                    }
                 }
-                if (previewFill != null)
-                    previewFill.Background = new SolidColorBrush(Color.FromArgb(a, nc.R, nc.G, nc.B));
-                if (outerFill != null)
-                    outerFill.Background = new SolidColorBrush(Color.FromArgb(a, nc.R, nc.G, nc.B));
-                if (outerHex != null)
-                    outerHex.Text = hx;
-                if (final)
-                    Raise(c.Id, Const.EV_TEXT, 0, hx);
+                finally
+                {
+                    updating = false;
+                }
+                byte a = (byte)Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
+                SolidColorBrush brush = new SolidColorBrush(Color.FromArgb(a, nc.R, nc.G, nc.B));
+                if (previewFill != null) previewFill.Background = brush;
+                if (outerFill != null) outerFill.Background = brush;
+                if (outerHex != null) outerHex.Text = hx;
+                if (syncWheel && wheel != null) wheel.SetColor(nc);
+                if (raiseEvent) Raise(c.Id, Const.EV_TEXT, 0, hx);
+            };
+
+            Action<Color, bool> wheelChanged = delegate(Color nc, bool final)
+            {
+                setColor(nc, final, false);
             };
 
             StackPanel panel = new StackPanel();
@@ -3237,7 +3257,7 @@ namespace ELanguageWPF
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             double wheelSize = compact ? U(c, 140) : U(c, 104);
-            ColorWheel wheel = new ColorWheel(wheelSize, col, wheelChanged);
+            wheel = new ColorWheel(wheelSize, col, wheelChanged);
             Grid.SetColumn(wheel, 0);
             top.Children.Add(wheel);
 
@@ -3263,14 +3283,17 @@ namespace ELanguageWPF
             hexInput.Width = U(c, 92);
             hexInput.FontSize = Math.Max(6, U(c, 12));
             hexInput.VerticalContentAlignment = VerticalAlignment.Center;
-            Button hexApply = IconButton(c, "应用十六进制色值", "M 2,8 L 6,12 L 14,3", delegate
+            hexInput.TextChanged += delegate
             {
-                Color customColor;
-                if (TryParseColor(hexInput.Text, out customColor))
-                    apply(customColor);
-            });
+                if (updating) return;
+                Color typed;
+                if (TryParseColor(hexInput.Text, out typed))
+                    setColor(typed, true, true);
+            };
+            Button hexCopy = IconButton(c, "复制十六进制色值", "M 2,2 H 11 V 12 M 5,5 H 14 V 15 H 5 Z",
+                delegate { CopyText(HexOf(ColorOf(c.Prop.ColorValue))); });
             hexRow.Children.Add(hexInput);
-            hexRow.Children.Add(hexApply);
+            hexRow.Children.Add(hexCopy);
             right.Children.Add(hexRow);
 
             StackPanel rgbRow = new StackPanel();
@@ -3296,18 +3319,40 @@ namespace ELanguageWPF
                 rgbRow.Children.Add(tb);
                 rgbBoxes[i] = tb;
             }
-            Button rgbApply = IconButton(c, "应用 RGB 颜色", "M 2,8 L 6,12 L 14,3", delegate
+
+            Action<bool> applyRgb = delegate(bool raiseEvent)
             {
                 int rr, gg, bb;
-                if (!int.TryParse(rgbBoxes[0].Text, out rr)) rr = 0;
-                if (!int.TryParse(rgbBoxes[1].Text, out gg)) gg = 0;
-                if (!int.TryParse(rgbBoxes[2].Text, out bb)) bb = 0;
+                if (!int.TryParse(rgbBoxes[0].Text, out rr)) return;
+                if (!int.TryParse(rgbBoxes[1].Text, out gg)) return;
+                if (!int.TryParse(rgbBoxes[2].Text, out bb)) return;
                 rr = Math.Max(0, Math.Min(255, rr));
                 gg = Math.Max(0, Math.Min(255, gg));
                 bb = Math.Max(0, Math.Min(255, bb));
-                apply(Color.FromRgb((byte)rr, (byte)gg, (byte)bb));
-            });
-            rgbRow.Children.Add(rgbApply);
+                setColor(Color.FromRgb((byte)rr, (byte)gg, (byte)bb), raiseEvent, true);
+            };
+            for (int i = 0; i < 3; i++)
+            {
+                rgbBoxes[i].TextChanged += delegate
+                {
+                    if (updating) return;
+                    applyRgb(false);
+                };
+                rgbBoxes[i].LostFocus += delegate { applyRgb(true); };
+                rgbBoxes[i].KeyDown += delegate(object sender, KeyEventArgs e)
+                {
+                    if (e.Key == Key.Enter)
+                        applyRgb(true);
+                };
+            }
+
+            Button rgbCopy = IconButton(c, "复制 RGB 值", "M 2,2 H 11 V 12 M 5,5 H 14 V 15 H 5 Z",
+                delegate
+                {
+                    Color cur = ColorOf(c.Prop.ColorValue);
+                    CopyText(cur.R + ", " + cur.G + ", " + cur.B);
+                });
+            rgbRow.Children.Add(rgbCopy);
             right.Children.Add(rgbRow);
 
             StackPanel pickRow = new StackPanel();
@@ -3319,7 +3364,7 @@ namespace ELanguageWPF
                 delegate
                 {
                     if (pop != null) pop.IsOpen = false;
-                    StartScreenPick(c);
+                    StartScreenPick(c, delegate(Color nc) { setColor(nc, true, true); });
                 });
             TextBlock pickText = new TextBlock();
             pickText.Text = "屏幕取色";
@@ -3357,7 +3402,11 @@ namespace ELanguageWPF
                 chip.Cursor = Cursors.Hand;
                 chip.ToolTip = HexOf(pc);
                 Color picked = pc;
-                chip.MouseLeftButtonUp += delegate { apply(picked); };
+                chip.MouseLeftButtonUp += delegate
+                {
+                    if (pop != null) pop.IsOpen = false;
+                    setColor(picked, true, true);
+                };
                 colors.Children.Add(chip);
             }
             panel.Children.Add(colors);
@@ -3401,6 +3450,19 @@ namespace ELanguageWPF
 
             return panel;
         }
+
+        private static void CopyText(string text)
+        {
+            try
+            {
+                Clipboard.SetText(text ?? "");
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("clipboard: " + ex.Message);
+            }
+        }
+
 
         private static Button IconButton(Comp c, string tip, string geometry, Action click)
         {
@@ -3489,11 +3551,11 @@ namespace ELanguageWPF
             return Color.FromRgb(px[2], px[1], px[0]);
         }
 
-        private static void StartScreenPick(Comp c)
+        private static void StartScreenPick(Comp c, Action<Color> onPicked)
         {
             try
             {
-                StartScreenPickCore(c);
+                StartScreenPickCore(c, onPicked);
             }
             catch (Exception ex)
             {
@@ -3501,7 +3563,7 @@ namespace ELanguageWPF
             }
         }
 
-        private static void StartScreenPickCore(Comp c)
+        private static void StartScreenPickCore(Comp c, Action<Color> onPicked)
         {
             int ox, oy;
             BitmapSource shot = CaptureDesktop(out ox, out oy);
@@ -3537,8 +3599,8 @@ namespace ELanguageWPF
                 NativeMethods.GetCursorPos(out pt);
                 Color picked = SamplePixel(shot, pt.X - ox, pt.Y - oy);
                 overlay.Close();
-                if (picked.A != 0)
-                    SetColorValue(c, picked);
+                if (picked.A != 0 && onPicked != null)
+                    onPicked(picked);
             };
             overlay.MouseRightButtonUp += delegate { overlay.Close(); };
             overlay.KeyDown += delegate(object sender, KeyEventArgs e)
@@ -3551,12 +3613,6 @@ namespace ELanguageWPF
             overlay.Focus();
         }
 
-        private static void SetColorValue(Comp c, Color color)
-        {
-            c.Prop.ColorValue = ToColorRef(color);
-            RebuildChild(c);
-            Raise(c.Id, Const.EV_TEXT, 0, HexOf(color));
-        }
 
         private static string HexOf(Color c)
         {
