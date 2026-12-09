@@ -72,6 +72,10 @@ namespace ELanguageWPF
             public DatePicker DateBox;
             public Calendar CalendarBox;
             public Action OpenPalette;
+            public Border PaletteBox;
+            public Border PaletteBackdrop;
+            public Border CompactFill;
+            public TextBlock CompactHex;
             public string RichRtf;
             public bool SuppressRichChanged;
 
@@ -2890,11 +2894,44 @@ namespace ELanguageWPF
             g.Children.Add(hex);
             root.Child = g;
 
-            Popup pop = new Popup();
-            pop.PlacementTarget = root;
-            pop.Placement = PlacementMode.Relative;
-            pop.StaysOpen = false;
-            pop.AllowsTransparency = true;
+            c.CompactFill = fill;
+            c.CompactHex = hex;
+            c.OpenPalette = delegate { ToggleColorPalette(c); };
+            root.MouseLeftButtonUp += delegate { ToggleColorPalette(c); };
+            return root;
+        }
+
+        // 取色面板直接铺在宿主窗口的 Canvas 上，不用 Popup：
+        // 子窗口宿主里 Popup 的 DPI/屏幕坐标换算不可靠，内嵌覆盖层最稳。
+        private static Comp s_openPalette = null;
+
+        private static void ToggleColorPalette(Comp c)
+        {
+            if (c == null) return;
+            if (s_openPalette != null && s_openPalette != c)
+                CloseColorPalette(s_openPalette);
+            if (c.PaletteBox != null)
+            {
+                CloseColorPalette(c);
+                return;
+            }
+            Comp owner;
+            if (!s_comps.TryGetValue(c.OwnerId, out owner) || owner.Canvas == null)
+                return;
+            FrameworkElement anchor = c.Element;
+            if (anchor == null)
+                return;
+
+            Border backdrop = new Border();
+            backdrop.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+            backdrop.Width = Math.Max(1, owner.Canvas.ActualWidth);
+            backdrop.Height = Math.Max(1, owner.Canvas.ActualHeight);
+            Canvas.SetLeft(backdrop, 0);
+            Canvas.SetTop(backdrop, 0);
+            Panel.SetZIndex(backdrop, 1000);
+            backdrop.MouseLeftButtonUp += delegate { CloseColorPalette(c); };
+            owner.Canvas.Children.Add(backdrop);
+
             Border box = new Border();
             box.Background = Brushes.White;
             box.BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200));
@@ -2902,36 +2939,55 @@ namespace ELanguageWPF
             box.CornerRadius = new CornerRadius(U(c, 6));
             box.Padding = new Thickness(U(c, 8));
             box.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.25 };
-            box.Child = BuildColorPanelContent(c, pop, fill, hex);
-            pop.Child = box;
+            box.Child = BuildColorPanelContent(c, delegate { CloseColorPalette(c); },
+                                               c.CompactFill, c.CompactHex);
+            Panel.SetZIndex(box, 1001);
+            owner.Canvas.Children.Add(box);
 
-            Action openPalette = delegate
+            box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Size want = box.DesiredSize;
+            double left = Canvas.GetLeft(anchor);
+            double top = Canvas.GetTop(anchor);
+            if (double.IsNaN(left)) left = 0;
+            if (double.IsNaN(top)) top = 0;
+            double windowW = owner.Canvas.ActualWidth;
+            double windowH = owner.Canvas.ActualHeight;
+            if (left + want.Width > windowW)
+                left = Math.Max(0, windowW - want.Width - U(c, 4));
+            double scale = owner.Scale <= 0 ? 1.0 : owner.Scale;
+            double anchorH = (c.Rect.Bottom - c.Rect.Top) / scale;
+            if (anchorH <= 0) anchorH = anchor.ActualHeight;
+            double below = top + anchorH + U(c, 4);
+            if (below + want.Height > windowH)
             {
-                pop.IsOpen = true;
-            };
-            // 组件在子窗口里，Popup 的 DPI 换算在部分宿主下会跑偏；
-            // 打开后用组件自己的屏幕矩形（原生像素）直接摆窗口，最稳。
-            pop.Opened += delegate
-            {
-                try
-                {
-                    HwndSource src = PresentationSource.FromVisual(pop.Child) as HwndSource;
-                    if (src != null && src.Handle != IntPtr.Zero)
-                    {
-                        NativeMethods.SetWindowPos(src.Handle, IntPtr.Zero,
-                            c.Rect.Left, c.Rect.Bottom + 4, 0, 0,
-                            0x0001 | 0x0004 | 0x0010);   // NOSIZE | NOZORDER | NOACTIVATE
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Bridge.Log("popup position: " + ex.Message);
-                }
-            };
-            c.OpenPalette = openPalette;
-            root.MouseLeftButtonUp += delegate { openPalette(); };
-            return root;
+                double above = top - want.Height - U(c, 4);
+                below = above >= 0 ? above : Math.Max(0, windowH - want.Height - U(c, 4));
+            }
+            Canvas.SetLeft(box, left);
+            Canvas.SetTop(box, below);
+
+            c.PaletteBox = box;
+            c.PaletteBackdrop = backdrop;
+            s_openPalette = c;
         }
+
+        private static void CloseColorPalette(Comp c)
+        {
+            if (c == null) return;
+            Comp owner;
+            if (s_comps.TryGetValue(c.OwnerId, out owner) && owner.Canvas != null)
+            {
+                if (c.PaletteBox != null)
+                    owner.Canvas.Children.Remove(c.PaletteBox);
+                if (c.PaletteBackdrop != null)
+                    owner.Canvas.Children.Remove(c.PaletteBackdrop);
+            }
+            c.PaletteBox = null;
+            c.PaletteBackdrop = null;
+            if (s_openPalette == c)
+                s_openPalette = null;
+        }
+
 
         // 色环取色：外圈色相环 + 内嵌饱和度/明度方块，拖动实时更新。
         private sealed class ColorWheel : Grid
@@ -3217,11 +3273,11 @@ namespace ELanguageWPF
         // 取色面板内容：色环 + 预览/十六进制/RGB + 预设色板 + 透明度。
         // pop 为 null 时是面板模式（内容直接铺在组件里），否则放在弹出层里。
         // 十六进制/RGB 输入即时生效，不设“确认”；右侧图标按钮改为复制对应色值。
-        private static StackPanel BuildColorPanelContent(Comp c, Popup pop, Border outerFill, TextBlock outerHex)
+        private static StackPanel BuildColorPanelContent(Comp c, Action close, Border outerFill, TextBlock outerHex)
         {
             Color col = ColorOf(c.Prop.ColorValue);
             int alpha = Math.Max(0, Math.Min(255, c.Prop.ColorAlpha));
-            bool compact = pop != null;
+            bool compact = close != null;
             bool updating = false;
             ColorWheel wheel = null;
 
@@ -3375,7 +3431,7 @@ namespace ELanguageWPF
                 "M 8,0 L 8,2.5 M 8,13.5 L 8,16 M 0,8 L 2.5,8 M 13.5,8 L 16,8",
                 delegate
                 {
-                    if (pop != null) pop.IsOpen = false;
+                    if (close != null) close();
                     StartScreenPick(c, delegate(Color nc) { setColor(nc, true, true); });
                 });
             TextBlock pickText = new TextBlock();
@@ -3416,7 +3472,7 @@ namespace ELanguageWPF
                 Color picked = pc;
                 chip.MouseLeftButtonUp += delegate
                 {
-                    if (pop != null) pop.IsOpen = false;
+                    if (close != null) close();
                     setColor(picked, true, true);
                 };
                 colors.Children.Add(chip);
@@ -4831,6 +4887,7 @@ namespace ELanguageWPF
 
         private static void RebuildChild(Comp c)
         {
+            CloseColorPalette(c);
             Panel parent = c.Element != null ? c.Element.Parent as Panel : null;
             if (parent != null)
                 parent.Children.Remove(c.Element);
@@ -6403,6 +6460,7 @@ namespace ELanguageWPF
             Comp c;
             if (!s_comps.TryGetValue(bridgeId, out c))
                 return;
+            CloseColorPalette(c);
 
             s_comps.Remove(bridgeId);
             s_orphans.Remove(c);
