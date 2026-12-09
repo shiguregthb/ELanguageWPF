@@ -401,6 +401,15 @@ void BridgeActivate(CUnit* u)
     PostCommand(NewCommand(BC_ACTIVATE, u));
 }
 
+// 同步对话框：WPF 线程弹窗，原生 UI 线程等待结果。
+BOOL BridgeShowDialog(DialogRequest* req)
+{
+    if (req == NULL || !BridgeActive())
+        return FALSE;
+    req->size = sizeof(DialogRequest);
+    return SendMessageW(g_msgWnd, ELWP_MSG_DIALOG, 0, (LPARAM)req) != 0;
+}
+
 // ---------------------------------------------------------------------------
 // 托管 -> 原生回调
 

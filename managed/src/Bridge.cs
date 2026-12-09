@@ -148,6 +148,24 @@ namespace ELanguageWPF
                 }
             }
 
+            if (msg == Const.MsgDialog)
+            {
+                handled = true;
+                try
+                {
+                    DialogRequest req = (DialogRequest)Marshal.PtrToStructure(
+                        lParam, typeof(DialogRequest));
+                    Ui.ShowDialog(ref req);
+                    Marshal.StructureToPtr(req, lParam, false);
+                    return new IntPtr(1);
+                }
+                catch (Exception ex)
+                {
+                    Log("WndProc Dialog: " + ex);
+                    return IntPtr.Zero;
+                }
+            }
+
             if (msg != Const.MsgCommand)
                 return IntPtr.Zero;
 

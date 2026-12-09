@@ -768,6 +768,62 @@ static void TestTable(PLIB_INFO li, HWND parent)
     Pump(30);
 }
 
+static void TestDialogs(PLIB_INFO li)
+{
+    printf("== dialog commands ==\n");
+    MDATA_INF args[3];
+    MDATA_INF ret;
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_pText = (LPTSTR)"对话框内容";
+    args[1].m_pText = (LPTSTR)"对话框标题";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[170](&ret, 2, args);            // WPF信息框
+    if (ret.m_int != 1) Fail("dialog info result");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[171](&ret, 2, args);            // WPF警告框
+    if (ret.m_int != 1) Fail("dialog warning result");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[172](&ret, 2, args);            // WPF错误框
+    if (ret.m_int != 1) Fail("dialog error result");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_pText = (LPTSTR)"是否继续？";
+    args[1].m_pText = (LPTSTR)"询问";
+    args[2].m_int = 1;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[173](&ret, 3, args);            // WPF询问框
+    if (ret.m_int != 6) Fail("dialog question result");
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_pText = (LPTSTR)"打开文件";
+    args[1].m_pText = (LPTSTR)"所有文件 (*.*)|*.*";
+    args[2].m_pText = (LPTSTR)"C:\\";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[174](&ret, 3, args);            // WPF打开文件
+    if (ret.m_pText != NULL && ret.m_pText[0] != 0) Fail("dialog open test result");
+    if (ret.m_pText) free(ret.m_pText);
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_pText = (LPTSTR)"保存文件";
+    args[1].m_pText = (LPTSTR)"文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*";
+    args[2].m_pText = (LPTSTR)"test.txt";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[175](&ret, 3, args);            // WPF保存文件
+    if (ret.m_pText != NULL && ret.m_pText[0] != 0) Fail("dialog save test result");
+    if (ret.m_pText) free(ret.m_pText);
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_pText = (LPTSTR)"选择文件夹";
+    args[1].m_pText = (LPTSTR)"C:\\";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[176](&ret, 2, args);            // WPF选择文件夹
+    if (ret.m_pText != NULL && ret.m_pText[0] != 0) Fail("dialog folder test result");
+    if (ret.m_pText) free(ret.m_pText);
+
+    printf("  dialog commands ok\n");
+}
+
 static void TestBinding(PLIB_INFO li, HWND parent)
 {
     printf("== data binding ==\n");
@@ -1432,6 +1488,8 @@ int main(int argc, char** argv)
 
     // 原生路径验收：不加载 CLR/WPF，确保没有 Core.dll 也能完整工作。
     SetEnvironmentVariableA("ELWP_NO_WPF", "1");
+    // 对话框不弹真实窗口，命令直接返回默认结果。
+    SetEnvironmentVariableA("ELWP_TEST_DIALOG", "1");
 
     HMODULE mod = LoadLibraryA(argv[1]);
     if (!mod)
@@ -1466,6 +1524,7 @@ int main(int argc, char** argv)
                                   100, 100, 700, 500, NULL, NULL, NULL, NULL);
     ShowWindow(parent, SW_SHOW);
 
+    TestDialogs(li);
     TestV5Blob(li, parent);
     TestTabPages(li, parent);
     TestPagePersist(li, parent);

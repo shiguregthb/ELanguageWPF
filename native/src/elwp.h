@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 41
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        181
+#define ELWP_BUILD        182
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -669,6 +669,7 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const ch
 
 #define ELWP_MSG_COMMAND   (WM_APP + 100)   // 原生 -> 托管：BridgeCommand*
 #define ELWP_MSG_GET_RTF   (WM_APP + 101)   // 原生 -> 托管：同步取 RTF，lParam=临时文件路径
+#define ELWP_MSG_DIALOG    (WM_APP + 102)   // 原生 -> 托管：同步对话框（DialogRequest*）
 #define ELWP_MSG_EVENT     (WM_APP + 10)    // 托管 -> 原生（内部转投）：EventPacket*
 
 enum ELWP_BRIDGE_CMD
@@ -726,6 +727,25 @@ struct EventPacket
     INT  arg;
     char* text;
 };
+
+// 同步对话框请求：原生 UI 线程 SendMessage 到 WPF 消息窗口，托管侧
+// 弹出 WPF 消息框/文件对话框并写回 result/resultText。字符串一律 UTF-8。
+#pragma pack(push, 1)
+struct DialogRequest
+{
+    UINT size;
+    INT  type;          // 0 信息 / 1 警告 / 2 错误 / 3 询问 / 4 打开文件 / 5 保存文件 / 6 选择文件夹
+    INT  buttons;       // 0 确定 / 1 是-否 / 2 是-否-取消
+    INT  result;        // 1 确定 / 2 取消 / 6 是 / 7 否
+    char title[256];
+    char text[4096];
+    char filter[512];
+    char initial[520];
+    char resultText[520];
+};
+#pragma pack(pop)
+
+BOOL BridgeShowDialog(DialogRequest* req);
 
 // ---------------------------------------------------------------------------
 // 绘制（paint.cpp）

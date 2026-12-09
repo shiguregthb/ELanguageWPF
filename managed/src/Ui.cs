@@ -6147,6 +6147,108 @@ namespace ELanguageWPF
             RelayoutOwner(c);
         }
 
+        private static string Utf8String(byte[] bytes)
+        {
+            if (bytes == null || bytes.Length == 0)
+                return string.Empty;
+            int n = Array.IndexOf(bytes, (byte)0);
+            if (n < 0)
+                n = bytes.Length;
+            return n == 0 ? string.Empty : Encoding.UTF8.GetString(bytes, 0, n);
+        }
+
+        private static void SetUtf8String(byte[] bytes, string value)
+        {
+            if (bytes == null)
+                return;
+            Array.Clear(bytes, 0, bytes.Length);
+            if (string.IsNullOrEmpty(value))
+                return;
+            byte[] b = Encoding.UTF8.GetBytes(value);
+            int n = Math.Min(b.Length, bytes.Length - 1);
+            Array.Copy(b, 0, bytes, 0, n);
+        }
+
+        // D06/D07/D08：原生同步请求的 WPF 消息框/文件对话框。
+        internal static void ShowDialog(ref DialogRequest req)
+        {
+            string title = Utf8String(req.Title);
+            string text = Utf8String(req.Text);
+            string filter = Utf8String(req.Filter);
+            string initial = Utf8String(req.Initial);
+
+            if (req.Type <= 3)
+            {
+                MessageBoxButton button = MessageBoxButton.OK;
+                if (req.Type == 3 && req.Buttons == 1)
+                    button = MessageBoxButton.YesNo;
+                else if (req.Type == 3 && req.Buttons == 2)
+                    button = MessageBoxButton.YesNoCancel;
+
+                MessageBoxImage image = MessageBoxImage.Information;
+                if (req.Type == 1) image = MessageBoxImage.Warning;
+                else if (req.Type == 2) image = MessageBoxImage.Error;
+                else if (req.Type == 3) image = MessageBoxImage.Question;
+
+                MessageBoxResult r = System.Windows.MessageBox.Show(
+                    string.IsNullOrEmpty(text) ? " " : text,
+                    string.IsNullOrEmpty(title) ? "提示" : title,
+                    button, image);
+                // 直接点标题栏关闭时 WPF 返回 None；按“取消”处理更符合预期。
+                if (r == MessageBoxResult.None)
+                    r = MessageBoxResult.Cancel;
+                req.Result = (int)r;
+                Bridge.Log("dialog type=" + req.Type + " result=" + req.Result);
+                return;
+            }
+
+            if (req.Type == 4)
+            {
+                Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog();
+                dlg.Title = string.IsNullOrEmpty(title) ? "打开文件" : title;
+                dlg.Filter = string.IsNullOrEmpty(filter)
+                    ? "所有文件 (*.*)|*.*" : filter;
+                dlg.CheckFileExists = true;
+                if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
+                    dlg.InitialDirectory = initial;
+                if (dlg.ShowDialog() == true)
+                    SetUtf8String(req.ResultText, dlg.FileName);
+                return;
+            }
+
+            if (req.Type == 5)
+            {
+                Microsoft.Win32.SaveFileDialog dlg = new Microsoft.Win32.SaveFileDialog();
+                dlg.Title = string.IsNullOrEmpty(title) ? "保存文件" : title;
+                dlg.Filter = string.IsNullOrEmpty(filter)
+                    ? "所有文件 (*.*)|*.*" : filter;
+                dlg.OverwritePrompt = true;
+                if (!string.IsNullOrEmpty(initial))
+                {
+                    if (Directory.Exists(initial))
+                        dlg.InitialDirectory = initial;
+                    else
+                        dlg.FileName = initial;
+                }
+                if (dlg.ShowDialog() == true)
+                    SetUtf8String(req.ResultText, dlg.FileName);
+                return;
+            }
+
+            if (req.Type == 6)
+            {
+                using (System.Windows.Forms.FolderBrowserDialog dlg =
+                       new System.Windows.Forms.FolderBrowserDialog())
+                {
+                    dlg.Description = string.IsNullOrEmpty(title) ? "选择文件夹" : title;
+                    if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
+                        dlg.SelectedPath = initial;
+                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                        SetUtf8String(req.ResultText, dlg.SelectedPath);
+                }
+            }
+        }
+
         internal static string GetRtf(int id)
         {
             Comp c;

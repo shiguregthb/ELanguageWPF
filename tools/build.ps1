@@ -59,7 +59,7 @@ if ($LASTEXITCODE -ne 0) { throw "resource build failed: $LASTEXITCODE" }
 $cmd = '"{0}" >nul 2>&1 && cd /d "{1}" && cl /nologo /LD /MT /O2 /EHsc /W3 /wd4828 /wd4838 ' +
        '/source-charset:utf-8 /execution-charset:.936 /D_CRT_SECURE_NO_WARNINGS ' +
        '/I"{2}" /I"{3}" {4} /Fo"{5}\\" /Fe:"{6}" /link "{7}" /DEF:native\ELanguageWPF.def ' +
-       'user32.lib gdi32.lib ole32.lib oleaut32.lib mscoree.lib'
+       'user32.lib gdi32.lib ole32.lib oleaut32.lib comdlg32.lib shell32.lib mscoree.lib'
 $cmd = $cmd -f $vcvars, $root, $sdkOut, $sdkInc, $srcs, $outNative, $fne, $res
 
 cmd /c $cmd
@@ -82,7 +82,7 @@ if (-not $SkipManaged -and $managedFiles.Count -gt 0) {
            '/r:"' + $refs + '\mscorlib.dll" /r:"' + $refs + '\System.dll" /r:"' + $refs + '\System.Core.dll" ' +
            '/r:"' + $refs + '\WindowsBase.dll" /r:"' + $refs + '\PresentationCore.dll" ' +
            '/r:"' + $refs + '\PresentationFramework.dll" /r:"' + $refs + '\System.Xaml.dll" ' +
-          '/r:"' + $refs + '\System.Drawing.dll" ' + $files
+          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" ' + $files
     cmd /c $cmd
     if ($LASTEXITCODE -ne 0) { throw "managed build failed: $LASTEXITCODE" }
 

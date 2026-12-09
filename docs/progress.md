@@ -1,3 +1,24 @@
+## 2026-12-10 · build 182：D06 消息框 / D07 文件对话框 / D08 文件夹选择
+
+- 新增 7 个全局命令（不新增组件类型）：
+  `WPF信息框`、`WPF警告框`、`WPF错误框`、`WPF询问框`、
+  `WPF打开文件`、`WPF保存文件`、`WPF选择文件夹`；
+- 同步协议：`ELWP_MSG_DIALOG` + `DialogRequest`；原生 UI 线程 `SendMessage` 到 WPF 消息窗口，
+  WPF 线程弹窗并写回结果；
+- WPF 侧：`System.Windows.MessageBox`、`Microsoft.Win32.OpenFileDialog` / `SaveFileDialog`、
+  `System.Windows.Forms.FolderBrowserDialog`；
+- 原生回退：`MessageBoxW`、`GetOpenFileNameW`、`GetSaveFileNameW`、`SHBrowseForFolderW`；
+- `ELWP_TEST_DIALOG=1` 时不弹窗，供 `fnesim` 无人值守测试；
+- 修复 `Ui.ShowDialog` 按值传参导致 `Result` 写不回原生的 bug（改为 `ref DialogRequest`）。
+
+### 验证
+
+- `fnetest` 42 类型 / 177 命令 PASS；
+- `fnesim` TestDialogs PASS（信息/警告/错误=1、询问=6、文件/文件夹空文本）；
+- `smoke` PASS；
+- WPF 消息框同步链路手工验证：`WPF信息框` 返回 1；
+- 构建号 182，属性块仍 v41。
+
 ## 2026-12-09 · build 181：C07 数据绑定 + C08 虚拟化列表
 
 ### C07 数据绑定

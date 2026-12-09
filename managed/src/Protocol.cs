@@ -431,11 +431,32 @@ namespace ELanguageWPF
         public double DoubleValue;
     }
 
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    internal struct DialogRequest
+    {
+        public uint Size;
+        public int Type;
+        public int Buttons;
+        public int Result;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] Title;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4096)]
+        public byte[] Text;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] Filter;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
+        public byte[] Initial;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
+        public byte[] ResultText;
+    }
+
     internal static class Const
     {
         public const int WM_APP = 0x8000;
         public const int MsgCommand = WM_APP + 100;
         public const int MsgGetRtf = WM_APP + 101;
+        public const int MsgDialog = WM_APP + 102;
 
         public const int BC_CREATE = 1;
         public const int BC_SET = 2;
