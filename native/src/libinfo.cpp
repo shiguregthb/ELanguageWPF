@@ -108,6 +108,20 @@ extern "C" void __cdecl Cmd_TableGetCell(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableSetCell(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TableSort(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TreeParseJson(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataParseJson(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonArrayCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonMemberCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataParseXml(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataXmlText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataXmlAttr(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataXmlNodeCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataClear(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonInt(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonDouble(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonBool(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonExists(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataXmlExists(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetTipText(PMDATA_INF, INT, PMDATA_INF);
@@ -710,6 +724,11 @@ static UNIT_PROPERTY s_loadingProps[] =
     FROST_PROPS
 };
 
+static UNIT_PROPERTY s_dataProps[] =
+{
+    FIXED_PROPS
+};
+
 static UNIT_PROPERTY s_listProps[] =
 {
     FIXED_PROPS,
@@ -1238,6 +1257,11 @@ static ARG_INFO s_sortArgs[] =
     { _WT("列"), _WT("排序列索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
     { _WT("升序"), _WT("真=升序 假=降序"), 0, 0, SDT_BOOL, 1, AS_HAS_DEFAULT_VALUE },
 };
+static ARG_INFO s_pathAttrArgs[] =
+{
+    { _WT("路径"), _WT("元素路径，如 root/item[2]"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("属性"), _WT("属性名"), 0, 0, SDT_TEXT, 0, 0 },
+};
 static ARG_INFO s_indexBinArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1383,6 +1407,20 @@ static CMD_INFO s_cmds[] =
     { _WT("置单元格文本"), _WT("TableSetCell"), _WT("设置指定行/列单元格文本（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 3, s_rowColTextArgs },
     { _WT("排序"), _WT("TableSort"), _WT("按列排序：参数 2 真=升序 假=降序（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_sortArgs },
     { _WT("解析JSON"), _WT("TreeParseJson"), _WT("把 JSON 对象/数组解析成树节点（键名/数组下标为节点）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("解析JSON"), _WT("DataParseJson"), _WT("解析 JSON 文本并保存到数据工具；成功返回真"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取JSON文本"), _WT("DataJsonText"), _WT("按路径取 JSON 文本；路径如 data.items[0].name，字符串去引号，数字/布尔原样返回"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取JSON数组长度"), _WT("DataJsonArrayCount"), _WT("按路径取 JSON 数组长度；路径为空表示根数组"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取JSON成员数"), _WT("DataJsonMemberCount"), _WT("按路径取 JSON 对象成员数；路径为空表示根对象"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("解析XML"), _WT("DataParseXml"), _WT("解析 XML 文本并保存到数据工具；成功返回真"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取XML文本"), _WT("DataXmlText"), _WT("按路径取 XML 元素文本；路径如 root/item[2]/name"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取XML属性"), _WT("DataXmlAttr"), _WT("按路径和属性名取 XML 属性；路径如 root/item[2]"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_pathAttrArgs },
+    { _WT("取XML节点数"), _WT("DataXmlNodeCount"), _WT("按路径统计 XML 同级节点数；路径如 root/item"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("清空"), _WT("DataClear"), _WT("释放当前数据类中保存的 JSON/XML 文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取JSON整数"), _WT("DataJsonInt"), _WT("按路径取 JSON 数字并转整数；路径如 data.count"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取JSON小数"), _WT("DataJsonDouble"), _WT("按路径取 JSON 数字并转小数；路径如 data.price"), -1, 0, SDT_DOUBLE, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取JSON逻辑"), _WT("DataJsonBool"), _WT("按路径取 JSON 布尔值；路径如 data.enabled"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("JSON是否存在"), _WT("DataJsonExists"), _WT("按路径判断 JSON 成员/数组元素是否存在"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("XML是否存在"), _WT("DataXmlExists"), _WT("按路径判断 XML 元素是否存在"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1521,6 +1559,20 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TableSetCell,
     Cmd_TableSort,
     Cmd_TreeParseJson,
+    Cmd_DataParseJson,
+    Cmd_DataJsonText,
+    Cmd_DataJsonArrayCount,
+    Cmd_DataJsonMemberCount,
+    Cmd_DataParseXml,
+    Cmd_DataXmlText,
+    Cmd_DataXmlAttr,
+    Cmd_DataXmlNodeCount,
+    Cmd_DataClear,
+    Cmd_DataJsonInt,
+    Cmd_DataJsonDouble,
+    Cmd_DataJsonBool,
+    Cmd_DataJsonExists,
+    Cmd_DataXmlExists,
 };
 
 static const char* const s_cmdNames[] =
@@ -1659,6 +1711,20 @@ static const char* const s_cmdNames[] =
     "Cmd_TableSetCell",
     "Cmd_TableSort",
     "Cmd_TreeParseJson",
+    "Cmd_DataParseJson",
+    "Cmd_DataJsonText",
+    "Cmd_DataJsonArrayCount",
+    "Cmd_DataJsonMemberCount",
+    "Cmd_DataParseXml",
+    "Cmd_DataXmlText",
+    "Cmd_DataXmlAttr",
+    "Cmd_DataXmlNodeCount",
+    "Cmd_DataClear",
+    "Cmd_DataJsonInt",
+    "Cmd_DataJsonDouble",
+    "Cmd_DataJsonBool",
+    "Cmd_DataJsonExists",
+    "Cmd_DataXmlExists",
     NULL,
 };
 
@@ -1699,6 +1765,7 @@ static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 static INT s_treeCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 133 };
+static INT s_dataCmdIdx[] = { 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124 };
 static INT s_tableCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132 };
 
@@ -2017,6 +2084,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_listEvents,
         42, s_listProps,
         Interface_Tree,
+        0, NULL,
+    },
+    {
+        _WT("WPF数据类"), _WT("WpfDataClass"), _WT("公用 JSON/XML 类：解析后按路径取文本/数值/属性/节点数；不可见，方法见命令备注"),
+        14, s_dataCmdIdx, LDT_WIN_UNIT, 1040,
+        0, NULL,
+        8, s_dataProps,
+        Interface_DataTool,
         0, NULL,
     },
 };

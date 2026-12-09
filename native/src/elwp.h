@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 39
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        177
+#define ELWP_BUILD        178
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -70,7 +70,8 @@ enum ELWP_KIND
     K_LISTBOX = 35,
     K_LISTVIEW = 36,
     K_TABLE = 37,
-    K_TREE = 38
+    K_TREE = 38,
+    K_DATATOOL = 39
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -565,6 +566,8 @@ struct CUnit
     INT       viewVirtualHeader; // 虚表首行是否表头
     INT       viewVirtualStructure;
     char      viewDataFile[260];
+    char*     dataText;      // WPF数据工具：JSON/XML 原文
+    INT       dataKind;      // 1=JSON 2=XML
     HWND      imageHwnd;    // 图片框：原生回退用的 STATIC
     HWND      linkHwnd;     // 超链接：原生回退用的 STATIC
     HWND      tipHwnd;      // 提示：原生回退用的 STATIC
@@ -750,4 +753,5 @@ PFN_INTERFACE WINAPI Interface_ListBox(INT no);
 PFN_INTERFACE WINAPI Interface_ListView(INT no);
 PFN_INTERFACE WINAPI Interface_Table(INT no);
 PFN_INTERFACE WINAPI Interface_Tree(INT no);
+PFN_INTERFACE WINAPI Interface_DataTool(INT no);
 

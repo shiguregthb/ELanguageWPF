@@ -381,6 +381,7 @@ int main(int argc, char** argv)
     BOOL treeNativeMode = (lstrcmpA(mode, "treenative") == 0);
     if (treeDesignMode) { design = TRUE; treeMode = TRUE; }
     if (treeNativeMode) { nativeOnly = TRUE; treeMode = TRUE; }
+    BOOL dataMode = (lstrcmpA(mode, "data") == 0);
     BOOL richPasteMode = (lstrcmpA(mode, "richpaste") == 0);
     BOOL richRtfMode = (lstrcmpA(mode, "richrtf") == 0);
     BOOL richCmdMode = (lstrcmpA(mode, "richcmd") == 0);
@@ -891,6 +892,47 @@ int main(int argc, char** argv)
             ZeroMemory(&tsRet, sizeof(tsRet));
             g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&tsRet, 2, tsArgs);
             printf("date timestamp13: %I64d\n", tsRet.m_int64);
+        }
+    }
+    else if (dataMode)
+    {
+        Make(0, host, 40, 40, 520, 300, 101, design);
+        Make(39, host, 10, 10, 1, 1, 3201, design);
+        Make(16, host, 80, 80, 380, 26, 3202, design);
+        if (!design && g_unitCount >= 3)
+        {
+            PLIB_DATA_TYPE_INFO dt = &g_lib->m_pDataType[39];
+            MDATA_INF dargs[3];
+            MDATA_INF dret;
+            dargs[0].m_unit.m_dwFormID = 1;
+            dargs[0].m_unit.m_dwUnitID = 3201;
+            dargs[1].m_pText = (LPTSTR)"{\"a\":{\"b\":[10,20,30]},\"name\":\"test\"}";
+            ZeroMemory(&dret, sizeof(dret));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[0]](&dret, 2, dargs);
+            dargs[1].m_pText = (LPTSTR)"a.b[1]";
+            ZeroMemory(&dret, sizeof(dret));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[1]](&dret, 2, dargs);
+            printf("data json: %s\n", dret.m_pText ? dret.m_pText : "");
+            if (dret.m_pText) free(dret.m_pText);
+            dargs[1].m_pText = (LPTSTR)"a.b";
+            ZeroMemory(&dret, sizeof(dret));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[2]](&dret, 2, dargs);
+            printf("data json array: %d\n", dret.m_int);
+
+            dargs[1].m_pText = (LPTSTR)"<root><item id=\"1\">A</item><item id=\"2\">B</item></root>";
+            ZeroMemory(&dret, sizeof(dret));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[4]](&dret, 2, dargs);
+            dargs[1].m_pText = (LPTSTR)"root/item[1]";
+            ZeroMemory(&dret, sizeof(dret));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[5]](&dret, 2, dargs);
+            printf("data xml: %s\n", dret.m_pText ? dret.m_pText : "");
+            if (dret.m_pText) free(dret.m_pText);
+            dargs[2].m_pText = (LPTSTR)"id";
+            ZeroMemory(&dret, sizeof(dret));
+            g_lib->m_pCmdsFunc[dt->m_pnCmdsIndex[6]](&dret, 3, dargs);
+            printf("data xml attr: %s\n", dret.m_pText ? dret.m_pText : "");
+            if (dret.m_pText) free(dret.m_pText);
+            SetTextProp(16, g_units[2], 0, "数据工具：JSON/XML 路径查询");
         }
     }
     else if (treeMode)
@@ -2002,7 +2044,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);

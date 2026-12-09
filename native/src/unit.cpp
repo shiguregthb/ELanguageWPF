@@ -5160,6 +5160,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (u->viewDataFile[0])
                 DeleteFileA(u->viewDataFile);
             u->viewDataFile[0] = 0;
+            if (u->dataText) { free(u->dataText); u->dataText = NULL; }
             if (u->timer)
                 KillTimer(hwnd, u->timer);
             // 级联销毁：容器删除时，其绑定子组件一起销毁（支持嵌套）
@@ -6052,6 +6053,12 @@ static HUNIT WINAPI Create_Tree(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle
     return CreateUnitCommon(K_TREE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_DataTool(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_DATATOOL, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6264,6 +6271,8 @@ static INT WINAPI Receiver_Table(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 300, 180); }
 static INT WINAPI Receiver_Tree(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 260, 180); }
+static INT WINAPI Receiver_DataTool(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 80, 24); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6361,6 +6370,8 @@ PFN_INTERFACE WINAPI Interface_Table(INT no)
 { return MakeInterface(no, Create_Table, (PFN_INTERFACE)Receiver_Table); }
 PFN_INTERFACE WINAPI Interface_Tree(INT no)
 { return MakeInterface(no, Create_Tree, (PFN_INTERFACE)Receiver_Tree); }
+PFN_INTERFACE WINAPI Interface_DataTool(INT no)
+{ return MakeInterface(no, Create_DataTool, (PFN_INTERFACE)Receiver_DataTool); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
