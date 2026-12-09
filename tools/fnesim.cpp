@@ -472,12 +472,18 @@ static void TestColorPicker(PLIB_INFO li, HWND parent)
     args[1].m_int = (INT)RGB(10, 20, 30);
     args[1].m_dtDataType = SDT_INT;
     ZeroMemory(&ret, sizeof(ret));
-    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 2, args);   // 置颜色
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[3]](&ret, 2, args);   // 置颜色
 
     ZeroMemory(&ret, sizeof(ret));
     li->m_pCmdsFunc[t->m_pnCmdsIndex[1]](&ret, 1, args);   // 取颜色
     if (ret.m_int != (INT)RGB(10, 20, 30))
         Fail("color picker set/get color");
+
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[t->m_pnCmdsIndex[2]](&ret, 1, args);   // 取色值
+    if (ret.m_pText == NULL || strcmp(ret.m_pText, "#0A141E") != 0)
+        Fail("color picker hex value");
+    if (ret.m_pText) free(ret.m_pText);
 
     UNIT_PROPERTY_VALUE v;
     ZeroMemory(&v, sizeof(v));

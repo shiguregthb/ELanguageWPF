@@ -3160,23 +3160,28 @@ static BOOL ParseHexColor(const char* text, COLORREF* out)
     return TRUE;
 }
 
-static void OpenColorDialog(CUnit* u)
+static BOOL PickSystemColor(HWND owner, COLORREF* color)
 {
-    if (u == NULL || u->kind != K_COLORPICKER || u->design)
-        return;
-
+    if (color == NULL)
+        return FALSE;
     CHOOSECOLORW cc;
     ZeroMemory(&cc, sizeof(cc));
     cc.lStructSize = sizeof(cc);
-    HWND owner = GetAncestor(u->hwnd, GA_ROOT);
-    cc.hwndOwner = owner ? owner : u->hwnd;
-    cc.rgbResult = u->prop.colorValue;
+    cc.hwndOwner = owner;
+    cc.rgbResult = *color;
     cc.lpCustColors = s_custColors;
     cc.Flags = CC_FULLOPEN | CC_RGBINIT;
     if (!ChooseColorW(&cc))
-        return;
+        return FALSE;
+    *color = cc.rgbResult;
+    return TRUE;
+}
 
-    u->prop.colorValue = cc.rgbResult;
+static void ApplyColorValue(CUnit* u, COLORREF color)
+{
+    if (u == NULL || u->kind != K_COLORPICKER)
+        return;
+    u->prop.colorValue = color;
     ClampProps(u);
     InvalidateRect(u->hwnd, NULL, TRUE);
     char hex[16];
@@ -3185,6 +3190,389 @@ static void OpenColorDialog(CUnit* u)
     if (u->bridgeId)
         BridgeSet(u, P_COLOR_VALUE, (INT)u->prop.colorValue, "");
 }
+
+// -----------------------------------------------------------------------
+// 颜色选择器的“自定义取色面板”和“屏幕取色”
+
+static CUnit*   s_cpUnit = NULL;
+static HWND     s_cpWnd = NULL;
+static COLORREF s_cpColor = RGB(0, 0, 0);
+static ATOM     s_cpClass = 0;
+
+static CUnit*   s_pickUnit = NULL;
+static HWND     s_pickWnd = NULL;
+static HBITMAP  s_pickBmp = NULL;
+static HDC      s_pickDC = NULL;
+static INT      s_pickX = 0, s_pickY = 0, s_pickW = 0, s_pickH = 0;
+static ATOM     s_pickClass = 0;
+
+static INT ColorPanelPalette(CUnit* u, COLORREF* out, INT max)
+{
+    INT n = 0;
+    const char* p = u ? u->prop.colorPresets : "";
+    char tok[16];
+    INT o = 0;
+    while (p != NULL && *p && n < max)
+    {
+        char ch = *p++;
+        if (ch == '\n' || ch == '\r' || ch == ' ' || ch == '\t' || ch == ',' || ch == ';')
+        {
+            if (o > 0)
+            {
+                tok[o] = 0;
+                COLORREF c;
+                if (ParseHexColor(tok, &c)) out[n++] = c;
+                o = 0;
+            }
+        }
+        else if (o < (INT)sizeof(tok) - 1)
+        {
+            tok[o++] = ch;
+        }
+    }
+    if (o > 0 && n < max)
+    {
+        tok[o] = 0;
+        COLORREF c;
+        if (ParseHexColor(tok, &c)) out[n++] = c;
+    }
+    if (n == 0)
+    {
+        for (INT i = 0; i < 16 && n < max; i++)
+            out[n++] = s_custColors[i];
+    }
+    return n;
+}
+
+static void ColorPanelSetEdits(HWND panel)
+{
+    if (panel == NULL) return;
+    WCHAR w[8];
+    for (INT i = 0; i < 3; i++)
+    {
+        INT v = (i == 0) ? GetRValue(s_cpColor) : (i == 1 ? GetGValue(s_cpColor) : GetBValue(s_cpColor));
+        HWND e = GetDlgItem(panel, 100 + i);
+        if (e != NULL)
+        {
+            wsprintfW(w, L"%d", v);
+            SetWindowTextW(e, w);
+        }
+    }
+    InvalidateRect(panel, NULL, TRUE);
+}
+
+static COLORREF ColorPanelReadEdits(HWND panel)
+{
+    if (panel == NULL) return s_cpColor;
+    INT r = GetDlgItemInt(panel, 100, NULL, FALSE);
+    INT g = GetDlgItemInt(panel, 101, NULL, FALSE);
+    INT b = GetDlgItemInt(panel, 102, NULL, FALSE);
+    if (r < 0) r = 0;
+    if (r > 255) r = 255;
+    if (g < 0) g = 0;
+    if (g > 255) g = 255;
+    if (b < 0) b = 0;
+    if (b > 255) b = 255;
+    return RGB(r, g, b);
+}
+
+static void ScreenPickFinish(BOOL apply, COLORREF color)
+{
+    if (s_pickWnd != NULL)
+    {
+        HWND w = s_pickWnd;
+        s_pickWnd = NULL;
+        DestroyWindow(w);
+    }
+    if (s_pickBmp != NULL) { DeleteObject(s_pickBmp); s_pickBmp = NULL; }
+    if (s_pickDC != NULL) { DeleteDC(s_pickDC); s_pickDC = NULL; }
+    CUnit* u = s_pickUnit;
+    s_pickUnit = NULL;
+    ReleaseCapture();
+    if (apply && u != NULL)
+        ApplyColorValue(u, color);
+}
+
+static LRESULT CALLBACK ScreenPickProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_SETCURSOR:
+        SetCursor(LoadCursor(NULL, IDC_CROSS));
+        return TRUE;
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        if (s_pickDC != NULL)
+            BitBlt(dc, 0, 0, s_pickW, s_pickH, s_pickDC, 0, 0, SRCCOPY);
+        RECT bar = { 0, 0, s_pickW, 52 };
+        HBRUSH bb = CreateSolidBrush(RGB(48, 48, 48));
+        FillRect(dc, &bar, bb);
+        DeleteObject(bb);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGB(255, 255, 255));
+        RECT tr = { 0, 12, s_pickW, 44 };
+        const wchar_t* hint = L"单击取屏幕颜色，Esc / 右键取消";
+        DrawTextW(dc, hint, -1, &tr, DT_CENTER | DT_SINGLELINE);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_LBUTTONUP:
+    {
+        POINT pt;
+        GetCursorPos(&pt);
+        COLORREF c = RGB(0, 0, 0);
+        if (s_pickDC != NULL)
+            c = GetPixel(s_pickDC, pt.x - s_pickX, pt.y - s_pickY);
+        ScreenPickFinish(TRUE, c);
+        return 0;
+    }
+    case WM_RBUTTONUP:
+        ScreenPickFinish(FALSE, 0);
+        return 0;
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE)
+        {
+            ScreenPickFinish(FALSE, 0);
+            return 0;
+        }
+        break;
+    case WM_DESTROY:
+        s_pickWnd = NULL;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void StartScreenPick(CUnit* u)
+{
+    if (u == NULL || u->kind != K_COLORPICKER)
+        return;
+    if (s_pickWnd != NULL)
+        ScreenPickFinish(FALSE, 0);
+
+    // 先抓屏，再盖全屏窗口：窗口里画的是抓到的画面，取色时从抓屏位图取像素。
+    s_pickX = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    s_pickY = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    s_pickW = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    s_pickH = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    if (s_pickW <= 0 || s_pickH <= 0)
+        return;
+
+    HDC screen = GetDC(NULL);
+    s_pickDC = CreateCompatibleDC(screen);
+    s_pickBmp = CreateCompatibleBitmap(screen, s_pickW, s_pickH);
+    HGDIOBJ old = SelectObject(s_pickDC, s_pickBmp);
+    BitBlt(s_pickDC, 0, 0, s_pickW, s_pickH, screen, s_pickX, s_pickY, SRCCOPY);
+    SelectObject(s_pickDC, old);
+    ReleaseDC(NULL, screen);
+
+    if (s_pickClass == 0)
+    {
+        WNDCLASSEXW wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = ScreenPickProc;
+        wc.hInstance = SelfModule();
+        wc.hCursor = LoadCursor(NULL, IDC_CROSS);
+        wc.lpszClassName = L"ELWPColorPick";
+        s_pickClass = RegisterClassExW(&wc);
+    }
+
+    s_pickUnit = u;
+    s_pickWnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"ELWPColorPick", L"",
+                                WS_POPUP | WS_VISIBLE, s_pickX, s_pickY, s_pickW, s_pickH,
+                                NULL, NULL, SelfModule(), NULL);
+    if (s_pickWnd == NULL)
+    {
+        ScreenPickFinish(FALSE, 0);
+        return;
+    }
+    ShowWindow(s_pickWnd, SW_SHOW);
+    UpdateWindow(s_pickWnd);
+    SetForegroundWindow(s_pickWnd);
+    SetFocus(s_pickWnd);
+    SetCapture(s_pickWnd);
+}
+
+static void StartScreenPick(CUnit* u);
+
+static LRESULT CALLBACK ColorPanelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    switch (msg)
+    {
+    case WM_PAINT:
+    {
+        PAINTSTRUCT ps;
+        HDC dc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        FillRect(dc, &rc, GetSysColorBrush(COLOR_WINDOW));
+        CUnit* u = s_cpUnit;
+        COLORREF pal[16];
+        INT n = ColorPanelPalette(u, pal, 16);
+        for (INT i = 0; i < n; i++)
+        {
+            INT x = 8 + (i % 8) * 26;
+            INT y = 8 + (i / 8) * 26;
+            RECT r = { x, y, x + 20, y + 20 };
+            HBRUSH b = CreateSolidBrush(pal[i]);
+            FillRect(dc, &r, b);
+            DeleteObject(b);
+            FrameRect(dc, &r, (HBRUSH)GetStockObject(GRAY_BRUSH));
+        }
+        RECT pv = { 240, 8, 312, 44 };
+        HBRUSH pb = CreateSolidBrush(s_cpColor);
+        FillRect(dc, &pv, pb);
+        DeleteObject(pb);
+        FrameRect(dc, &pv, (HBRUSH)GetStockObject(GRAY_BRUSH));
+        char hex[16];
+        ColorToHex(s_cpColor, hex, sizeof(hex));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGB(40, 40, 40));
+        RECT tr = { 240, 46, 312, 64 };
+        DrawTextA(dc, hex, -1, &tr, DT_CENTER | DT_SINGLELINE);
+        const char* labels[3] = { "R", "G", "B" };
+        INT lx[3] = { 8, 72, 136 };
+        for (INT i = 0; i < 3; i++)
+            TextOutA(dc, lx[i], 77, labels[i], 1);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_LBUTTONUP:
+    {
+        INT x = GET_X_LPARAM(lp);
+        INT y = GET_Y_LPARAM(lp);
+        if (x >= 8 && y >= 8)
+        {
+            INT col = (x - 8) / 26;
+            INT row = (y - 8) / 26;
+            INT idx = row * 8 + col;
+            COLORREF pal[16];
+            INT n = ColorPanelPalette(s_cpUnit, pal, 16);
+            if (col >= 0 && col < 8 && row >= 0 && row < 2 && idx < n)
+            {
+                COLORREF c = pal[idx];
+                CUnit* u = s_cpUnit;
+                s_cpUnit = NULL;
+                DestroyWindow(hwnd);
+                s_cpWnd = NULL;
+                if (u != NULL) ApplyColorValue(u, c);
+            }
+        }
+        return 0;
+    }
+    case WM_COMMAND:
+    {
+        INT id = LOWORD(wp);
+        switch (id)
+        {
+        case 1:   // 屏幕取色
+        {
+            CUnit* u = s_cpUnit;
+            s_cpUnit = NULL;
+            DestroyWindow(hwnd);
+            s_cpWnd = NULL;
+            StartScreenPick(u);
+            return 0;
+        }
+        case 2:   // 系统调色板
+        {
+            COLORREF c = s_cpColor;
+            if (PickSystemColor(hwnd, &c))
+            {
+                s_cpColor = c;
+                ColorPanelSetEdits(hwnd);
+            }
+            return 0;
+        }
+        case 3:   // 确定
+        {
+            CUnit* u = s_cpUnit;
+            COLORREF c = ColorPanelReadEdits(hwnd);
+            s_cpUnit = NULL;
+            DestroyWindow(hwnd);
+            s_cpWnd = NULL;
+            if (u != NULL) ApplyColorValue(u, c);
+            return 0;
+        }
+        case 4:   // 取消
+            s_cpUnit = NULL;
+            DestroyWindow(hwnd);
+            s_cpWnd = NULL;
+            return 0;
+        }
+        return 0;
+    }
+    case WM_CLOSE:
+        DestroyWindow(hwnd);
+        return 0;
+    case WM_DESTROY:
+        s_cpWnd = NULL;
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void OpenColorPanel(CUnit* u)
+{
+    if (u == NULL || u->kind != K_COLORPICKER || u->design)
+        return;
+    if (s_cpWnd != NULL)
+    {
+        DestroyWindow(s_cpWnd);
+        s_cpWnd = NULL;
+    }
+    s_cpUnit = u;
+    s_cpColor = u->prop.colorValue;
+
+    if (s_cpClass == 0)
+    {
+        WNDCLASSEXW wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = ColorPanelProc;
+        wc.hInstance = SelfModule();
+        wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+        wc.lpszClassName = L"ELWPColorPanel";
+        s_cpClass = RegisterClassExW(&wc);
+    }
+
+    RECT wr;
+    GetWindowRect(u->hwnd, &wr);
+    HWND panel = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"ELWPColorPanel", L"",
+                                 WS_POPUP | WS_BORDER, wr.left, wr.bottom + 2, 320, 140,
+                                 NULL, NULL, SelfModule(), NULL);
+    if (panel == NULL)
+        return;
+    s_cpWnd = panel;
+
+    static const WCHAR* kBtn[4] = { L"屏幕取色", L"系统调色板", L"确定", L"取消" };
+    INT bx[4] = { 8, 104, 210, 258 };
+    INT bw[4] = { 90, 100, 42, 46 };
+    for (INT i = 0; i < 4; i++)
+    {
+        HWND b = CreateWindowExW(0, L"BUTTON", kBtn[i], WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+                                 bx[i], 104, bw[i], 26, panel, (HMENU)(INT_PTR)(i + 1),
+                                 SelfModule(), NULL);
+        if (b) SendMessageW(b, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    }
+    INT ex[3] = { 20, 84, 148 };
+    for (INT i = 0; i < 3; i++)
+    {
+        HWND e = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+                                 WS_CHILD | WS_VISIBLE | ES_NUMBER | ES_CENTER,
+                                 ex[i], 70, 44, 22, panel, (HMENU)(INT_PTR)(100 + i),
+                                 SelfModule(), NULL);
+        if (e) SendMessageW(e, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    }
+    ColorPanelSetEdits(panel);
+    ShowWindow(panel, SW_SHOW);
+    UpdateWindow(panel);
+    SetForegroundWindow(panel);
+}
+
 
 static void EnsureTipChild(CUnit* u)
 {
@@ -4198,7 +4586,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 
             if (u->kind == K_COLORPICKER && PointIn(hwnd, x, y))
             {
-                OpenColorDialog(u);
+                OpenColorPanel(u);
                 return 0;
             }
 
@@ -6835,6 +7223,17 @@ extern "C" void __cdecl Cmd_GetColor(PMDATA_INF pRet, INT nArgCount, PMDATA_INF 
     pRet->m_dtDataType = SDT_INT;
 }
 
+extern "C" void __cdecl Cmd_GetColorHex(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    (void)nArgCount;
+    CUnit* u = UnitFromArg(pArgInf);
+    char hex[16] = "";
+    if (u && u->kind == K_COLORPICKER)
+        ColorToHex(u->prop.colorValue, hex, sizeof(hex));
+    pRet->m_pText = CloneGbkText(hex);
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
 extern "C" void __cdecl Cmd_SetColor(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     (void)pRet;
@@ -6860,7 +7259,7 @@ extern "C" void __cdecl Cmd_OpenColorPicker(PMDATA_INF pRet, INT nArgCount, PMDA
     if (u->bridgeId)
         BridgeSet(u, P_COLOR_OPEN, 1, "");
     else
-        OpenColorDialog(u);
+        OpenColorPanel(u);
 }
 
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)

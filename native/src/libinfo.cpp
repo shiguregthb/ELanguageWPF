@@ -76,6 +76,7 @@ extern "C" void __cdecl Cmd_GetCalendarTimestamp(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetColorPickerHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_GetColor(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SetColor(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_GetColorHex(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_OpenColorPicker(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShowTip(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_HideTip(PMDATA_INF, INT, PMDATA_INF);
@@ -1177,6 +1178,7 @@ static CMD_INFO s_cmds[] =
     { _WT("取颜色"), _WT("GetColor"), _WT("返回当前颜色（COLORREF 整数）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置颜色"), _WT("SetColor"), _WT("设置当前颜色（COLORREF 整数）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
     { _WT("打开调色板"), _WT("OpenColorPicker"), _WT("打开预设色板/系统调色板"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取色值"), _WT("GetColorHex"), _WT("返回当前颜色的十六进制文本，如 #3A6EA5"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1284,6 +1286,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetColor,
     Cmd_SetColor,
     Cmd_OpenColorPicker,
+    Cmd_GetColorHex,
 };
 
 static const char* const s_cmdNames[] =
@@ -1391,6 +1394,7 @@ static const char* const s_cmdNames[] =
     "Cmd_GetColor",
     "Cmd_SetColor",
     "Cmd_OpenColorPicker",
+    "Cmd_GetColorHex",
     NULL,
 };
 
@@ -1427,7 +1431,7 @@ static INT s_tipCmdIdx[] = { 84, 85, 86, 87 };
 static INT s_sepCmdIdx[] = { 89 };
 static INT s_dateCmdIdx[] = { 90, 91, 92, 93, 94 };
 static INT s_calendarCmdIdx[] = { 95, 96, 97, 98 };
-static INT s_colorCmdIdx[] = { 99, 100, 101, 102 };
+static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 
 // ---------------------------------------------------------------------------
 // 数据类型
@@ -1700,7 +1704,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF颜色选择器"), _WT("WpfColorPicker"), _WT("颜色选择器：色块 + 预设色板/系统调色板"),
-        4, s_colorCmdIdx, LDT_WIN_UNIT, 1034,
+        5, s_colorCmdIdx, LDT_WIN_UNIT, 1034,
         1, s_colorEvents,
         27, s_colorProps,
         Interface_ColorPicker,

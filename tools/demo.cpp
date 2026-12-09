@@ -867,11 +867,11 @@ int main(int argc, char** argv)
     else if (colorPickMode)
     {
         // B18 颜色选择器：色块 / 预设色板 + 透明度 / 自定义色板
-        Make(0, host, 40, 40, 560, 320, 101, design);
+        Make(0, host, 40, 40, 560, 400, 101, design);
         Make(33, host, 70, 80, 260, 40, 2601, design);
-        Make(33, host, 70, 140, 260, 40, 2602, design);
-        Make(33, host, 70, 200, 260, 40, 2603, design);
-        Make(16, host, 70, 270, 360, 26, 2604, design);
+        Make(33, host, 70, 150, 260, 40, 2602, design);
+        Make(33, host, 70, 220, 260, 40, 2603, design);
+        Make(16, host, 70, 320, 360, 26, 2604, design);
         if (!design && g_unitCount >= 5)
         {
             SetIntProp(33, g_units[1], 0, (int)RGB(58, 110, 165));
@@ -892,13 +892,14 @@ int main(int argc, char** argv)
             ZeroMemory(&cret, sizeof(cret));
             g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[1]](&cret, 1, cargs);   // 取颜色
             printf("color picker value: %d (%06X)\n", cret.m_int, (unsigned)cret.m_int);
+            ZeroMemory(&cret, sizeof(cret));
+            g_lib->m_pCmdsFunc[ct->m_pnCmdsIndex[2]](&cret, 1, cargs);   // 取色值
+            printf("color picker hex: %s\n", cret.m_pText ? cret.m_pText : "(null)");
+            if (cret.m_pText) free(cret.m_pText);
 
-            if (!nativeOnly)
-            {
-                // 打开第一个颜色选择器的预设色板（Popup），截图里能看到色板
-                CallMember(33, 2601, 3, NULL);
-                Pump(400);
-            }
+            // 打开第一个颜色选择器的面板：WPF 是预设色板 Popup，原生是自定义取色面板
+            CallMember(33, 2601, 4, NULL);
+            Pump(400);
         }
     }
     else if (calendarMode)

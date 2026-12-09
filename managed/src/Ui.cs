@@ -2897,7 +2897,7 @@ namespace ELanguageWPF
 
             StackPanel panel = new StackPanel();
             WrapPanel colors = new WrapPanel();
-            colors.Width = U(c, 240);
+            colors.Width = U(c, 216);
             List<Color> palette = ParseColorPresets(c.Prop.ColorPresets);
             foreach (Color pc in palette)
             {
@@ -2956,11 +2956,230 @@ namespace ELanguageWPF
                 panel.Children.Add(alphaRow);
             }
 
+            // ---- 自定义取色面板：十六进制 / RGB / 屏幕取色 ----
+            Border sep = new Border();
+            sep.Height = 1;
+            sep.Background = new SolidColorBrush(Color.FromRgb(226, 226, 226));
+            sep.Margin = new Thickness(0, U(c, 8), 0, U(c, 6));
+            panel.Children.Add(sep);
+
+            StackPanel custom = new StackPanel();
+            TextBlock title = new TextBlock();
+            title.Text = "自定义取色";
+            title.FontSize = Math.Max(6, U(c, 11));
+            title.Foreground = Brushes.Gray;
+            custom.Children.Add(title);
+
+            StackPanel hexRow = new StackPanel();
+            hexRow.Orientation = Orientation.Horizontal;
+            hexRow.Margin = new Thickness(0, U(c, 4), 0, 0);
+            TextBox hexInput = new TextBox();
+            hexInput.Text = HexOf(col);
+            hexInput.Width = U(c, 92);
+            hexInput.FontSize = Math.Max(6, U(c, 12));
+            hexInput.VerticalContentAlignment = VerticalAlignment.Center;
+            Button hexApply = new Button();
+            hexApply.Content = "应用";
+            hexApply.FontSize = Math.Max(6, U(c, 12));
+            hexApply.Width = U(c, 56);
+            hexApply.Margin = new Thickness(U(c, 6), 0, 0, 0);
+            hexApply.Click += delegate
+            {
+                Color custom_color;
+                if (TryParseColor(hexInput.Text, out custom_color))
+                {
+                    pop.IsOpen = false;
+                    SetColorValue(c, custom_color);
+                }
+            };
+            hexRow.Children.Add(hexInput);
+            hexRow.Children.Add(hexApply);
+            custom.Children.Add(hexRow);
+
+            StackPanel rgbRow = new StackPanel();
+            rgbRow.Orientation = Orientation.Horizontal;
+            rgbRow.Margin = new Thickness(0, U(c, 4), 0, 0);
+            TextBox[] rgbBoxes = new TextBox[3];
+            int[] rgbValues = { col.R, col.G, col.B };
+            string[] rgbLabels = { "R", "G", "B" };
+            for (int i = 0; i < 3; i++)
+            {
+                TextBlock rl = new TextBlock();
+                rl.Text = rgbLabels[i];
+                rl.FontSize = Math.Max(6, U(c, 11));
+                rl.Foreground = Brushes.Gray;
+                rl.VerticalAlignment = VerticalAlignment.Center;
+                rl.Margin = new Thickness(0, 0, U(c, 2), 0);
+                rgbRow.Children.Add(rl);
+                TextBox tb = new TextBox();
+                tb.Text = rgbValues[i].ToString();
+                tb.Width = U(c, 40);
+                tb.FontSize = Math.Max(6, U(c, 12));
+                tb.VerticalContentAlignment = VerticalAlignment.Center;
+                tb.Margin = new Thickness(0, 0, U(c, 4), 0);
+                rgbRow.Children.Add(tb);
+                rgbBoxes[i] = tb;
+            }
+            Button rgbApply = new Button();
+            rgbApply.Content = "应用RGB";
+            rgbApply.FontSize = Math.Max(6, U(c, 12));
+            rgbApply.Width = U(c, 90);
+            rgbApply.Margin = new Thickness(U(c, 2), 0, 0, 0);
+            rgbApply.Click += delegate
+            {
+                int rr, gg, bb;
+                if (!int.TryParse(rgbBoxes[0].Text, out rr)) rr = 0;
+                if (!int.TryParse(rgbBoxes[1].Text, out gg)) gg = 0;
+                if (!int.TryParse(rgbBoxes[2].Text, out bb)) bb = 0;
+                rr = Math.Max(0, Math.Min(255, rr));
+                gg = Math.Max(0, Math.Min(255, gg));
+                bb = Math.Max(0, Math.Min(255, bb));
+                pop.IsOpen = false;
+                SetColorValue(c, Color.FromRgb((byte)rr, (byte)gg, (byte)bb));
+            };
+            rgbRow.Children.Add(rgbApply);
+            custom.Children.Add(rgbRow);
+
+            Button pickButton = new Button();
+            pickButton.Content = "屏幕取色";
+            pickButton.FontSize = Math.Max(6, U(c, 12));
+            pickButton.Width = U(c, 110);
+            pickButton.HorizontalAlignment = HorizontalAlignment.Left;
+            pickButton.Margin = new Thickness(0, U(c, 6), 0, 0);
+            pickButton.Click += delegate
+            {
+                pop.IsOpen = false;
+                StartScreenPick(c);
+            };
+            custom.Children.Add(pickButton);
+            panel.Children.Add(custom);
+
             box.Child = panel;
             pop.Child = box;
             c.OpenPalette = delegate { pop.IsOpen = true; };
             root.MouseLeftButtonUp += delegate { pop.IsOpen = true; };
             return root;
+        }
+
+        private static bool TryParseColor(string text, out Color color)
+        {
+            color = Colors.Transparent;
+            if (string.IsNullOrEmpty(text)) return false;
+            string s = text.Trim();
+            if (s.StartsWith("#")) s = s.Substring(1);
+            if (s.Length != 6) return false;
+            int v;
+            if (!int.TryParse(s, System.Globalization.NumberStyles.HexNumber,
+                              System.Globalization.CultureInfo.InvariantCulture, out v))
+                return false;
+            color = Color.FromRgb((byte)((v >> 16) & 0xFF), (byte)((v >> 8) & 0xFF), (byte)(v & 0xFF));
+            return true;
+        }
+
+        private static BitmapSource CaptureDesktop(out int originX, out int originY)
+        {
+            originX = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
+            originY = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
+            int w = NativeMethods.GetSystemMetrics(NativeMethods.SM_CXVIRTUALSCREEN);
+            int h = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYVIRTUALSCREEN);
+            if (w <= 0 || h <= 0)
+                return null;
+
+            IntPtr screen = NativeMethods.GetDC(IntPtr.Zero);
+            IntPtr mem = NativeMethods.CreateCompatibleDC(screen);
+            IntPtr bmp = NativeMethods.CreateCompatibleBitmap(screen, w, h);
+            IntPtr old = NativeMethods.SelectObject(mem, bmp);
+            NativeMethods.BitBlt(mem, 0, 0, w, h, screen, originX, originY, NativeMethods.SRCCOPY);
+            NativeMethods.SelectObject(mem, old);
+
+            NativeMethods.BITMAPINFO bmi = new NativeMethods.BITMAPINFO();
+            bmi.bmiHeader.biSize = (uint)Marshal.SizeOf(typeof(NativeMethods.BITMAPINFOHEADER));
+            bmi.bmiHeader.biWidth = w;
+            bmi.bmiHeader.biHeight = -h;
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = 0;
+            byte[] bits = new byte[w * h * 4];
+            NativeMethods.GetDIBits(mem, bmp, 0, (uint)h, bits, ref bmi, 0);
+
+            NativeMethods.DeleteObject(bmp);
+            NativeMethods.DeleteDC(mem);
+            NativeMethods.ReleaseDC(IntPtr.Zero, screen);
+
+            BitmapSource src = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bits, w * 4);
+            src.Freeze();
+            return src;
+        }
+
+        private static Color SamplePixel(BitmapSource src, int x, int y)
+        {
+            if (src == null || x < 0 || y < 0 || x >= src.PixelWidth || y >= src.PixelHeight)
+                return Colors.Transparent;
+            byte[] px = new byte[4];
+            src.CopyPixels(new Int32Rect(x, y, 1, 1), px, 4, 0);
+            return Color.FromRgb(px[2], px[1], px[0]);
+        }
+
+        private static void StartScreenPick(Comp c)
+        {
+            try
+            {
+                StartScreenPickCore(c);
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("screen pick: " + ex);
+            }
+        }
+
+        private static void StartScreenPickCore(Comp c)
+        {
+            int ox, oy;
+            BitmapSource shot = CaptureDesktop(out ox, out oy);
+
+            Window overlay = new Window();
+            overlay.WindowStyle = WindowStyle.None;
+            overlay.ResizeMode = ResizeMode.NoResize;
+            overlay.AllowsTransparency = true;
+            overlay.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+            overlay.Topmost = true;
+            overlay.ShowInTaskbar = false;
+            overlay.WindowStartupLocation = WindowStartupLocation.Manual;
+            overlay.Left = SystemParameters.VirtualScreenLeft;
+            overlay.Top = SystemParameters.VirtualScreenTop;
+            overlay.Width = SystemParameters.VirtualScreenWidth;
+            overlay.Height = SystemParameters.VirtualScreenHeight;
+            overlay.Cursor = Cursors.Cross;
+
+            TextBlock hint = new TextBlock();
+            hint.Text = "单击取屏幕颜色，Esc / 右键取消";
+            hint.Foreground = Brushes.White;
+            hint.Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0));
+            hint.Padding = new Thickness(12, 6, 12, 6);
+            hint.HorizontalAlignment = HorizontalAlignment.Center;
+            hint.VerticalAlignment = VerticalAlignment.Top;
+            hint.Margin = new Thickness(0, 24, 0, 0);
+            hint.FontSize = 14;
+            overlay.Content = new Grid { Children = { hint } };
+
+            overlay.MouseLeftButtonUp += delegate
+            {
+                NativeMethods.POINT pt;
+                NativeMethods.GetCursorPos(out pt);
+                Color picked = SamplePixel(shot, pt.X - ox, pt.Y - oy);
+                overlay.Close();
+                if (picked.A != 0)
+                    SetColorValue(c, picked);
+            };
+            overlay.MouseRightButtonUp += delegate { overlay.Close(); };
+            overlay.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.Escape)
+                    overlay.Close();
+            };
+            overlay.Show();
+            overlay.Activate();
+            overlay.Focus();
         }
 
         private static void SetColorValue(Comp c, Color color)
