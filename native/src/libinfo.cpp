@@ -206,21 +206,18 @@ extern "C" void __cdecl Cmd_WebClearRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebGetRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ZlibCompress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexExtract(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ContentGet(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_ContentGetAll(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ContentReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_BinReplace(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_SelfCheck(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_SelfCheckPtr(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebStatus(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebError(PMDATA_INF, INT, PMDATA_INF);
-extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -1590,6 +1587,15 @@ static ARG_INFO s_contentGetArgs[] =
     { _WT("模板"), _WT("把要取的部分换成占位符【】。例：name=\"【】\" 或 <title id=\"【】\">"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("序号"), _WT("取第几个（从 1 开始，默认 1）"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
+
+static ARG_INFO s_contentReplaceArgs[] =
+{
+    { _WT("文本"), _WT("整段原文"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模板"), _WT("把要替换的部分换成占位符【】。例：catchrate=\"【】\""), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("新值"), _WT("用来替换占位处内容的新文本（可空=删除）"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("次数"), _WT("替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+
 static ARG_INFO s_binReplaceArgs[] =
 {
     { _WT("字节集"), _WT("原始字节（例如 WPF_Zlib解压 的结果，含段头/段间标记）"), 0, 0, SDT_BIN, 0, 0 },
@@ -1598,31 +1604,20 @@ static ARG_INFO s_binReplaceArgs[] =
     { _WT("新值"), _WT("替换进去的字节集；UTF-8 场景传 转换为UTF8(中文)；空=删除中间内容"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
     { _WT("次数"), _WT("替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
-static ARG_INFO s_contentReplaceArgs[] =
-{
-    { _WT("文本"), _WT("整段原文"), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("模板"), _WT("把要替换的部分换成占位符【】。例：catchrate=\"【】\""), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("新值"), _WT("用来替换占位处内容的新文本（可空=删除）"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
-    { _WT("次数"), _WT("替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
-};
-static ARG_INFO s_contentGetAllArgs[] =
-{
-    { _WT("文本"), _WT("整段原文"), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("模板"), _WT("把要取的部分换成占位符【】；返回所有匹配，每行一个"), 0, 0, SDT_TEXT, 0, 0 },
-};
-static ARG_INFO s_regexReplaceArgs[] =
-{
-    { _WT("文本"), _WT("要处理的文本；10-20MB 也可以（指针直传，不受桥接文本长度限制）"), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("模式"), _WT(".NET 正则表达式，例如 <(\\w+)> 或 (?<n>\\d+)；替换串/分组见下"), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("替换"), _WT("替换文本：$0=整段匹配，$1=第1个分组，${name}=命名分组；空=删除匹配"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
-    { _WT("选项"), _WT("i=忽略大小写，m=多行(^$按行)，s=.也匹配换行，x=忽略模式空白；可组合如 im；空=默认"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
-};
+
 static ARG_INFO s_regexExtractArgs[] =
 {
     { _WT("文本"), _WT("要处理的文本；10-20MB 也可以"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("模式"), _WT(".NET 正则表达式，建议把要提取的部分写成分组"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("分组"), _WT("空=整段匹配；数字=第N个分组（从1开始）；文本=命名分组，如 url"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
     { _WT("选项"), _WT("i=忽略大小写，m=多行，s=.也匹配换行，x=忽略模式空白；可组合；空=默认"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+};
+
+static ARG_INFO s_regexArgs[] =
+{
+    { _WT("文本"), _WT("要处理的文本"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模式"), _WT("正则表达式"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("替换"), _WT("替换文本，支持 $1 / ${name} 分组"), 0, 0, SDT_TEXT, 0, 0 },
 };
 static ARG_INFO s_indexTextArgs[] =
 {
@@ -1937,22 +1932,21 @@ static CMD_INFO s_cmds[] =
     { _WT("删除重定向"), _WT("WebRemoveRedirect"), _WT("删掉原URL相同的规则；返回删除条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空重定向"), _WT("WebClearRedirect"), _WT("删掉全部规则"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取重定向"), _WT("WebGetRedirect"), _WT("返回当前规则文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("WPF_Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("按 .NET 正则替换文本。替换串支持 $0（整段）、$1（第1组）、${name}（命名组）；选项 i/m/s/x 可组合。返回替换后的文本；匹配次数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前 UTF-8/GBK 模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexReplaceArgs },
-    { _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
-    { _WT("WPF_正则傻瓜式提取"), _WT("SimpleExtract"), _WT("傻瓜式提取：模板里用【】标出要取的部分，例 name=\"【】\"；序号 省略=第1个、>0=第N个、0=全部（每行一个）。不用写正则；结果数量见 WPF_匹配数，失败原因见 WPF_压缩错误。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_contentGetArgs },
-    { _WT("WPF_字节集替换"), _WT("BinaryReplace"), _WT("按“前标签/后标签”两段字节集定位并替换中间内容（纯字节处理，不是正则）。在 前标签 之后找 后标签；找不到就不替换、原样返回。适合改完配置再 WPF_Zlib压缩 写回，段头/段间标记保持不变。UTF-8 场景：标签用 到字节集(ASCII)，新值用 转换为UTF8(中文)。返回替换后的字节集，替换次数见 WPF_匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 5, s_binReplaceArgs },
-    { _WT("WPF_正则傻瓜式替换"), _WT("SimpleReplace"), _WT("傻瓜式替换：模板里用【】标出要替换的部分，例 catchrate=\"【】\"；把占位处内容换成 新值，次数 0 或省略=全部、>0=前N个。不用写正则；返回替换后的完整文本，替换次数见 WPF_匹配数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_contentReplaceArgs },
-    { _WT("WPF_压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_匹配数"), _WT("LastMatchCount"), _WT("上一次 WPF_正则替换 / WPF_正则提取 的匹配次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
+    { _WT("Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
+    { _WT("取压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取正则匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
     { _WT("WPF_网页访问"), _WT("WpfFetch"), _WT("模拟浏览器 GET，返回原始字节集"), 4, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 3, s_webFetchArgs },
-    { _WT("WPF_网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_自检"), _WT("SelfCheck"), _WT("内部自检：bit0=已连上易语言回调，bit1=能申请内存，bit8-15=构建号"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_自检指针"), _WT("SelfCheckPtr"), _WT("内部自检：返回一次 64 字节分配的指针值（0=申请失败）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_拆段文本"), _WT("SplitConfig"), _WT("去掉 4 字节段头和段间二进制标记，返回纯文本"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("取网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+{ _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
+{ _WT("WPF_正则傻瓜式提取"), _WT("SimpleExtract"), _WT("傻瓜式提取：模板里用【】标出要取的部分，例 name=\"【】\"；序号 省略=第1个、>0=第N个、0=全部（每行一个）。不用写正则；结果数量见 WPF_匹配数，失败原因见 WPF_压缩错误。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_contentGetArgs },
+{ _WT("WPF_正则傻瓜式替换"), _WT("SimpleReplace"), _WT("傻瓜式替换：模板里用【】标出要替换的部分，例 catchrate=\"【】\"；把占位处内容换成 新值，次数 0 或省略=全部、>0=前N个。不用写正则；返回替换后的完整文本，替换次数见 WPF_匹配数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_contentReplaceArgs },
+{ _WT("WPF_字节集替换"), _WT("BinaryReplace"), _WT("按“前标签/后标签”两段字节集定位并替换中间内容（纯字节处理，不是正则）。在 前标签 之后找 后标签；找不到就不替换、原样返回。适合改完配置再 WPF_Zlib压缩 写回，段头/段间标记保持不变。UTF-8 场景：标签用 到字节集(ASCII)，新值用 转换为UTF8(中文)。返回替换后的字节集，替换次数见 WPF_匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 5, s_binReplaceArgs },
+{ _WT("WPF_拆段文本"), _WT("SplitConfig"), _WT("去掉 4 字节段头和段间二进制标记，返回纯文本"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2196,18 +2190,16 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ZlibCompress,
     Cmd_ZlibUncompress,
     Cmd_RegexReplace,
-    Cmd_RegexExtract,
-    Cmd_ContentGet,
-    Cmd_BinReplace,
-    Cmd_ContentReplace,
     Cmd_LastError,
     Cmd_LastMatchCount,
     Cmd_DataHead,
     Cmd_WebFetch,
     Cmd_WebStatus,
     Cmd_WebError,
-    Cmd_SelfCheck,
-    Cmd_SelfCheckPtr,
+    Cmd_RegexExtract,
+    Cmd_ContentGet,
+    Cmd_ContentReplace,
+    Cmd_BinReplace,
     Cmd_SplitConfig,
 };
 
@@ -2452,18 +2444,16 @@ static const char* const s_cmdNames[] =
     "Cmd_ZlibCompress",
     "Cmd_ZlibUncompress",
     "Cmd_RegexReplace",
-    "Cmd_RegexExtract",
-    "Cmd_ContentGet",
-    "Cmd_BinReplace",
-    "Cmd_ContentReplace",
     "Cmd_LastError",
     "Cmd_LastMatchCount",
     "Cmd_DataHead",
     "Cmd_WebFetch",
     "Cmd_WebStatus",
     "Cmd_WebError",
-    "Cmd_SelfCheck",
-    "Cmd_SelfCheckPtr",
+    "Cmd_RegexExtract",
+    "Cmd_ContentGet",
+    "Cmd_ContentReplace",
+    "Cmd_BinReplace",
     "Cmd_SplitConfig",
 };
 
