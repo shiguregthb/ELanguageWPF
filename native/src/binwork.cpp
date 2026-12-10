@@ -352,3 +352,79 @@ extern "C" void __cdecl Cmd_WebError(PMDATA_INF pRet, INT n, PMDATA_INF a)
     (void)n; (void)a;
     SetTextResult(pRet, g_lastHttpError, (INT)strlen(g_lastHttpError));
 }
+
+// WPF_拆段文本：把“4 字节段头 + 多段 GBK XML（段间 5 字节二进制标记）”拆成纯文本。
+extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    INT size = 0;
+    const BYTE* data = BinData(a, n, 0, &size);
+    if (data == NULL || size <= 0)
+    {
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+
+    int start = 0;
+    if (size > 8 && data[0] != '<' && data[4] == '<')
+        start = 4;   // 跳过 4 字节段头
+
+    BYTE* buf = (BYTE*)SysAlloc((size_t)size + 4096);
+    if (buf == NULL)
+    {
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+
+    int o = 0;
+    for (int i = start; i < size; )
+    {
+        if (data[i] == 0x0B && i + 5 < size && data[i + 5] == '<')
+        {
+            buf[o++] = '\r';
+            buf[o++] = '\n';
+            i += 5;
+            continue;
+        }
+        buf[o++] = data[i++];
+    }
+    buf[o] = 0;
+
+    if (!g_utf8Mode)
+    {
+        SetTextResult(pRet, (const char*)buf, o);
+        SysFree(buf);
+        return;
+    }
+
+    // UTF-8 模式：数据是 GBK，转成 UTF-8 再返回
+    int wlen = MultiByteToWideChar(936, 0, (const char*)buf, o, NULL, 0);
+    if (wlen <= 0)
+    {
+        SetTextResult(pRet, "", 0);
+        SysFree(buf);
+        return;
+    }
+    WCHAR* w = (WCHAR*)SysAlloc(sizeof(WCHAR) * (wlen + 1));
+    if (w == NULL)
+    {
+        SetTextResult(pRet, "", 0);
+        SysFree(buf);
+        return;
+    }
+    MultiByteToWideChar(936, 0, (const char*)buf, o, w, wlen);
+    int ulen = WideCharToMultiByte(CP_UTF8, 0, w, wlen, NULL, 0, NULL, NULL);
+    char* u8 = (char*)SysAlloc((size_t)(ulen > 0 ? ulen : 0) + 1);
+    if (u8 != NULL)
+    {
+        WideCharToMultiByte(CP_UTF8, 0, w, wlen, u8, ulen, NULL, NULL);
+        u8[ulen] = 0;
+        SetTextResult(pRet, u8, ulen);
+        SysFree(u8);
+    }
+    else
+    {
+        SetTextResult(pRet, "", 0);
+    }
+    SysFree(w);
+    SysFree(buf);
+}
