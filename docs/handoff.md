@@ -1,4 +1,4 @@
-# 会话交接（build 192）
+# 会话交接（build 193）
 
 > 新会话直接读本文件 + `docs/status.md` + `docs/components.md` 即可继续。
 > 本文件只记录“当前状态 / 约定 / 下一步”，详细历史看 `git log` 与 `docs/progress.md`。
@@ -9,10 +9,10 @@
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
 | 分支 | `20261209` |
-| 构建号 | **0.1.0.192** |
+| 构建号 | **0.1.0.193** |
 | 类型/命令 | **49 类型 / 232 命令** |
-| 属性块 | **v49** |
-| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 192） |
+| 属性块 | **v50** |
+| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 193） |
 | IDE 复测 | 待用户完全重启易语言后验证 |
 
 已实现 kind 0–41：
@@ -79,7 +79,15 @@
 - 点击触发 `被单击`；命令 `取状态栏句柄` / `取文本` / `置文本` / `取右侧文本` / `置右侧文本`；
 - 属性块升到 **v43**，库 43 类型 / 183 命令；`demo status` 截图验证。
 
-## 2.0.0 本轮完成：E04 WPF网页（build 192）
+## 2.0.0 本轮修复：WebView2 宿主（build 193）
+
+- 新增 `WPF窗口.透明窗口`（propId 242，默认真）；WebView2 宿主必须设假。
+- 窗口不再做 `Opacity 0→1` 动画：WPF 会变成 layered 窗口，WebView2 报无效句柄。
+- WebView2 初始化延迟到 `ContentRendered` 后（700ms）执行。
+- 固定版 x86 运行时 133 已下载到 `build\runtime\wv2fixed`，可用 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` 指定。
+- 当前结果：控制器可创建（无 E_UNEXPECTED），但固定运行时 133 的浏览器进程仍会 `BrowserProcessExited`；需换 150 x86 固定运行时或在正常桌面安装 x86 Evergreen 后复测。
+
+## 2.0.0.1 E04 WPF网页（build 192）
 
 - 新类型 `WPF网页`（kind 48，22 属性、5 事件、14 命令，图标 1049）；
 - WebView2 Core/Wpf/Loader 1.0.2088.41 已引入 `managed\lib`、随库安装；

@@ -2026,6 +2026,7 @@ int main(int argc, char** argv)
     {
         const char* url = getenv("ELWP_WEB_URL");
         if (url == NULL || url[0] == 0) url = "https://example.com";
+        SetBoolProp(0, g_units[0], 32, FALSE);  // 窗口透明=假，WebView2 宿主需要
         SetTextProp(48, g_units[1], 0, url);
         SetBoolProp(48, g_units[1], 1, TRUE);   // 开发者工具
         SetBoolProp(48, g_units[1], 3, TRUE);   // 抓包
@@ -2415,7 +2416,7 @@ int main(int argc, char** argv)
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";
     lstrcatA(path, file);
     if (mediaMode) Pump(1800);   // 等 WPF 窗口/首帧就绪
-    if (webMode) Pump(2500);     // 等 WebView2 初始化/导航
+    if (webMode) Pump(4500);     // 等 WebView2 初始化/导航
     if (SaveWindowBmp(host, path))
         printf("screenshot: %s\n", path);
     else

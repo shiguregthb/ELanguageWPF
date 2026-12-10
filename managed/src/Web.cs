@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -41,26 +42,42 @@ namespace ELanguageWPF
                 Init(c);
             };
 
-            string startupUrl = Text.FromBytes(c.Prop.WebUrl);
+            Action startEnsure = delegate
+            {
+                DispatcherTimer timer = new DispatcherTimer();
+                timer.Interval = TimeSpan.FromMilliseconds(700);
+                timer.Tick += delegate
+                {
+                    timer.Stop();
+                    try
+                    {
+                        string userData = Text.FromBytes(c.Prop.WebUserData);
+                        if (string.IsNullOrEmpty(userData))
+                            userData = Path.Combine(Path.GetTempPath(), "ELanguageWPF.WebView2");
+                        view.CreationProperties = new CoreWebView2CreationProperties();
+                        view.CreationProperties.UserDataFolder = userData;
+                        view.EnsureCoreWebView2Async(null);
+                    }
+                    catch (Exception ex)
+                    {
+                        Bridge.Log("web ensure: " + ex);
+                        Raise(c, Const.EV_WEB_ERROR, ex.Message);
+                    }
+                };
+                timer.Start();
+            };
             view.Loaded += delegate
             {
-                try
+                Window win = Window.GetWindow(view);
+                if (win == null)
                 {
-                    string userData = Text.FromBytes(c.Prop.WebUserData);
-                    if (string.IsNullOrEmpty(userData))
-                        userData = Path.Combine(Path.GetTempPath(), "ELanguageWPF.WebView2");
-                    view.CreationProperties = new CoreWebView2CreationProperties();
-                    view.CreationProperties.UserDataFolder = userData;
-                    view.CreationProperties.AdditionalBrowserArguments = "--disable-gpu";
-                    view.EnsureCoreWebView2Async(null);
-                    if (!string.IsNullOrEmpty(startupUrl))
-                        view.Source = new Uri(startupUrl);
+                    startEnsure();
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    Bridge.Log("web ensure: " + ex);
-                    Raise(c, Const.EV_WEB_ERROR, ex.Message);
-                }
+                if (win.IsLoaded && win.IsVisible)
+                    startEnsure();
+                else
+                    win.ContentRendered += delegate { startEnsure(); };
             };
             return root;
         }
@@ -157,6 +174,10 @@ namespace ELanguageWPF
             string inject = Text.FromBytes(c.Prop.WebInject);
             if (!string.IsNullOrEmpty(inject))
                 Inject(c, inject);
+
+            string startup = Text.FromBytes(c.Prop.WebUrl);
+            if (!string.IsNullOrEmpty(startup))
+                Navigate(c, startup);
         }
 
         private static void Subscribe(Ui.Comp c, string name, Action<Ui.Comp, string> handler)

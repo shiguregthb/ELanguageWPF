@@ -265,14 +265,18 @@ namespace ELanguageWPF
         {
             Window w = new Window();
             w.WindowStyle = WindowStyle.None;
-            w.AllowsTransparency = true;
-            w.Background = Brushes.Transparent;
+            w.AllowsTransparency = c.Prop.WinTransparent != 0;
+            w.Background = c.Prop.WinTransparent != 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(ColorOf(c.Prop.Bg));
             w.ShowInTaskbar = c.Prop.HideHost != 0;
             w.ResizeMode = c.Prop.BtnMax != 0 ? ResizeMode.CanResize : ResizeMode.NoResize;
             w.WindowStartupLocation = WindowStartupLocation.Manual;
             w.UseLayoutRounding = true;
             w.SnapsToDevicePixels = true;
-            w.Opacity = 0;
+            // 不能从 0 做透明度动画：WPF 会把窗口变成 layered，
+            // WebView2 的 CoreWebView2Controller 会报“无效的窗口句柄”。
+            w.Opacity = 1;
             if (Environment.GetEnvironmentVariable("ELWP_TOPMOST") == "1")
                 w.Topmost = true;
             c.Win = w;
@@ -456,16 +460,7 @@ namespace ELanguageWPF
             Bridge.Log("shown id=" + c.Id + " rect=" + c.Rect.Left + "," + c.Rect.Top + "," +
                        (c.Rect.Right - c.Rect.Left) + "x" + (c.Rect.Bottom - c.Rect.Top));
 
-            if (c.Prop.Animate != 0)
-            {
-                DoubleAnimation fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160));
-                fade.EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut };
-                w.BeginAnimation(Window.OpacityProperty, fade);
-            }
-            else
-            {
-                w.Opacity = 1;
-            }
+            w.Opacity = 1;
 
             // 后创建的窗口收编之前创建、中心点落在窗口内的子组件
             AdoptOrphans(c);
@@ -6345,14 +6340,15 @@ namespace ELanguageWPF
                 case Const.P_MEDIA_DURATION: c.Prop.MediaDuration = cmd.IntValue; break;
                 case Const.P_MEDIA_FRAMES:   c.Prop.MediaFrames = cmd.IntValue; break;
                 case Const.P_MEDIA_TRANSPARENT: c.Prop.MediaTransparent = cmd.IntValue; RebuildChild(c); return;
-                case Const.P_WEB_URL:        CopyString(ref c.Prop.WebUrl, text); Web.Navigate(c, text); break;
-                case Const.P_WEB_DEVTOOLS:   c.Prop.WebDevTools = cmd.IntValue; Web.Apply(c); break;
-                case Const.P_WEB_USERDATA:   CopyString(ref c.Prop.WebUserData, text); break;
-                case Const.P_WEB_CAPTURE:    c.Prop.WebCapture = cmd.IntValue; Web.Apply(c); break;
-                case Const.P_WEB_FILTER:     CopyString(ref c.Prop.WebFilter, text); Web.Apply(c); break;
-                case Const.P_WEB_REDIRECT:   CopyString(ref c.Prop.WebRedirect, text); Web.Apply(c); break;
-                case Const.P_WEB_INTERCEPT:  c.Prop.WebIntercept = cmd.IntValue; Web.Apply(c); break;
-                case Const.P_WEB_INJECT:     CopyString(ref c.Prop.WebInject, text); Web.Inject(c, text); break;
+                case Const.P_WEB_URL:        CopyString(ref c.Prop.WebUrl, text); Web.Navigate(c, text); return;
+                case Const.P_WEB_DEVTOOLS:   c.Prop.WebDevTools = cmd.IntValue; Web.Apply(c); return;
+                case Const.P_WEB_USERDATA:   CopyString(ref c.Prop.WebUserData, text); return;
+                case Const.P_WEB_CAPTURE:    c.Prop.WebCapture = cmd.IntValue; Web.Apply(c); return;
+                case Const.P_WEB_FILTER:     CopyString(ref c.Prop.WebFilter, text); Web.Apply(c); return;
+                case Const.P_WEB_REDIRECT:   CopyString(ref c.Prop.WebRedirect, text); Web.Apply(c); return;
+                case Const.P_WEB_INTERCEPT:  c.Prop.WebIntercept = cmd.IntValue; Web.Apply(c); return;
+                case Const.P_WEB_INJECT:     CopyString(ref c.Prop.WebInject, text); Web.Inject(c, text); return;
+                case Const.P_WIN_TRANSPARENT: c.Prop.WinTransparent = cmd.IntValue; break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;

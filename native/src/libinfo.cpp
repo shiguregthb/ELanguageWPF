@@ -338,6 +338,7 @@ static UNIT_PROPERTY s_winProps[] =
     { _WT("实体区域"),     _WT("solidRegion"),  _WT("内容区不参与磨砂，只处理标题栏/边框（更省性能）"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("实体区域圆角"), _WT("solidRadius"),  _WT("-1=跟随窗口圆角，0=直角，1-64=指定像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
     { _WT("图标"),         _WT("iconFile"),     _WT("标题栏左侧图标（PNG/ICO/BMP）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_iconPick },
+    { _WT("透明窗口"),     _WT("transparent"),  _WT("WebView2 宿主请设假"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
 };
 
 static UNIT_PROPERTY s_panelProps[] =
@@ -2382,7 +2383,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF窗口"), _WT("WpfWindow"), _WT("原生 WPF 窗口：菜单/容器/按钮的真正宿主"),
         2, s_winCmdIdx, LDT_WIN_UNIT, 1001,
         1, s_winEvents,
-        40, s_winProps,
+        41, s_winProps,
         Interface_Window,
         0, NULL,
     },

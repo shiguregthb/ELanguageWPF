@@ -3,7 +3,7 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 当前实现：**build 192，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 当前实现：**build 193，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
 - 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮` / `WPF组合框` / `WPF数值框` / `WPF滑块` / `WPF进度条` / `WPF图片框` / `WPF超链接` / `WPF提示` / `WPF分隔线` / `WPF日期选择` / `WPF日历` / `WPF颜色选择器` / `WPF等待动画` / `WPF列表框` / `WPF列表视图` / `WPF数据表格` / `WPF树型框` / `WPF数据类` / `WPF分页条` / `WPF数据集合` / `WPF状态栏` / `WPF通知条` / `WPF托盘图标` / `WPF工具栏` / `WPF形状` / `WPF媒体播放器` / `WPF网页`（49 类型 / 232 命令；另含 `WPF信息框` / `WPF打开文件` 等全局对话框命令）
 
 ## 现在是什么状态
@@ -15,7 +15,7 @@
 | 原生回退（没有 Core.dll / WPF 初始化失败） | 完成，组件仍可显示和交互 |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | `fnetest` 结构校验、`fnesim` 协议模拟、`smoke` 冒烟、`demo` 可视化 | 全部通过（含 build 102 v4/v5 旧属性块兼容测试） |
-| 易语言 5.95 IDE：支持库配置显示“49 种数据类型、232 种命令”；支持库树显示 49 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 192） |
+| 易语言 5.95 IDE：支持库配置显示“49 种数据类型、232 种命令”；支持库树显示 49 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 193） |
 | IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
 **总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)，新会话交接见 [docs/handoff.md](docs/handoff.md)。

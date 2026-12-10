@@ -717,6 +717,7 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.webFilter, sizeof(u->prop.webFilter));
     ClampText(u->prop.webRedirect, sizeof(u->prop.webRedirect));
     ClampText(u->prop.webInject, sizeof(u->prop.webInject));
+    u->prop.winTransparent = u->prop.winTransparent ? 1 : 0;
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -798,6 +799,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.radius = 8;
         u->prop.padding = 12;   // 磨砂边宽（仅边框 / 实体区域模式的边框厚度）
         u->prop.hideHost = 1;
+        u->prop.winTransparent = 1;
         u->prop.effect = EF_SHADOW;
         CopyGbk(u->prop.title, sizeof(u->prop.title), "WPF 窗口");
         break;
@@ -1352,6 +1354,7 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 29: return P_SOLID_REGION;
         case 30: return P_SOLID_RADIUS;
         case 31: return P_ICON;
+        case 32: return P_WIN_TRANSPARENT;
         }
         break;
     case K_PANEL:
@@ -2717,6 +2720,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_WEB_REDIRECT:   v->m_szText = u->prop.webRedirect; return TRUE;
     case P_WEB_INTERCEPT:  v->m_bool = u->prop.webIntercept ? TRUE : FALSE; return TRUE;
     case P_WEB_INJECT:     v->m_szText = u->prop.webInject; return TRUE;
+    case P_WIN_TRANSPARENT:v->m_bool = u->prop.winTransparent ? TRUE : FALSE; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4649,6 +4653,10 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         text = v->m_szText;
         CopyApiText(u->prop.webInject, sizeof(u->prop.webInject), text);
         if (u->bridgeId) BridgeSet(u, 1008, 0, u->prop.webInject);
+        break;
+    case P_WIN_TRANSPARENT:
+        u->prop.winTransparent = v->m_bool ? 1 : 0;
+        ival = u->prop.winTransparent;
         break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
