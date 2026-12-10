@@ -184,6 +184,7 @@ M2、M3 已完成；M4 的 E02 形状完成。下一阶段重点：
 ## 6. 最近提交
 
 ```text
+c458ac5 feat: E02 WPF形状（build 190）
 f4af5cf feat: D04 WPF工具栏（build 189，M3 完成）
 ef327a6 feat: D09 WPF托盘图标（build 188）
 a866ac4 feat: D10 WPF通知条（build 187）
