@@ -194,6 +194,7 @@ M2、M3 已完成；M4 的 E02 形状完成。下一阶段重点：
 ## 6. 最近提交
 
 ```text
+9ca4765 feat: E01 WPF媒体播放器（Alpha MOV/导出帧，build 191）
 c458ac5 feat: E02 WPF形状（build 190）
 f4af5cf feat: D04 WPF工具栏（build 189，M3 完成）
 ef327a6 feat: D09 WPF托盘图标（build 188）
