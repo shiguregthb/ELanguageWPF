@@ -2436,6 +2436,19 @@ int main(int argc, char** argv)
         printf("media export png: %s\n",
                GetFileAttributesA("build\\tools\\media\\export-current.png") != INVALID_FILE_ATTRIBUTES
                ? "ok" : "missing");
+
+        MDATA_INF fa[3];
+        ZeroMemory(fa, sizeof(fa));
+        fa[0].m_unit.m_dwFormID = 1;
+        fa[0].m_unit.m_dwUnitID = 112;
+        fa[1].m_pText = (LPTSTR)"build\\tools\\media\\export-frame45.png";
+        fa[2].m_int = 45;
+        ZeroMemory(&eret, sizeof(eret));
+        g_lib->m_pCmdsFunc[216](&eret, 3, fa);   // 精确导出第 45 帧
+        Pump(1500);
+        printf("media export frame45: %s\n",
+               GetFileAttributesA("build\\tools\\media\\export-frame45.png") != INVALID_FILE_ATTRIBUTES
+               ? "ok" : "missing");
     }
 
     if (webMode && !design && g_unitCount >= 2)

@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 193** · 库内组件 **49 类型 / 232 命令** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 194** · 库内组件 **49 类型 / 232 命令** · 已安装到 `D:\Language-E\lib`
 >
 > GAF 支持范围、已知问题（嵌套 timeline / 蒙版 / 滤镜 / CAG / TLS）见 [gaf.md](gaf.md)。
 
@@ -222,6 +222,7 @@ E06 动画 · E07 变换
 | 2026-12-10 | build 191 | **E01 WPF媒体播放器**（kind 47，属性块 v48）：27 属性、4 事件（`打开完成` / `位置改变` / `播放完成` / `错误`）、14 命令；FFmpeg CLI 解码 `bgra` 原始帧到 WPF `WriteableBitmap`，支持 Alpha MOV（ProRes 4444/QTRLE/PNG-in-MOV）、时间轴/帧模式、按时间/帧跳转、导出当前帧/指定帧（PNG 保留 Alpha）、音量/静音/循环/内置控件；图标 1048 | `demo media`（Alpha MOV 3s/90 帧、打开完成事件、自动播放结束、导出 PNG Alpha）、`fnetest` 48/218、`fnesim` type[47] 属性往返、`smoke` PASS | 已安装 build 191；FFmpeg 需另行放置 |
 | 2026-12-10 | build 192 | **E04 WPF网页**（kind 48，属性块 v49）：22 属性、5 事件（导航完成/网络请求/网络响应/控制台/错误）、14 命令；WebView2（Core/Wpf/x86 Loader 1.0.2088.41）；F12 DevTools、Network 抓包/过滤、Fetch 拦截/继续/重定向/伪造响应、导出 JSONL；图标 1049 | `fnetest` 49/232、`fnesim` type[48] 属性往返、`smoke` PASS；WebView2 控制器在当前受限桌面返回 E_UNEXPECTED，待交互桌面复测 | 已安装 build 192（含 WebView2 DLL） |
 | 2026-12-10 | build 193 | **WebView2 宿主修复**：新增 `WPF窗口.透明窗口`（propId 242，默认真）；WebView2 宿主必须设假，且窗口不再做 0→1 透明度动画（layered 窗口会导致 `CoreWebView2Controller` 无效句柄）；WebView2 初始化延迟到 `ContentRendered` 后；属性块 v50；窗口 41 属性 | `fnetest` 49/232、`fnesim` type[48]、`smoke` PASS；固定版 x86 运行时 133 下控制器可创建，浏览器进程仍有崩溃，待换运行时/交互桌面复测 | 已安装 build 193 |
+| 2026-12-10 | build 194 | **媒体精确帧导出**：`导出帧` 改为 `select=eq(n,N)` 从文件头精确解码第 N 帧，避免 `-ss` 关键帧误差；Alpha PNG 采样验证通过 | `demo media` 导出 frame45：透明角 + 半透明椭圆 alpha=180；`fnetest` 49/232、`fnesim`、`smoke` PASS | 已安装 build 194 |
 
 ## 5. 当前待办（按顺序）
 

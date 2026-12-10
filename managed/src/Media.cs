@@ -523,8 +523,40 @@ namespace ELanguageWPF
 
         private static void ExportFrame(Ui.Comp c, int frame, string path)
         {
-            double fps = c.MediaFps > 0 ? c.MediaFps : 25;
-            Export(c, (int)Math.Round(Math.Max(0, frame) * 1000.0 / fps), path);
+            if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(c.MediaFile))
+            {
+                Error(c, "没有打开媒体文件");
+                return;
+            }
+            string ff = FindFfmpeg();
+            if (ff == null)
+            {
+                Error(c, "未找到 ffmpeg.exe");
+                return;
+            }
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                // 精确帧：从文件头解码到第 N 帧，避免 -ss 落在关键帧上。
+                string filter = "select=eq(n\\," + Math.Max(0, frame) + ")";
+                string args = "-y -v error -i \"" + c.MediaFile + "\" -vf \"" + filter +
+                              "\" -vsync 0 -frames:v 1 -pix_fmt rgba \"" + path + "\"";
+                ProcessStartInfo psi = new ProcessStartInfo(ff, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardError = true;
+                Process p = Process.Start(psi);
+                string err = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode != 0)
+                    Error(c, "导出帧失败: " + err.Trim());
+            }
+            catch (Exception ex)
+            {
+                Error(c, ex.Message);
+            }
         }
 
         private static Info Probe(string path)

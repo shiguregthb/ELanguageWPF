@@ -9,10 +9,10 @@
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
 | 分支 | `20261209` |
-| 构建号 | **0.1.0.193** |
+| 构建号 | **0.1.0.194** |
 | 类型/命令 | **49 类型 / 232 命令** |
 | 属性块 | **v50** |
-| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 193） |
+| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 194） |
 | IDE 复测 | 待用户完全重启易语言后验证 |
 
 已实现 kind 0–41：
