@@ -210,6 +210,9 @@ extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebStatus(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -1562,6 +1565,12 @@ static ARG_INFO s_binDataArg[] =
 {
     { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
 };
+static ARG_INFO s_webFetchArgs[] =
+{
+    { _WT("网址"), _WT("要访问的 URL"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("附加头"), _WT("一行一个 Name: Value，可空"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("超时"), _WT("毫秒；0=默认 30000"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_binIntArgs[] =
 {
     { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
@@ -1892,6 +1901,9 @@ static CMD_INFO s_cmds[] =
     { _WT("取压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取正则匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
+    { _WT("WPF_网页访问"), _WT("WpfFetch"), _WT("模拟浏览器 GET，返回原始字节集"), 4, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 3, s_webFetchArgs },
+    { _WT("取网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2139,6 +2151,9 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_LastError,
     Cmd_LastMatchCount,
     Cmd_DataHead,
+    Cmd_WebFetch,
+    Cmd_WebStatus,
+    Cmd_WebError,
 };
 
 static const char* const s_cmdNames[] =
@@ -2386,6 +2401,9 @@ static const char* const s_cmdNames[] =
     "Cmd_LastError",
     "Cmd_LastMatchCount",
     "Cmd_DataHead",
+    "Cmd_WebFetch",
+    "Cmd_WebStatus",
+    "Cmd_WebError",
     NULL,
 };
 
@@ -2864,8 +2882,8 @@ static LIB_INFO s_libInfo =
     _WT(""),
     sizeof(s_dataTypes) / sizeof(s_dataTypes[0]),
     s_dataTypes,
-    3,
-    _WT("Unicode\0UTF-8 / Unicode 文本模式\0" "对话框\0WPF 消息框 / 文件对话框\0" "数据与文本\0zlib 压缩/解压、正则替换\0\0"),
+    4,
+    _WT("Unicode\0UTF-8 / Unicode 文本模式\0" "对话框\0WPF 消息框 / 文件对话框\0" "数据与文本\0zlib 压缩/解压、正则替换\0" "网络\0WPF_网页访问\0\0"),
     sizeof(s_cmds) / sizeof(s_cmds[0]),
     s_cmds,
     s_cmdFuncs,

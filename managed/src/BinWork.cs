@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -29,6 +30,7 @@ namespace ELanguageWPF
             public IntPtr OutPtr;
             public int OutSize;
             public IntPtr Done;
+            public int TimeoutMs;
             [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
             public byte[] Error;
         }
@@ -98,6 +100,16 @@ namespace ELanguageWPF
                 string result = RegexReplaceText(text, pattern, replacement, out replaced);
                 count = replaced;
                 output = enc.GetBytes(result);
+                break;
+            }
+            case 4:
+            {
+                Encoding enc = Encoding.GetEncoding(req.Utf8 != 0 ? 65001 : 936);
+                string url = DecodeText(enc, req.InPtr, req.InSize);
+                string headers = DecodeText(enc, req.PatPtr, req.PatSize);
+                int status = 0;
+                output = HttpGet(url, headers, req.TimeoutMs, out status);
+                count = status;
                 break;
             }
             default:
@@ -284,6 +296,73 @@ namespace ELanguageWPF
                 sb.Append(data[i].ToString("X2"));
             }
             return sb.ToString();
+        }
+
+        private static byte[] HttpGet(string url, string headers, int timeoutMs, out int status)
+        {
+            status = 0;
+            if (string.IsNullOrEmpty(url))
+                throw new InvalidOperationException("网址为空");
+            if (timeoutMs <= 0)
+                timeoutMs = 30000;
+
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; }
+            catch { }
+
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+            req.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8";
+            req.Headers["Accept-Language"] = "zh-CN,zh;q=0.9,en;q=0.8";
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            req.AllowAutoRedirect = true;
+            req.KeepAlive = true;
+            req.Timeout = timeoutMs;
+            req.ReadWriteTimeout = timeoutMs;
+
+            if (!string.IsNullOrEmpty(headers))
+            {
+                foreach (string raw in headers.Replace("\r", "").Split('\n'))
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0)
+                        continue;
+                    int colon = line.IndexOf(':');
+                    if (colon <= 0)
+                        continue;
+                    string name = line.Substring(0, colon).Trim();
+                    string value = line.Substring(colon + 1).Trim();
+                    if (name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)) { req.UserAgent = value; continue; }
+                    if (name.Equals("Accept", StringComparison.OrdinalIgnoreCase)) { req.Accept = value; continue; }
+                    if (name.Equals("Referer", StringComparison.OrdinalIgnoreCase)) { req.Referer = value; continue; }
+                    if (name.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    try { req.Headers[name] = value; } catch { }
+                }
+            }
+
+            try
+            {
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    status = (int)resp.StatusCode;
+                    using (Stream s = resp.GetResponseStream())
+                        return ReadAll(s);
+                }
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse errResp = ex.Response as HttpWebResponse;
+                if (errResp != null)
+                {
+                    status = (int)errResp.StatusCode;
+                    using (Stream s = errResp.GetResponseStream())
+                        return ReadAll(s);   // 4xx/5xx 也返回错误页，状态码从 取网页状态 看
+                }
+                throw new InvalidOperationException(ex.Message + " (" + ex.Status + ")");
+            }
         }
 
         private static byte[] ReadAll(Stream stream)

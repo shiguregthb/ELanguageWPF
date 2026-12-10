@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 201** · 库内组件 **49 类型 / 243 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 202** · 库内组件 **49 类型 / 246 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
 >
 > ✅ **E04 `WPF网页` 已可用**：WebView2 初始化交给 WPF 控件自己完成（设置 `Source` 触发），不再重复 `EnsureCoreWebView2Async`；`WPF窗口` 的 `透明窗口` 保持默认「真」即可，网页在分层/非分层窗口下都能加载；网页显示区新增 `圆角` 属性（按 HWND 区域裁剪）。
 >
@@ -104,17 +104,17 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 201（49 类型 / 243 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 202（49 类型 / 246 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 243 命令 / 图标 1001–1049 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 246 命令 / 图标 1001–1049 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、事件、日历/颜色/分页/数据集合/数据绑定/1000 行虚拟化 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/标签/编辑框/日历/颜色选择器/列表/表格/树/数据绑定） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\`、`samples\C07-数据绑定\`、`samples\D03-右键菜单\`、`samples\D04-工具栏\`、`samples\D05-状态栏\`、`samples\D06-D08-对话框\`、`samples\D09-托盘图标\`、`samples\D10-通知条\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 201（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 202（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
 
 ## 3. 总体进度表
 
@@ -128,7 +128,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | ✅ 完成 | D01/D02 菜单项、D03 右键菜单、D04 工具栏、D05 状态栏、D06 消息框（含超时）、D07 文件对话框、D08 文件夹选择、D09 托盘图标、D10 通知条全部完成 |
 | M4 | 媒体、图形与富内容 | 🟡 进行中 | E01 媒体核心、E02 形状、E04 网页完成（WebView2/F12/Network/Fetch + 圆角裁剪）；E03/E05/E06/E07 未完 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 201，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 202，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -232,9 +232,10 @@ E06 动画 · E07 变换
 | 2026-12-10 | build 199 | **全局命令在 IDE 里不显示**：`CMD_INFO.m_shtCategory` 之前全部写成 -1（-1 表示“对象成员命令”，IDE 只在全局命令列表里显示 category >= 1 的命令），所以 `Zlib压缩/解压`、`正则替换`、`WPF信息框/警告框/…` 虽然能用但**在支持库里看不到**；现在补了类别表：1=Unicode（原有）、2=对话框、3=数据与文本（zlib/正则），并给 12 条全局命令填上类别 2/3；命令数不变（242） | `fnetest` 49/242 PASS、`fnesim` PASS、`smoke` PASS | 已安装 build 199；IDE 完全重启后在「支持库 → 命令」里可见 |：`Zlib压缩` / `Zlib解压`（字节集 ↔ 标准 zlib 流，解压自动识别 zlib/裸 deflate/gzip）、`正则替换`（文本, 模式, 替换，支持 `$1` 分组，120s 超时）、`取最后错误` / `取最后匹配数`；数据走 `ELWP_MSG_WORK` 同步请求指针直传（不进 4KB 桥接文本），托管侧 `DeflateStream` + 手写 zlib 头/adler32、`RegexOptions.Compiled`；命令 237→242 | `worktest`：1MB 压缩 32ms / 解压 15ms / 正则 31ms；20MB 压缩 344ms → 6.7MB、解压 344ms、正则 797ms（806597 处），往返数据逐字节一致；`fnetest` 49/242、`fnesim`、`smoke` PASS | 已安装 build 198 |
 | 2026-12-10 | build 200 | **Zlib解压 支持自定义前缀**：真实资源 `res.17roco.qq.com/conf/Angel.config` 是「7 字节头 `00 00 16 C1 ED 00 1A` + 标准 zlib」，原实现按 0 偏移解压必然失败（用户反馈解压结果为空）；现在先按 0 偏移试，再在前 64 字节内找合法 zlib/gzip 头，并用 adler32 校验排除误判；`取最后错误` 失败时带前 8 字节 hex | 用真实 Angel.config（1,491,444 B）验证解出 10,501,849 B、adler=52A5611B 一致；Python 生成的 zlib/gzip/裸 deflate 三组向量解压一致；`fnetest` 49/242、`fnesim`、`smoke`、`worktest` PASS | 已安装 build 200 |
 | 2026-12-10 | build 201 | **命令重名 + 诊断命令**：`取最后错误`/`取最后匹配数` 与项目里其它库重名，改名为 `取压缩错误` / `取正则匹配数`；新增 `取数据头 (字节集, 字节数)` 返回前 N 字节十六进制 + 总长度，用于判断资源真实格式；命令 242→243 | `fnetest` 49/243、`fnesim`、`smoke` PASS | 已安装 build 201 |
+| 2026-12-10 | build 202 | **全局命令 WPF_网页访问**：模拟浏览器 GET（Chrome UA / Accept-Language / 自动 gzip、deflate / 跟随重定向 / TLS1.2 / 系统代理），返回原始字节集，不做文本解码；配套 `取网页状态`（HTTP 状态码）与 `取网页错误`（传输错误）；4xx/5xx 返回错误页本体并给出状态码；命令类别新增「网络」；命令 243→246 | `fnetest` 49/246、`fnesim`、`smoke`、`worktest` PASS；沙箱内 .NET SChannel 被限制无法实测 HTTPS（返回 `ReceiveFailure`，`取网页错误` 可见），需在正常桌面验证 | 已安装 build 202 |
 
 ## 5. 当前待办（按顺序）
-1. IDE 内复测 build 201：`WPF网页` 导航/F12/抓包/Fetch 改包、`圆角` 效果；`Zlib解压` 用真实 `Angel.config` 复核；
+1. IDE 内复测 build 202：`WPF网页` 导航/F12/抓包/Fetch 改包、`圆角` 效果；`Zlib解压` 用真实 `Angel.config` 复核；
 2. M2、M3 已完成；**M4 进行中**：E01/E02/E04 完成；下一项 E03 绘图板 / E05 图表 / E06 动画 / E07 变换；
 3. 技术债：数据绑定为单向（数据集合 → 视图），表格单元格编辑不写回数据集合；分页条只联动绑定了它的视图；绑定视图的 `项目` 文本为当前页预览（原生回退用）；
    滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；

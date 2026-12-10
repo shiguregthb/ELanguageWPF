@@ -207,3 +207,85 @@ extern "C" void __cdecl Cmd_DataHead(PMDATA_INF pRet, INT n, PMDATA_INF a)
     wsprintfA(out, "%s(len=%d)", hex, size);
     SetTextResult(pRet, out, (INT)strlen(out));
 }
+// ---------------------------------------------------------------------------
+// WPF_网页访问：模拟浏览器抓取（托管侧 HttpWebRequest，带浏览器头、自动解 gzip/deflate）
+static INT  g_lastHttpStatus = 0;
+static char g_lastHttpError[1024] = { 0 };
+
+static void SetHttpError(const char* utf8)
+{
+    if (g_utf8Mode)
+    {
+        strncpy_s(g_lastHttpError, sizeof(g_lastHttpError), utf8 ? utf8 : "", _TRUNCATE);
+        return;
+    }
+    g_lastHttpError[0] = 0;
+    if (utf8 == NULL || utf8[0] == 0)
+        return;
+    WCHAR w[512] = { 0 };
+    if (MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w, 512) <= 0)
+        return;
+    WideCharToMultiByte(936, 0, w, -1, g_lastHttpError, sizeof(g_lastHttpError), NULL, NULL);
+}
+
+extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* url = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : NULL;
+    const char* headers = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
+    INT timeout = (n > 3 && a[3].m_int > 0) ? a[3].m_int : 0;
+
+    g_lastHttpStatus = 0;
+    g_lastHttpError[0] = 0;
+
+    if (url == NULL || url[0] == 0)
+    {
+        SetHttpError("网址为空");
+        SetBinResult(pRet, NULL, 0);
+        return;
+    }
+
+    BinWorkRequest req;
+    ZeroMemory(&req, sizeof(req));
+    req.op = 4;
+    req.utf8 = g_utf8Mode ? 1 : 0;
+    req.inPtr = (UINT_PTR)url;
+    req.inSize = (INT)strlen(url);
+    req.patPtr = (UINT_PTR)headers;
+    req.patSize = (INT)strlen(headers);
+    req.timeoutMs = timeout;
+
+    if (!BridgeWork(&req))
+    {
+        SetHttpError("WPF 桥未就绪（设计期或初始化失败）");
+        SetBinResult(pRet, NULL, 0);
+        return;
+    }
+
+    g_lastHttpStatus = req.count;
+    if (req.result != 0)
+    {
+        SetHttpError(req.error[0] ? req.error : "访问失败");
+        SetBinResult(pRet, NULL, 0);
+    }
+    else
+    {
+        SetBinResult(pRet, (const void*)req.outPtr, req.outSize);
+    }
+
+    if (req.outPtr != 0)
+        LocalFree((HLOCAL)req.outPtr);
+    req.outPtr = 0;
+}
+
+extern "C" void __cdecl Cmd_WebStatus(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    (void)n; (void)a;
+    pRet->m_int = g_lastHttpStatus;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+extern "C" void __cdecl Cmd_WebError(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    (void)n; (void)a;
+    SetTextResult(pRet, g_lastHttpError, (INT)strlen(g_lastHttpError));
+}
