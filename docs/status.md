@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 203** · 库内组件 **49 类型 / 246 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 204** · 库内组件 **49 类型 / 246 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
 >
 > ✅ **E04 `WPF网页` 已可用**：WebView2 初始化交给 WPF 控件自己完成（设置 `Source` 触发），不再重复 `EnsureCoreWebView2Async`；`WPF窗口` 的 `透明窗口` 保持默认「真」即可，网页在分层/非分层窗口下都能加载；网页显示区新增 `圆角` 属性（按 HWND 区域裁剪）。
 >
@@ -104,7 +104,7 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 203（49 类型 / 246 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 204（49 类型 / 246 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
@@ -114,7 +114,7 @@ E06 动画 · E07 变换
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/标签/编辑框/日历/颜色选择器/列表/表格/树/数据绑定） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\`、`samples\C07-数据绑定\`、`samples\D03-右键菜单\`、`samples\D04-工具栏\`、`samples\D05-状态栏\`、`samples\D06-D08-对话框\`、`samples\D09-托盘图标\`、`samples\D10-通知条\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 203（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 204（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
 
 ## 3. 总体进度表
 
@@ -128,7 +128,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | ✅ 完成 | D01/D02 菜单项、D03 右键菜单、D04 工具栏、D05 状态栏、D06 消息框（含超时）、D07 文件对话框、D08 文件夹选择、D09 托盘图标、D10 通知条全部完成 |
 | M4 | 媒体、图形与富内容 | 🟡 进行中 | E01 媒体核心、E02 形状、E04 网页完成（WebView2/F12/Network/Fetch + 圆角裁剪）；E03/E05/E06/E07 未完 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 203，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 204，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -234,6 +234,7 @@ E06 动画 · E07 变换
 | 2026-12-10 | build 201 | **命令重名 + 诊断命令**：`取最后错误`/`取最后匹配数` 与项目里其它库重名，改名为 `WPF_压缩错误` / `WPF_匹配数`；新增 `取数据头 (字节集, 字节数)` 返回前 N 字节十六进制 + 总长度，用于判断资源真实格式；命令 242→243 | `fnetest` 49/243、`fnesim`、`smoke` PASS | 已安装 build 201 |
 | 2026-12-10 | build 202 | **全局命令 WPF_网页访问**：模拟浏览器 GET（Chrome UA / Accept-Language / 自动 gzip、deflate / 跟随重定向 / TLS1.2 / 系统代理），返回原始字节集，不做文本解码；配套 `WPF_网页状态`（HTTP 状态码）与 `WPF_网页错误`（传输错误）；4xx/5xx 返回错误页本体并给出状态码；命令类别新增「网络」；命令 243→246 | `fnetest` 49/246、`fnesim`、`smoke`、`worktest` PASS；沙箱内 .NET SChannel 被限制无法实测 HTTPS（返回 `ReceiveFailure`，`WPF_网页错误` 可见），需在正常桌面验证 | 已安装 build 202 |
 | 2026-12-10 | build 203 | **全局命令统一 WPF_ 前缀 + 防呆**：`取最后错误`/`取数据头` 等名字与项目里其它支持库重名会导致调用到别的命令（表现为卡死/取不到数据），全部改名为 `WPF_Zlib压缩` / `WPF_Zlib解压` / `WPF_正则替换` / `WPF_压缩错误` / `WPF_匹配数` / `WPF_数据头` / `WPF_网页访问` / `WPF_网页状态` / `WPF_网页错误`；新增 `.fne` 与 `Core.dll` 结构体大小校验（不一致直接返回错误而不是卡死）；桥接工作超时 300s→20s；字节集参数支持 A/B 两种布局自动识别 | `fnetest` 49/246、`fnesim`×3、`smoke`、`worktest` PASS；已安装 Core.dll 用真实 `Angel.config` 解出 10,501,849 字节 | 已安装 build 203 |
+| 2026-12-10 | build 204 | **字节集布局诊断**：`WPF_数据头` 改为原始内存 dump（m_pBin 指针、前后各 4 个 DWORD、p 与 p+8 前 8 字节），用于确定易语言字节集真实布局；实机反馈 `(len=0)` 说明 A/B 两种猜测都不匹配，需按 dump 结果定型 | 本地 `fnetest` 49/246、`fnesim`（多次）、`smoke`、`worktest` PASS | 已安装 build 204 |
 
 ## 5. 当前待办（按顺序）
 1. IDE 内复测 build 203：`WPF网页` 导航/F12/抓包/Fetch 改包、`圆角` 效果；`WPF_Zlib解压` 用真实 `Angel.config` 复核；

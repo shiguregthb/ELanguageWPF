@@ -240,27 +240,66 @@ extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF pRet, INT n, PMDATA_INF a)
     pRet->m_dtDataType = SDT_INT;
 }
 
-// 诊断：返回字节集前 N 字节的十六进制 + 总长度，用来判断资源真实格式。
+// 诊断：把 m_pBin 前后的原始内存 dump 出来，用于确定易语言字节集的真实布局。
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    INT size = 0;
-    const BYTE* data = BinData(a, n, 1, &size);
-    INT want = (n > 2 && a[2].m_int > 0) ? a[2].m_int : 16;
-    if (want > 64)
-        want = 64;
-
-    char hex[256] = { 0 };
+    char out[1400];
     int pos = 0;
-    int total = (data != NULL && size > 0) ? (size < want ? size : want) : 0;
-    for (int i = 0; i < total && pos < 200; i++)
-        pos += wsprintfA(hex + pos, "%02X ", data[i]);
+    out[0] = 0;
 
-    char out[320];
-    wsprintfA(out, "%s(len=%d)", hex, size);
-    SetTextResult(pRet, out, (INT)strlen(out));
+    if (a == NULL || n < 2)
+    {
+        SetTextResult(pRet, "noarg", 5);
+        return;
+    }
+
+    const BYTE* p = a[1].m_pBin;
+    pos += wsprintfA(out + pos, "type=%04X bin=%p pp=%p", (unsigned)a[1].m_dtDataType, (const void*)p, (const void*)a[1].m_ppBin);
+    if (p == NULL)
+    {
+        SetTextResult(pRet, out, pos);
+        return;
+    }
+
+    __try
+    {
+        const INT* d = (const INT*)(p - 16);
+        pos += wsprintfA(out + pos, " | d[-16..0]=%08X,%08X,%08X,%08X,%08X",
+                         (unsigned)d[0], (unsigned)d[1], (unsigned)d[2], (unsigned)d[3], (unsigned)d[4]);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        pos += wsprintfA(out + pos, " | pre-fault");
+    }
+
+    __try
+    {
+        pos += wsprintfA(out + pos, " | d[+4]=%08X", (unsigned)*(const INT*)(p + 4));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        pos += wsprintfA(out + pos, " | post-fault");
+    }
+
+    __try
+    {
+        pos += wsprintfA(out + pos, " | h@p=");
+        for (int i = 0; i < 8; i++)
+            pos += wsprintfA(out + pos, "%02X ", p[i]);
+        pos += wsprintfA(out + pos, "| h@p+8=");
+        for (int i = 0; i < 8; i++)
+            pos += wsprintfA(out + pos, "%02X ", p[8 + i]);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        pos += wsprintfA(out + pos, " | head-fault");
+    }
+
+    SetTextResult(pRet, out, pos);
 }
+
 // ---------------------------------------------------------------------------
-// WPF_网页访问：模拟浏览器抓取（托管侧 HttpWebRequest，带浏览器头、自动解 gzip/deflate）
+// WPF_网页访问：模拟浏览器抓取（托管侧 HttpWebRequest）
 static INT  g_lastHttpStatus = 0;
 static char g_lastHttpError[1024] = { 0 };
 
