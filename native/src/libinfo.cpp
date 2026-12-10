@@ -209,6 +209,7 @@ extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataHead(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -1561,6 +1562,11 @@ static ARG_INFO s_binDataArg[] =
 {
     { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
 };
+static ARG_INFO s_binIntArgs[] =
+{
+    { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("字节数"), _WT("要显示多少字节，1-64"), 0, 0, SDT_INT, 0, 0 },
+};
 static ARG_INFO s_regexArgs[] =
 {
     { _WT("文本"), _WT("要处理的文本"), 0, 0, SDT_TEXT, 0, 0 },
@@ -1883,8 +1889,9 @@ static CMD_INFO s_cmds[] =
     { _WT("Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
     { _WT("Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
     { _WT("正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
-    { _WT("取最后错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取最后匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取正则匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2131,6 +2138,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_RegexReplace,
     Cmd_LastError,
     Cmd_LastMatchCount,
+    Cmd_DataHead,
 };
 
 static const char* const s_cmdNames[] =
@@ -2377,6 +2385,7 @@ static const char* const s_cmdNames[] =
     "Cmd_RegexReplace",
     "Cmd_LastError",
     "Cmd_LastMatchCount",
+    "Cmd_DataHead",
     NULL,
 };
 

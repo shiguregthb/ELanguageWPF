@@ -187,3 +187,23 @@ extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF pRet, INT n, PMDATA_INF a)
     pRet->m_int = g_lastCount;
     pRet->m_dtDataType = SDT_INT;
 }
+
+// 诊断：返回字节集前 N 字节的十六进制 + 总长度，用来判断资源真实格式。
+extern "C" void __cdecl Cmd_DataHead(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    INT size = 0;
+    const BYTE* data = BinData(a, n, 1, &size);
+    INT want = (n > 2 && a[2].m_int > 0) ? a[2].m_int : 16;
+    if (want > 64)
+        want = 64;
+
+    char hex[256] = { 0 };
+    int pos = 0;
+    int total = (data != NULL && size > 0) ? (size < want ? size : want) : 0;
+    for (int i = 0; i < total && pos < 200; i++)
+        pos += wsprintfA(hex + pos, "%02X ", data[i]);
+
+    char out[320];
+    wsprintfA(out, "%s(len=%d)", hex, size);
+    SetTextResult(pRet, out, (INT)strlen(out));
+}
