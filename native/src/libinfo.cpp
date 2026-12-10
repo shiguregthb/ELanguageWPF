@@ -212,6 +212,8 @@ extern "C" void __cdecl Cmd_ContentGet(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ContentGetAll(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ContentReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_BinReplace(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SelfCheck(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SelfCheckPtr(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF, INT, PMDATA_INF);
@@ -1948,6 +1950,8 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF_网页访问"), _WT("WpfFetch"), _WT("模拟浏览器 GET，返回原始字节集"), 4, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 3, s_webFetchArgs },
     { _WT("WPF_网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_自检"), _WT("SelfCheck"), _WT("内部自检：bit0=已连上易语言回调，bit1=能申请内存，bit8-15=构建号"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_自检指针"), _WT("SelfCheckPtr"), _WT("内部自检：返回一次 64 字节分配的指针值（0=申请失败）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_拆段文本"), _WT("SplitConfig"), _WT("去掉 4 字节段头和段间二进制标记，返回纯文本"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
 };
 
@@ -2202,6 +2206,8 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_WebFetch,
     Cmd_WebStatus,
     Cmd_WebError,
+    Cmd_SelfCheck,
+    Cmd_SelfCheckPtr,
     Cmd_SplitConfig,
 };
 
@@ -2456,6 +2462,8 @@ static const char* const s_cmdNames[] =
     "Cmd_WebFetch",
     "Cmd_WebStatus",
     "Cmd_WebError",
+    "Cmd_SelfCheck",
+    "Cmd_SelfCheckPtr",
     "Cmd_SplitConfig",
 };
 

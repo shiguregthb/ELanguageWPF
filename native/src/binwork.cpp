@@ -784,3 +784,31 @@ extern "C" void __cdecl Cmd_BinReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
     SetBinResult(pRet, out, (INT)o);
     SysFree(out);
 }
+// 自检：不返回文本/字节集，避免受分配影响。bit0=有回调 bit1=可分配内存 bit8..15=构建号低8位
+extern "C" void __cdecl Cmd_SelfCheck(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    (void)n; (void)a;
+    INT v = 0;
+    if (g_notifySys != NULL)
+        v |= 1;
+    void* probe = SysAlloc(16);
+    if (probe != NULL)
+    {
+        v |= 2;
+        SysFree(probe);
+    }
+    v |= ((ELWP_BUILD & 0xFF) << 8);
+    pRet->m_int = v;
+    pRet->m_dtDataType = SDT_INT;
+}
+
+// 自检2：返回最近一次文本分配操作的指针（0=失败）
+extern "C" void __cdecl Cmd_SelfCheckPtr(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    (void)n; (void)a;
+    void* probe = SysAlloc(64);
+    pRet->m_int = (INT)(INT_PTR)probe;
+    pRet->m_dtDataType = SDT_INT;
+    if (probe != NULL)
+        SysFree(probe);
+}
