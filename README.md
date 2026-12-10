@@ -3,7 +3,7 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 当前实现：**build 195，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 当前实现：**build 196，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
 - 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮` / `WPF组合框` / `WPF数值框` / `WPF滑块` / `WPF进度条` / `WPF图片框` / `WPF超链接` / `WPF提示` / `WPF分隔线` / `WPF日期选择` / `WPF日历` / `WPF颜色选择器` / `WPF等待动画` / `WPF列表框` / `WPF列表视图` / `WPF数据表格` / `WPF树型框` / `WPF数据类` / `WPF分页条` / `WPF数据集合` / `WPF状态栏` / `WPF通知条` / `WPF托盘图标` / `WPF工具栏` / `WPF形状` / `WPF媒体播放器` / `WPF网页`（49 类型 / 232 命令；另含 `WPF信息框` / `WPF打开文件` 等全局对话框命令）
 
 ## 现在是什么状态

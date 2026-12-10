@@ -1,6 +1,6 @@
 # 示例：E04 WPF网页（WebView2）
 
-> 适用 build 195。支持 F12 DevTools、抓包/过滤、拦截/改包、重定向、显示区圆角。
+> 适用 build 196。支持 F12 DevTools、抓包/过滤、拦截改包、重定向、资源替换（本地文件）、显示区圆角。
 
 ## 一、拖放
 
@@ -15,12 +15,13 @@
 | --- | --- | --- |
 | 网址 | `https://example.com` | 初始地址 |
 | 开发者工具 | 真 | F12 / `打开开发者工具` |
-| 用户数据目录 | 空 | 空=临时目录 |
+| 用户数据目录 | 空 | 空=WebView2 默认目录 |
 | 抓包 | 真 | Network 记录 |
 | 过滤 | `*api*;*.json` | URL 通配符，`;` 分隔 |
-| 重定向 | `https://a.com/x|https://b.com/y` | 一行一个 |
+| 重定向 | `https://a.com/x|https://b.com/y` | 一行一个，命中直接换地址 |
 | 拦截 | 假 | 真=Fetch 暂停，等事件回调 |
-| 注入脚本 | `document.body.style.background='#fff'` | 页面创建时执行 |
+| 注入脚本 | `document.body.style.background='#fff'` 或 `@D:\hook.js` | 页面创建时执行 |
+| 圆角 | 20 | 网页显示区圆角（像素） |
 
 ## 三、命令
 
@@ -30,16 +31,18 @@ WPF网页1.后退 ()
 WPF网页1.刷新 ()
 WPF网页1.打开开发者工具 ()
 WPF网页1.执行脚本 ("alert(1)")
+WPF网页1.执行脚本 ("@D:\patch\hook.js")      ' 从文件执行任意长度的 JS
 WPF网页1.置过滤 ("*api*;*.json")
 WPF网页1.导出抓包 ("D:\capture.jsonl")
 ```
 
-拦截模式下，事件返回请求 `id`：
+拦截模式下，事件返回请求 `id`，三选一必须回一个：
 
 ```text
 WPF网页1.继续请求 (id)
 WPF网页1.重定向请求 (id, "https://other.example/x")
 WPF网页1.伪造响应 (id, 200, "Content-Type: application/json", "{""ok"":true}")
+WPF网页1.伪造响应 (id, 200, "Content-Type: text/javascript", "@D:\patch\app.js")
 ```
 
 ## 四、事件
@@ -50,17 +53,65 @@ WPF网页1.伪造响应 (id, 200, "Content-Type: application/json", "{""ok"":tru
 - `控制台`：文本；
 - `错误`：文本。
 
-## 五、抓包/改包流程
+## 五、改网页里的资源（三种做法）
 
-1. `抓包=真`，`过滤=*`，先看 `网络请求`/`网络响应`；
-2. 需要改包时 `拦截=真`；在 `网络请求` 事件里保存 `id`；
-3. 用 `继续请求` / `重定向请求` / `伪造响应` 决定结果；
-4. 不处理会一直暂停，务必在事件里放行。
+### 1. 按 URL 自动重定向（不写事件）
+
+`重定向` 属性，一行一条 `原URL通配符|新URL`：
+
+```text
+*://game.example.com/js/app.js|http://127.0.0.1:8000/app.js
+*cdn.example.com/ui/*|http://127.0.0.1:8000/ui/*
+```
+
+### 2. 拦截后整段替换成自己的文件（推荐）
+
+```text
+.版本 2
+.子程序 _WPF网页1_网络请求
+.参数 请求, 文本型
+.局部变量 id, 文本型
+id ＝ 取JSON值 (请求, "id")                 ' 自己解析，或用「WPF数据类」
+.如果 (寻找文本 (请求, "app.js", , 假) ≠ -1)
+    ' 文件二进制安全、大小不限；没写 Content-Type 会按扩展名自动补
+    WPF网页1.伪造响应 (id, 200, "Content-Type: text/javascript", "@D:\patch\app.js")
+.否则 (寻找文本 (请求, "logo.png", , 假) ≠ -1)
+    WPF网页1.伪造响应 (id, 200, "", "@D:\patch\logo.png")
+.否则
+    WPF网页1.继续请求 (id)
+.如果结束
+```
+
+跨域资源（XHR/fetch 到别的域名）要在响应头里加 `Access-Control-Allow-Origin: *`：
+
+```text
+WPF网页1.伪造响应 (id, 200, "Content-Type: application/json" ＋ #换行符 ＋ "Access-Control-Allow-Origin: *", "{""ok"":true}")
+```
+
+### 3. 注入脚本改引用（JS 层）
+
+`注入脚本`（页面创建前执行）或 `执行脚本`（运行期）都支持 `@文件`，适合批量改写 `fetch`/`XHR`/DOM：
+
+```js
+// D:\patch\hook.js
+const _fetch = window.fetch;
+window.fetch = async (...args) => {
+  const r = await _fetch(...args);
+  if (String(args[0]).includes('/api/state')) {
+    const data = await r.json();
+    data.gold = 999999;                       // 只改一个字段
+    return new Response(JSON.stringify(data), { headers: r.headers });
+  }
+  return r;
+};
+```
 
 ## 六、限制
 
-- 响应体走 512 字节桥接文本，建议 <400 字节；
-- 当前构建在受限桌面可能返回 E_UNEXPECTED，需要交互桌面；
+- `伪造响应` / `重定向请求` / `执行脚本` 的参数走 512 字节桥接文本：`id + 状态码 + 响应头 + 路径` 要放得下；
+  大内容请写成 `@文件`（文件本身不占桥接文本）；
+- `伪造响应` 是整包替换，不能只改原响应体的一部分；目前只拦“请求阶段”，拿不到原始响应体；
+- 命中 `过滤` 的请求必须回一个命令，否则页面会一直停在暂停状态；
 - WebView2 运行时需安装（Evergreen Runtime）。
 
 ## 七、离线验证

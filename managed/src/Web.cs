@@ -279,7 +279,9 @@ namespace ELanguageWPF
         {
             CoreWebView2 core = Core(c);
             if (core == null || string.IsNullOrEmpty(script)) return;
-            try { core.AddScriptToExecuteOnDocumentCreatedAsync(script); } catch { }
+            string text = ScriptText(script);
+            if (string.IsNullOrEmpty(text)) return;
+            try { core.AddScriptToExecuteOnDocumentCreatedAsync(text); } catch { }
         }
 
         internal static void Destroy(Ui.Comp c)
@@ -451,11 +453,83 @@ namespace ELanguageWPF
             string id = lines[0].Trim();
             int status = 200;
             int.TryParse(lines[1].Trim(), out status);
-            string headers = HeadersJson(lines[2]);
-            string body = Convert.ToBase64String(Encoding.UTF8.GetBytes(lines[3]));
+            string headerText = lines[2];
+            string bodyText = lines[3];
+            // 响应体允许 "@本地文件"：整段替换 JS/CSS/图片等资源，二进制安全，
+            // 不再受 512 字节命令文本限制。
+            byte[] bytes = ReadBody(bodyText);
+            string headers = HeadersJson(headerText, bodyText);
+            string body = Convert.ToBase64String(bytes);
             string json = "{\"requestId\":\"" + Esc(id) + "\",\"responseCode\":" + status +
                           ",\"responseHeaders\":" + headers + ",\"body\":\"" + body + "\"}";
             Call(c, "Fetch.fulfillRequest", json);
+        }
+
+        // "@路径" 形式返回路径，否则返回 null。
+        private static string FilePathOf(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length < 2 || text[0] != '@')
+                return null;
+            string path = text.Substring(1).Trim();
+            return path.Length == 0 ? null : path;
+        }
+
+        private static byte[] ReadBody(string text)
+        {
+            string path = FilePathOf(text);
+            if (path != null)
+            {
+                try { return File.ReadAllBytes(path); }
+                catch (Exception ex) { Bridge.Log("web fulfill file: " + ex.Message); }
+            }
+            return Encoding.UTF8.GetBytes(text ?? "");
+        }
+
+        // "@文件" 形式的脚本（执行脚本/注入脚本）按 UTF-8 读取；否则按原样使用。
+        private static string ScriptText(string script)
+        {
+            string path = FilePathOf(script);
+            if (path == null)
+                return script;
+            try { return File.ReadAllText(path, Encoding.UTF8); }
+            catch (Exception ex)
+            {
+                Bridge.Log("web script file: " + ex.Message);
+                return null;
+            }
+        }
+
+        private static string ContentTypeFor(string path)
+        {
+            string ext = "";
+            try { ext = Path.GetExtension(path ?? "").ToLowerInvariant(); } catch { }
+            switch (ext)
+            {
+                case ".js": case ".mjs": return "text/javascript; charset=utf-8";
+                case ".css": return "text/css; charset=utf-8";
+                case ".html": case ".htm": return "text/html; charset=utf-8";
+                case ".json": return "application/json; charset=utf-8";
+                case ".xml": return "text/xml; charset=utf-8";
+                case ".svg": return "image/svg+xml";
+                case ".png": return "image/png";
+                case ".jpg": case ".jpeg": return "image/jpeg";
+                case ".gif": return "image/gif";
+                case ".webp": return "image/webp";
+                case ".bmp": return "image/bmp";
+                case ".ico": return "image/x-icon";
+                case ".woff": return "font/woff";
+                case ".woff2": return "font/woff2";
+                case ".ttf": return "font/ttf";
+                case ".otf": return "font/otf";
+                case ".wasm": return "application/wasm";
+                case ".mp4": return "video/mp4";
+                case ".webm": return "video/webm";
+                case ".mp3": return "audio/mpeg";
+                case ".ogg": return "audio/ogg";
+                case ".wav": return "audio/wav";
+                case ".txt": return "text/plain; charset=utf-8";
+            }
+            return "application/octet-stream";
         }
 
         private static void Export(Ui.Comp c, string path)
@@ -475,7 +549,9 @@ namespace ELanguageWPF
         {
             CoreWebView2 core = Core(c);
             if (core == null || string.IsNullOrEmpty(script)) return;
-            try { core.ExecuteScriptAsync(script); } catch { }
+            string text = ScriptText(script);
+            if (string.IsNullOrEmpty(text)) return;
+            try { core.ExecuteScriptAsync(text); } catch { }
         }
 
         private static void AddLog(Ui.Comp c, string line)
@@ -499,10 +575,11 @@ namespace ELanguageWPF
             catch { return null; }
         }
 
-        private static string HeadersJson(string text)
+        private static string HeadersJson(string text, string bodyText)
         {
             StringBuilder sb = new StringBuilder("[");
             bool first = true;
+            bool hasType = false;
             foreach (string raw in (text ?? "").Replace("\r", "").Split('\n'))
             {
                 string line = raw.Trim();
@@ -510,9 +587,18 @@ namespace ELanguageWPF
                 int colon = line.IndexOf(':');
                 string name = colon > 0 ? line.Substring(0, colon).Trim() : line;
                 string value = colon > 0 ? line.Substring(colon + 1).Trim() : "";
+                if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                    hasType = true;
                 if (!first) sb.Append(',');
                 first = false;
                 sb.Append("{\"name\":\"").Append(Esc(name)).Append("\",\"value\":\"").Append(Esc(value)).Append("\"}");
+            }
+            // 用文件替换资源时没写 Content-Type，就按扩展名自动补一个，避免浏览器按文本渲染图片/字体。
+            string file = FilePathOf(bodyText);
+            if (!hasType && file != null)
+            {
+                if (!first) sb.Append(',');
+                sb.Append("{\"name\":\"Content-Type\",\"value\":\"").Append(Esc(ContentTypeFor(file))).Append("\"}");
             }
             return sb.Append(']').ToString();
         }
