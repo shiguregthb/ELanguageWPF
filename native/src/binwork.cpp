@@ -474,3 +474,201 @@ extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF pRet, INT n, PMDATA_INF a)
     SysFree(w);
     SysFree(buf);
 }
+
+// ---------------------------------------------------------------------------
+// 傻瓜式“占位符”文本操作：模板里用【】标出要处理的部分（也支持 {{}} / [[]]）
+typedef struct
+{
+    const char* pre;
+    size_t      preLen;
+    const char* post;
+    size_t      postLen;
+} ContentTemplate;
+
+static BOOL ParseContentTemplate(const char* tpl, ContentTemplate* ct)
+{
+    // 占位符：中文【】、ASCII {{}}、[[]]；GBK / UTF-8 两种字节形式都认
+    static const char* marks[] = { "\xA1\xBE\xA1\xBF", "\xE3\x80\x90\xE3\x80\x91", "{{}}", "[[]]" };
+    if (tpl == NULL || ct == NULL)
+        return FALSE;
+    for (int i = 0; i < 4; i++)
+    {
+        const char* m = strstr(tpl, marks[i]);
+        if (m != NULL)
+        {
+            ct->pre = tpl;
+            ct->preLen = (size_t)(m - tpl);
+            ct->post = m + strlen(marks[i]);
+            ct->postLen = strlen(ct->post);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+extern "C" void __cdecl Cmd_ContentGetAll(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ContentGet(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* text = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : "";
+    const char* tpl = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
+    INT index = (n > 2 && a[2].m_int >= 0) ? a[2].m_int : 1;   // 0=全部，>0=第N个
+
+    ContentTemplate ct;
+    if (!ParseContentTemplate(tpl, &ct))
+    {
+        SetLastErrorText("模板里没有占位符（用【】标出要取的部分，例如 name=\"【】\"）");
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+
+    if (index == 0)
+    {
+        Cmd_ContentGetAll(pRet, n, a);   // 序号 0 = 全部
+        return;
+    }
+    const char* p = text;
+    INT found = 0;
+    while (p != NULL && *p != 0)
+    {
+        const char* s = strstr(p, ct.pre);
+        if (s == NULL)
+            break;
+        size_t astart = (size_t)(s - text) + ct.preLen;
+        const char* e = ct.postLen ? strstr(text + astart, ct.post) : NULL;
+        size_t bend = e ? (size_t)(e - text) : strlen(text);
+        if (++found == index)
+        {
+            SetTextResult(pRet, text + astart, (INT)(bend - astart));
+            g_lastCount = found;
+            return;
+        }
+        p = (ct.postLen && e != NULL) ? e + ct.postLen : NULL;
+    }
+
+    g_lastCount = 0;
+    SetLastErrorText("没有找到匹配的模板");
+    SetTextResult(pRet, "", 0);
+}
+
+extern "C" void __cdecl Cmd_ContentGetAll(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* text = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : "";
+    const char* tpl = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
+    size_t len = strlen(text);
+
+    ContentTemplate ct;
+    if (!ParseContentTemplate(tpl, &ct))
+    {
+        SetLastErrorText("模板里没有占位符（用【】标出要取的部分）");
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+
+    char* buf = (char*)SysAlloc(len * 2 + 32);
+    if (buf == NULL)
+    {
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+    size_t o = 0;
+    INT found = 0;
+    const char* p = text;
+    while (p != NULL && *p != 0)
+    {
+        const char* s = strstr(p, ct.pre);
+        if (s == NULL)
+            break;
+        size_t astart = (size_t)(s - text) + ct.preLen;
+        const char* e = ct.postLen ? strstr(text + astart, ct.post) : NULL;
+        size_t bend = e ? (size_t)(e - text) : len;
+        if (found > 0)
+        {
+            buf[o++] = '\r';
+            buf[o++] = '\n';
+        }
+        size_t seg = bend - astart;
+        memcpy(buf + o, text + astart, seg);
+        o += seg;
+        found++;
+        p = (ct.postLen && e != NULL) ? e + ct.postLen : NULL;
+    }
+    buf[o] = 0;
+    g_lastCount = found;
+    if (found == 0)
+        SetLastErrorText("没有找到匹配的模板");
+    SetTextResult(pRet, buf, (INT)o);
+    SysFree(buf);
+}
+
+extern "C" void __cdecl Cmd_ContentReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* text = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : "";
+    const char* tpl = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
+    const char* value = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
+    INT times = (n > 3 && a[3].m_int > 0) ? a[3].m_int : 0;   // 0=全部
+    size_t len = strlen(text);
+    size_t vlen = strlen(value);
+
+    ContentTemplate ct;
+    if (!ParseContentTemplate(tpl, &ct))
+    {
+        SetLastErrorText("模板里没有占位符（用【】标出要替换的部分，例如 name=\"【】\"）");
+        SetTextResult(pRet, text, (INT)len);
+        return;
+    }
+
+    // 先数一遍，确定输出上限
+    INT occ = 0;
+    const char* p = text;
+    while (p != NULL && *p != 0)
+    {
+        const char* s = strstr(p, ct.pre);
+        if (s == NULL)
+            break;
+        size_t astart = (size_t)(s - text) + ct.preLen;
+        const char* e = ct.postLen ? strstr(text + astart, ct.post) : NULL;
+        occ++;
+        p = (ct.postLen && e != NULL) ? e + ct.postLen : NULL;
+    }
+    INT limit = (times > 0 && times < occ) ? times : occ;
+
+    char* buf = (char*)SysAlloc(len + (size_t)limit * vlen + 32);
+    if (buf == NULL)
+    {
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+
+    size_t o = 0;
+    size_t copied = 0;
+    INT done = 0;
+    p = text;
+    while (p != NULL && *p != 0 && done < limit)
+    {
+        const char* s = strstr(p, ct.pre);
+        if (s == NULL)
+            break;
+        size_t preStart = (size_t)(s - text);
+        size_t astart = preStart + ct.preLen;
+        const char* e = ct.postLen ? strstr(text + astart, ct.post) : NULL;
+        size_t bend = e ? (size_t)(e - text) : len;
+        memcpy(buf + o, text + copied, preStart + ct.preLen - copied);
+        o += preStart + ct.preLen - copied;
+        memcpy(buf + o, value, vlen);
+        o += vlen;
+        copied = bend;
+        done++;
+        p = (ct.postLen && e != NULL) ? e + ct.postLen : NULL;
+        if (ct.postLen == 0)
+            break;
+    }
+    memcpy(buf + o, text + copied, len - copied);
+    o += len - copied;
+    buf[o] = 0;
+
+    g_lastCount = done;
+    if (done == 0)
+        SetLastErrorText("没有找到匹配的模板");
+    SetTextResult(pRet, buf, (INT)o);
+    SysFree(buf);
+}

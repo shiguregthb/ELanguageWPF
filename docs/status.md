@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 209** · 库内组件 **49 类型 / 248 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 210** · 库内组件 **49 类型 / 250 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
 >
 > ✅ **E04 `WPF网页` 已可用**：WebView2 初始化交给 WPF 控件自己完成（设置 `Source` 触发），不再重复 `EnsureCoreWebView2Async`；`WPF窗口` 的 `透明窗口` 保持默认「真」即可，网页在分层/非分层窗口下都能加载；网页显示区新增 `圆角` 属性（按 HWND 区域裁剪）。
 >
@@ -104,17 +104,17 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 209（49 类型 / 246 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 210（49 类型 / 246 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 248 命令 / 图标 1001–1049 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 250 命令 / 图标 1001–1049 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、事件、日历/颜色/分页/数据集合/数据绑定/1000 行虚拟化 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/标签/编辑框/日历/颜色选择器/列表/表格/树/数据绑定） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\`、`samples\C07-数据绑定\`、`samples\D03-右键菜单\`、`samples\D04-工具栏\`、`samples\D05-状态栏\`、`samples\D06-D08-对话框\`、`samples\D09-托盘图标\`、`samples\D10-通知条\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 209（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 210（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
 
 ## 3. 总体进度表
 
@@ -239,6 +239,7 @@ E06 动画 · E07 变换
 | 2026-12-10 | build 207 | **WPF_拆段文本**：洛克 `*.config` 解压后是「4 字节段头 + 多段 GBK XML + 段间 5 字节二进制标记」，直接写文本会乱码；新命令去掉段头、把 `0x0B+4字节+<` 标记换成换行并转成当前文本编码（GBK 模式下原样返回，UTF-8 模式自动转 UTF-8）；命令 246→247 | 用真实 `Angel.config` 验证：去掉 4 个标记、文本以 `<data name="achieve_conf">` 开头，中文正常（9,327,311 字符）；`fnetest` 49/247、`fnesim`、`smoke` PASS | 已安装 build 207 |
 | 2026-12-10 | build 208 | **WPF_拆段文本 编码方向修正**：洛克 `*.config` 正文是 **UTF-8**（不是 GBK），之前按 GBK→UTF-8 转换，导致 UTF-8 模式下出现“閹存劕濮”这类 GBK-as-UTF8 乱码；现在 UTF-8 模式原样返回、GBK 模式按 UTF-8→GBK 转换 | 真实 `Angel.config` 第一段 12,822 字节按 UTF-8 解码 10,064 字符成功；`fnetest` 49/247、`fnesim`、`smoke` PASS | 已安装 build 208 |
 | 2026-12-10 | build 209 | **重做正则命令**：`WPF_正则替换` 增加 `选项`（i 忽略大小写 / m 多行 / s 点匹配换行 / x 忽略空白），替换串支持 `$0`/`$1`/`${name}`；新增 `WPF_正则提取`（文本, 模式, 分组, 选项）——每次匹配一行返回，分组支持空/数字/命名；两条命令都按当前 UTF-8/GBK 模式解码输入、回写输出，避免乱码；命令说明与参数备注写全（IDE 里可直接看到）；命令 247→248 | `fnetest` 49/248、`fnesim`、`smoke`、`worktest` PASS | 已安装 build 209 |
+| 2026-12-10 | build 210 | **傻瓜式文本命令**：新增 `WPF_正则傻瓜式提取 (文本, 模板, [序号])` 与 `WPF_正则傻瓜式替换 (文本, 模板, 新值, [次数])`——模板里用 `【】` 标出要处理的片段（也认 `{{}}` / `[[]]`），纯字节匹配、不涉及正则与编码转换；序号 0=全部、>0=第N个（默认1）；次数 0=全部。标准正则命令 `WPF_正则替换` / `WPF_正则提取` 保留不变。命令 249→250 | `fnetest` 49/250、`fnesim`、`smoke` PASS | 已安装 build 210 |
 
 ## 5. 当前待办（按顺序）
 1. IDE 内复测 build 203：`WPF网页` 导航/F12/抓包/Fetch 改包、`圆角` 效果；`WPF_Zlib解压` 用真实 `Angel.config` 复核；

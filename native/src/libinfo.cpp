@@ -208,6 +208,9 @@ extern "C" void __cdecl Cmd_ZlibCompress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexExtract(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ContentGet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ContentGetAll(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ContentReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF, INT, PMDATA_INF);
@@ -1578,6 +1581,24 @@ static ARG_INFO s_binIntArgs[] =
     { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
     { _WT("字节数"), _WT("要显示多少字节，1-64"), 0, 0, SDT_INT, 0, 0 },
 };
+static ARG_INFO s_contentGetArgs[] =
+{
+    { _WT("文本"), _WT("整段原文（10-20MB 也可以）"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模板"), _WT("把要取的部分换成占位符【】。例：name=\"【】\" 或 <title id=\"【】\">"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("序号"), _WT("取第几个（从 1 开始，默认 1）"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_contentReplaceArgs[] =
+{
+    { _WT("文本"), _WT("整段原文"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模板"), _WT("把要替换的部分换成占位符【】。例：catchrate=\"【】\""), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("新值"), _WT("用来替换占位处内容的新文本（可空=删除）"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("次数"), _WT("替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_contentGetAllArgs[] =
+{
+    { _WT("文本"), _WT("整段原文"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模板"), _WT("把要取的部分换成占位符【】；返回所有匹配，每行一个"), 0, 0, SDT_TEXT, 0, 0 },
+};
 static ARG_INFO s_regexReplaceArgs[] =
 {
     { _WT("文本"), _WT("要处理的文本；10-20MB 也可以（指针直传，不受桥接文本长度限制）"), 0, 0, SDT_TEXT, 0, 0 },
@@ -1909,6 +1930,8 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF_Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
     { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("按 .NET 正则替换文本。替换串支持 $0（整段）、$1（第1组）、${name}（命名组）；选项 i/m/s/x 可组合。返回替换后的文本；匹配次数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前 UTF-8/GBK 模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexReplaceArgs },
     { _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
+    { _WT("WPF_正则傻瓜式提取"), _WT("SimpleExtract"), _WT("傻瓜式提取：模板里用【】标出要取的部分，例 name=\"【】\"；序号 省略=第1个、>0=第N个、0=全部（每行一个）。不用写正则；结果数量见 WPF_匹配数，失败原因见 WPF_压缩错误。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_contentGetArgs },
+    { _WT("WPF_正则傻瓜式替换"), _WT("SimpleReplace"), _WT("傻瓜式替换：模板里用【】标出要替换的部分，例 catchrate=\"【】\"；把占位处内容换成 新值，次数 0 或省略=全部、>0=前N个。不用写正则；返回替换后的完整文本，替换次数见 WPF_匹配数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_contentReplaceArgs },
     { _WT("WPF_压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_匹配数"), _WT("LastMatchCount"), _WT("上一次 WPF_正则替换 / WPF_正则提取 的匹配次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
@@ -2161,6 +2184,8 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ZlibUncompress,
     Cmd_RegexReplace,
     Cmd_RegexExtract,
+    Cmd_ContentGet,
+    Cmd_ContentReplace,
     Cmd_LastError,
     Cmd_LastMatchCount,
     Cmd_DataHead,
@@ -2413,6 +2438,8 @@ static const char* const s_cmdNames[] =
     "Cmd_ZlibUncompress",
     "Cmd_RegexReplace",
     "Cmd_RegexExtract",
+    "Cmd_ContentGet",
+    "Cmd_ContentReplace",
     "Cmd_LastError",
     "Cmd_LastMatchCount",
     "Cmd_DataHead",
