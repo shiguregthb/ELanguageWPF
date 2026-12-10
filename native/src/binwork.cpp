@@ -672,7 +672,6 @@ extern "C" void __cdecl Cmd_ContentReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
     SetTextResult(pRet, buf, (INT)o);
     SysFree(buf);
 }
-// 字节集版傻瓜替换：在原始字节（保持段头/段间标记）里按模板替换，用于“改完再 zlib 压缩写回”。
 static const BYTE* FindBytes(const BYTE* hay, size_t hlen, const char* needle, size_t nlen)
 {
     if (needle == NULL || nlen == 0 || hlen < nlen)
@@ -684,49 +683,62 @@ static const BYTE* FindBytes(const BYTE* hay, size_t hlen, const char* needle, s
     }
     return NULL;
 }
-
+// 字节集替换：用「前标签字节集 + 后标签字节集」定位，替换两者之间的内容。
+// 全部按字节处理：标签/新值都由调用方决定编码（UTF-8 场景直接传 转换为UTF8 的结果）。
 extern "C" void __cdecl Cmd_BinReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
     INT size = 0;
     const BYTE* data = BinData(a, n, 0, &size);
-    const char* tpl = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
-    const char* valueText = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : NULL;
-    INT vlen = 0;
-    const BYTE* value = BinData(a, n, 2, &vlen);
-    INT times = (n > 3 && a[3].m_int > 0) ? a[3].m_int : 0;   // 0=全部
-    (void)valueText;
 
-    ContentTemplate ct;
+    INT preLen = 0, postLen = 0, vlen = 0;
+    const BYTE* pre = BinData(a, n, 1, &preLen);
+    const BYTE* post = BinData(a, n, 2, &postLen);
+    const BYTE* value = BinData(a, n, 3, &vlen);
+    INT times = (n > 4 && a[4].m_int > 0) ? a[4].m_int : 0;   // 0=全部
+
     if (data == NULL || size <= 0)
     {
         SetLastErrorText("字节集为空");
         SetBinResult(pRet, NULL, 0);
         return;
     }
-    if (!ParseContentTemplate(tpl, &ct))
+    if (pre == NULL || preLen <= 0)
     {
-        SetLastErrorText("模板里没有占位符（用 {{}} 或【】标出要替换的部分，例如 name=\"{{}}\"）");
+        SetLastErrorText("前标签为空");
         SetBinResult(pRet, data, size);
         return;
     }
 
-    // 先数一遍
+    // 第一遍：数出“前标签 + 后面能找到后标签”的组数
     INT occ = 0;
     size_t pos = 0;
     while (pos < (size_t)size)
     {
-        const BYTE* s = FindBytes(data + pos, (size_t)size - pos, ct.pre, ct.preLen);
+        const BYTE* s = FindBytes(data + pos, (size_t)size - pos, (const char*)pre, (size_t)preLen);
         if (s == NULL)
             break;
-        size_t preStart = (size_t)(s - data);
-        size_t astart = preStart + ct.preLen;
-        const BYTE* e = ct.postLen ? FindBytes(data + astart, (size_t)size - astart, ct.post, ct.postLen) : NULL;
+        size_t astart = (size_t)(s - data) + (size_t)preLen;
+        if (astart > (size_t)size)
+            break;
+        const BYTE* e = (postLen > 0)
+            ? FindBytes(data + astart, (size_t)size - astart, (const char*)post, (size_t)postLen)
+            : NULL;
+        if (postLen > 0 && e == NULL)
+            break;                       // 前标签有了但后标签找不到：不再替换
         occ++;
-        pos = (ct.postLen && e != NULL) ? (size_t)(e - data) + ct.postLen : (size_t)size;
+        pos = (postLen > 0) ? (size_t)(e - data) + (size_t)postLen : (size_t)size;
     }
-    INT limit = (times > 0 && times < occ) ? times : occ;
 
-    BYTE* out = (BYTE*)SysAlloc((size_t)size + (size_t)limit * vlen + 32);
+    if (occ == 0)
+    {
+        SetLastErrorText("没有找到匹配的前后标签");
+        g_lastCount = 0;
+        SetBinResult(pRet, data, size);   // 原样返回
+        return;
+    }
+
+    INT limit = (times > 0 && times < occ) ? times : occ;
+    BYTE* out = (BYTE*)SysAlloc((size_t)size + (size_t)limit * (size_t)vlen + 32);
     if (out == NULL)
     {
         SetBinResult(pRet, NULL, 0);
@@ -739,30 +751,36 @@ extern "C" void __cdecl Cmd_BinReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
     pos = 0;
     while (pos < (size_t)size && done < limit)
     {
-        const BYTE* s = FindBytes(data + pos, (size_t)size - pos, ct.pre, ct.preLen);
+        const BYTE* s = FindBytes(data + pos, (size_t)size - pos, (const char*)pre, (size_t)preLen);
         if (s == NULL)
             break;
         size_t preStart = (size_t)(s - data);
-        size_t astart = preStart + ct.preLen;
-        const BYTE* e = ct.postLen ? FindBytes(data + astart, (size_t)size - astart, ct.post, ct.postLen) : NULL;
-        size_t bend = e ? (size_t)(e - data) : (size_t)size;
+        size_t astart = preStart + (size_t)preLen;
+        const BYTE* e = (postLen > 0)
+            ? FindBytes(data + astart, (size_t)size - astart, (const char*)post, (size_t)postLen)
+            : NULL;
+        if (postLen > 0 && e == NULL)
+            break;                       // 后标签找不到：剩下的原样保留
 
-        memcpy(out + o, data + copied, preStart + ct.preLen - copied);
-        o += preStart + ct.preLen - copied;
-        if (vlen > 0 && value != NULL) memcpy(out + o, value, (size_t)vlen);
-        o += (size_t)vlen;
-        copied = bend;
+        size_t postStart = (postLen > 0) ? (size_t)(e - data) : (size_t)size;
+
+        memcpy(out + o, data + copied, preStart + (size_t)preLen - copied);
+        o += preStart + (size_t)preLen - copied;
+        if (vlen > 0 && value != NULL)
+        {
+            memcpy(out + o, value, (size_t)vlen);
+            o += (size_t)vlen;
+        }
+        copied = postStart;
         done++;
-        if (ct.postLen == 0)
-            break;
-        pos = copied + ct.postLen;
+        pos = (postLen > 0) ? postStart + (size_t)postLen : (size_t)size;
     }
     memcpy(out + o, data + copied, (size_t)size - copied);
     o += (size_t)size - copied;
 
     g_lastCount = done;
     if (done == 0)
-        SetLastErrorText("没有找到匹配的模板");
+        SetLastErrorText("没有找到匹配的前后标签");
     SetBinResult(pRet, out, (INT)o);
     SysFree(out);
 }

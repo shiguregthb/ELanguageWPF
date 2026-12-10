@@ -1591,8 +1591,9 @@ static ARG_INFO s_contentGetArgs[] =
 static ARG_INFO s_binReplaceArgs[] =
 {
     { _WT("字节集"), _WT("原始字节（例如 WPF_Zlib解压 的结果，含段头/段间标记）"), 0, 0, SDT_BIN, 0, 0 },
-    { _WT("模板"), _WT("用 {{}} 或【】标出要替换的字节，例如 name=\"{{}}\""), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("新值"), _WT("新值字节集（UTF-8 请直接传 转换为UTF8(中文) 的结果；空=删除）"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("前标签"), _WT("起始标签的字节集，例如 到字节集(“ name=”“)"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("后标签"), _WT("结束标签的字节集，例如 到字节集(”“)”)，在“前标签”之后查找"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("新值"), _WT("替换进去的字节集；UTF-8 场景传 转换为UTF8(中文)；空=删除中间内容"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
     { _WT("次数"), _WT("替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
 static ARG_INFO s_contentReplaceArgs[] =
@@ -1939,7 +1940,7 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("按 .NET 正则替换文本。替换串支持 $0（整段）、$1（第1组）、${name}（命名组）；选项 i/m/s/x 可组合。返回替换后的文本；匹配次数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前 UTF-8/GBK 模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexReplaceArgs },
     { _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
     { _WT("WPF_正则傻瓜式提取"), _WT("SimpleExtract"), _WT("傻瓜式提取：模板里用【】标出要取的部分，例 name=\"【】\"；序号 省略=第1个、>0=第N个、0=全部（每行一个）。不用写正则；结果数量见 WPF_匹配数，失败原因见 WPF_压缩错误。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_contentGetArgs },
-    { _WT("WPF_字节集替换"), _WT("BinaryReplace"), _WT("在原始字节集里按模板替换（保持段头/段间标记不变），用于改完再 WPF_Zlib压缩 写回文件；模板用 {{}} 或【】标出占位处，新值按字节原样插入（UTF-8 模式用 转换为UTF8 生成中文）。返回替换后的字节集，替换次数见 WPF_匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 4, s_binReplaceArgs },
+    { _WT("WPF_字节集替换"), _WT("BinaryReplace"), _WT("按“前标签/后标签”两段字节集定位并替换中间内容（纯字节处理，不是正则）。在 前标签 之后找 后标签；找不到就不替换、原样返回。适合改完配置再 WPF_Zlib压缩 写回，段头/段间标记保持不变。UTF-8 场景：标签用 到字节集(ASCII)，新值用 转换为UTF8(中文)。返回替换后的字节集，替换次数见 WPF_匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 5, s_binReplaceArgs },
     { _WT("WPF_正则傻瓜式替换"), _WT("SimpleReplace"), _WT("傻瓜式替换：模板里用【】标出要替换的部分，例 catchrate=\"【】\"；把占位处内容换成 新值，次数 0 或省略=全部、>0=前N个。不用写正则；返回替换后的完整文本，替换次数见 WPF_匹配数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_contentReplaceArgs },
     { _WT("WPF_压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_匹配数"), _WT("LastMatchCount"), _WT("上一次 WPF_正则替换 / WPF_正则提取 的匹配次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
