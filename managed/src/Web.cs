@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -12,9 +14,23 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace ELanguageWPF
 {
-    // E04 WebView2：F12、Network 抓包、Fetch 拦截/改包/重定向。
+    // E04 WebView2：F12、Network 抓包、Fetch 拦截/改包/重定向、圆角裁剪。
     internal static class Web
     {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WRECT { public int Left, Top, Right, Bottom; }
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int w, int h);
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr hwnd, out WRECT rect);
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr obj);
+
         internal static FrameworkElement Build(Ui.Comp c)
         {
             Border root = new Border();
@@ -29,45 +45,61 @@ namespace ELanguageWPF
             c.WebFilter = Text.FromBytes(c.Prop.WebFilter);
             c.WebRedirect = Text.FromBytes(c.Prop.WebRedirect);
             c.WebIntercept = c.Prop.WebIntercept != 0;
+            c.WebInitStarted = false;
+            c.WebInitSeen = false;
+            c.WebUrlPending = null;
+            c.WebRgnW = c.WebRgnH = c.WebRgnR = -1;
+
+            // 创建参数必须在控件加载前给定，否则 WPF 控件内部会用自己的默认值。
+            CoreWebView2CreationProperties props = new CoreWebView2CreationProperties();
+            string userData = Text.FromBytes(c.Prop.WebUserData);
+            if (!string.IsNullOrEmpty(userData))
+                props.UserDataFolder = userData;
+            view.CreationProperties = props;
 
             view.CoreWebView2InitializationCompleted += delegate(object s, CoreWebView2InitializationCompletedEventArgs e)
             {
+                c.WebInitSeen = true;
                 if (!e.IsSuccess)
                 {
-                    Bridge.Log("web init failed: " + e.InitializationException);
-                    Raise(c, Const.EV_WEB_ERROR, e.InitializationException != null
-                        ? e.InitializationException.Message : "WebView2 初始化失败");
+                    string detail = Describe(e.InitializationException);
+                    Bridge.Log("web init failed: " + detail);
+                    Raise(c, Const.EV_WEB_ERROR, detail);
+                    ShowError(root, detail);
                     return;
                 }
+                Bridge.Log("web ready id=" + c.Id);
                 Init(c);
             };
 
+            // 控件在设置 Source 时会自己初始化；只有「没有网址、控件又没人触发」时才
+            // 主动 Ensure 一次。重复 Ensure（尤其失败的场景）会抛 NullReferenceException。
             Action startEnsure = delegate
             {
-                DispatcherTimer timer = new DispatcherTimer();
-                timer.Interval = TimeSpan.FromMilliseconds(700);
-                timer.Tick += delegate
+                if (c.WebInitStarted)
+                    return;
+                c.WebInitStarted = true;
+                view.Dispatcher.BeginInvoke(new Action(delegate
                 {
-                    timer.Stop();
+                    if (c.WebInitSeen || c.WebView == null)
+                        return;
                     try
                     {
-                        string userData = Text.FromBytes(c.Prop.WebUserData);
-                        if (string.IsNullOrEmpty(userData))
-                            userData = Path.Combine(Path.GetTempPath(), "ELanguageWPF.WebView2");
-                        view.CreationProperties = new CoreWebView2CreationProperties();
-                        view.CreationProperties.UserDataFolder = userData;
+                        Bridge.Log("web ensure id=" + c.Id);
                         view.EnsureCoreWebView2Async(null);
                     }
                     catch (Exception ex)
                     {
+                        string detail = Describe(ex);
                         Bridge.Log("web ensure: " + ex);
-                        Raise(c, Const.EV_WEB_ERROR, ex.Message);
+                        Raise(c, Const.EV_WEB_ERROR, detail);
+                        ShowError(root, detail);
                     }
-                };
-                timer.Start();
+                }), DispatcherPriority.Background);
             };
             view.Loaded += delegate
             {
+                ApplyRadius(c);
                 Window win = Window.GetWindow(view);
                 if (win == null)
                 {
@@ -79,7 +111,112 @@ namespace ELanguageWPF
                 else
                     win.ContentRendered += delegate { startEnsure(); };
             };
+            root.LayoutUpdated += delegate { ApplyRadius(c); };
             return root;
+        }
+
+        // WebView2 是原生子窗口（HwndHost），WPF 的 Clip/圆角管不到它；
+        // 只能给它的宿主 HWND 设置窗口区域来裁出圆角。
+        internal static void ApplyRadius(Ui.Comp c)
+        {
+            if (c == null || c.WebView == null)
+                return;
+            try
+            {
+                ApplyRadiusCore(c);
+            }
+            catch { }
+        }
+
+        private static void ApplyRadiusCore(Ui.Comp c)
+        {
+            IntPtr host = HostHandle(c.WebView);
+            if (host == IntPtr.Zero)
+                return;
+
+            WRECT rc;
+            if (!GetClientRect(host, out rc))
+                return;
+            int w = rc.Right - rc.Left;
+            int h = rc.Bottom - rc.Top;
+            if (w <= 0 || h <= 0)
+                return;
+
+            uint dpi = 96;
+            try { dpi = GetDpiForWindow(host); } catch { }
+            double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+            int radius = (int)Math.Round(Math.Max(0, c.Prop.WebRadius) * scale);
+            int limit = Math.Min(w, h) / 2;
+            if (radius > limit)
+                radius = limit;
+
+            if (c.WebRgnW == w && c.WebRgnH == h && c.WebRgnR == radius)
+                return;
+            c.WebRgnW = w;
+            c.WebRgnH = h;
+            c.WebRgnR = radius;
+
+            if (radius <= 0)
+            {
+                SetWindowRgn(host, IntPtr.Zero, true);
+                return;
+            }
+            IntPtr rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
+            if (rgn == IntPtr.Zero)
+                return;
+            if (!SetWindowRgn(host, rgn, true))
+                DeleteObject(rgn);   // 失败时系统没接管这个区域，必须自己释放
+        }
+
+        // HwndHost 的句柄：WPF 的 IWin32Window 显式实现最稳，取不到再反射 protected Handle。
+        private static IntPtr HostHandle(WebView2 view)
+        {
+            try { return ((IWin32Window)view).Handle; }
+            catch { }
+            try
+            {
+                System.Reflection.PropertyInfo pi = typeof(HwndHost).GetProperty("Handle",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (pi != null)
+                    return (IntPtr)pi.GetValue(view, null);
+            }
+            catch { }
+            return IntPtr.Zero;
+        }
+
+        private static void ShowError(Border root, string detail)
+        {
+            try
+            {
+                if (root == null)
+                    return;
+                Border box = new Border();
+                box.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+                box.Padding = new Thickness(12);
+                TextBlock text = new TextBlock();
+                text.TextWrapping = TextWrapping.Wrap;
+                text.FontSize = 12;
+                text.Foreground = new SolidColorBrush(Color.FromRgb(140, 30, 30));
+                text.Text = "网页初始化失败：" + detail;
+                box.Child = text;
+                root.Child = box;
+            }
+            catch { }
+        }
+
+        private static string Describe(Exception ex)
+        {
+            if (ex == null)
+                return "WebView2 初始化失败";
+            string text = ex.Message;
+            try
+            {
+                int hr = Marshal.GetHRForException(ex);
+                if (hr != 0)
+                    text += " (0x" + ((uint)hr).ToString("X8") + ")";
+            }
+            catch { }
+            return text;
         }
 
         internal static void Command(Ui.Comp c, int id, int value, string text)
@@ -110,7 +247,13 @@ namespace ELanguageWPF
             {
                 CoreWebView2 core = Core(c);
                 if (core != null) core.Navigate(url);
-                else if (c.WebView != null) c.WebView.Source = new Uri(url);
+                else if (c.WebView != null)
+                {
+                    // 设置 Source 会触发 WPF 控件自己的初始化，不要再额外 Ensure。
+                    c.WebUrlPending = url;
+                    c.WebInitStarted = true;
+                    c.WebView.Source = new Uri(url);
+                }
             }
             catch (Exception ex) { Raise(c, Const.EV_WEB_ERROR, ex.Message); }
         }
@@ -144,6 +287,10 @@ namespace ELanguageWPF
             try { if (c.WebView != null) c.WebView.Dispose(); } catch { }
             c.WebView = null;
             c.WebReady = false;
+            c.WebInitStarted = false;
+            c.WebInitSeen = false;
+            c.WebUrlPending = null;
+            c.WebRgnW = c.WebRgnH = c.WebRgnR = -1;
         }
 
         private static void Init(Ui.Comp c)
@@ -152,6 +299,7 @@ namespace ELanguageWPF
             if (core == null) return;
             c.WebReady = true;
             Apply(c);
+            ApplyRadius(c);
 
             core.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs e)
             {
@@ -175,9 +323,22 @@ namespace ELanguageWPF
             if (!string.IsNullOrEmpty(inject))
                 Inject(c, inject);
 
-            string startup = Text.FromBytes(c.Prop.WebUrl);
-            if (!string.IsNullOrEmpty(startup))
-                Navigate(c, startup);
+            string pending = c.WebUrlPending;
+            if (!string.IsNullOrEmpty(pending))
+            {
+                string current = "";
+                try { current = core.Source; } catch { }
+                // 设置过 Source 时控件已经自己打开了这个地址，不要重复导航。
+                if (!string.Equals(current, pending, StringComparison.OrdinalIgnoreCase))
+                    core.Navigate(pending);
+                c.WebUrlPending = null;
+            }
+            else
+            {
+                string startup = Text.FromBytes(c.Prop.WebUrl);
+                if (!string.IsNullOrEmpty(startup))
+                    Navigate(c, startup);
+            }
         }
 
         private static void Subscribe(Ui.Comp c, string name, Action<Ui.Comp, string> handler)

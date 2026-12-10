@@ -2004,6 +2004,14 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_CALENDAR: PaintCalendar(u, dc, rc); break;
     case K_COLORPICKER: PaintColorPicker(u, dc, rc); break;
     case K_TABS:   PaintTabs(u, dc, rc); break;
+    case K_WEB:
+    {
+        DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.webRadius);
+        HFONT f = MakeFont(u->prop.fontSize, FALSE);
+        DrawTextIn(dc, rc, "WPF网页", u->prop.fg, f, FALSE);
+        DeleteObject(f);
+        break;
+    }
     case K_GROUP:
     case K_EXPAND:
     case K_SPLIT:

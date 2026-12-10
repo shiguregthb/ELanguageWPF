@@ -121,6 +121,7 @@ if (Test-Path (Join-Path $outFne 'ELanguageWPF.Core.dll')) {
     Copy-Item (Join-Path $outFne 'ELanguageWPF.Core.dll') $pkg -Force
 }
 Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Core.dll') $pkg -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Wpf.dll') $pkg -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $outFne 'WebView2Loader.dll') $pkg -Force -ErrorAction SilentlyContinue
 
 $zip = Join-Path $dist 'ELanguageWPF-1.0.0.zip'
@@ -136,6 +137,7 @@ if ($Install) {
         Copy-Item (Join-Path $outFne 'ELanguageWPF.Core.dll') $lib -Force
     }
     Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Core.dll') $lib -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Wpf.dll') $lib -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path $outFne 'WebView2Loader.dll') $lib -Force -ErrorAction SilentlyContinue
     Write-Host "installed -> $lib"
 }

@@ -2026,11 +2026,11 @@ int main(int argc, char** argv)
     {
         const char* url = getenv("ELWP_WEB_URL");
         if (url == NULL || url[0] == 0) url = "https://example.com";
-        SetBoolProp(0, g_units[0], 32, FALSE);  // 窗口透明=假，WebView2 宿主需要
         SetTextProp(48, g_units[1], 0, url);
         SetBoolProp(48, g_units[1], 1, TRUE);   // 开发者工具
         SetBoolProp(48, g_units[1], 3, TRUE);   // 抓包
         SetTextProp(48, g_units[1], 4, "*");    // 过滤
+        SetIntProp(48, g_units[1], 8, 18);      // 圆角（WebView2 显示区裁剪）
     }
 
     if (contextMode && !design && g_unitCount >= 3)

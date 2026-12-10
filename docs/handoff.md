@@ -1,4 +1,4 @@
-# 会话交接（build 194）
+# 会话交接（build 195）
 
 > 新会话直接读本文件 + `docs/status.md` + `docs/components.md` 即可继续。
 > 本文件只记录“当前状态 / 约定 / 下一步”，详细历史看 `git log` 与 `docs/progress.md`。
@@ -9,81 +9,65 @@
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
 | 分支 | `20261209` |
-| 构建号 | **0.1.0.194** |
+| 构建号 | **0.1.0.195** |
 | 类型/命令 | **49 类型 / 232 命令** |
-| 属性块 | **v50** |
-| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 194） |
-| IDE 复测 | 待用户完全重启易语言后验证 |
+| 属性块 | **v51** |
+| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 195） |
+| IDE 复测 | 待用户重启易语言后验证（`WPF网页` 圆角 + 透明窗口=真） |
 
-## 0. WebView2 未解决问题（交接重点，build 194）
+## 0. E04 `WPF网页`（build 195 已可用）
 
-### 0.1 当前状态
+### 0.0 术语（先分清三个“窗口”，别混）
 
-E04 `WPF网页` 的代码、协议、UI、F12、Network 抓包、Fetch 改包/重定向都已实现并在 build 194 中；**唯一未完成的是 WebView2 控制器在当前环境的运行时初始化**。不要把它当作已可用组件。
+| 叫法 | 具体是谁 | 显隐 |
+| --- | --- | --- |
+| **宿主窗体**（`_启动窗口`） | 易语言「Windows窗口程序」那个原生窗体 | `WPF窗口.隐藏宿主窗体=真`（默认）时 `ShowWindow(SW_HIDE)`，由 WPF 窗口替代它；=假时原生窗体保留、WPF 窗口盖在它上面 |
+| **WPF 窗口** | 插件用 WPF 造的顶层窗口，就是 `WPF窗口` 组件本身 | 始终可见；`WPF窗口.透明窗口=真`（默认）时是分层窗口，圆角/阴影/磨砂靠它 |
+| **WebView2 宿主 HWND** | WPF `WebView2` 控件内部 `HwndHost` 创建的子窗口 | 承载网页内容；圆角只能对它 `SetWindowRgn` 裁剪 |
 
-- 类型：`WPF网页`（kind 48，22 属性、5 事件、14 命令，图标 1049）。
-- 源码：`managed/src/Web.cs`、`native/src/web.cpp`、`native/src/libinfo.cpp`。
-- SDK：`managed/lib/Microsoft.Web.WebView2.Core.dll` / `.Wpf.dll` / x86 `WebView2Loader.dll`，版本 **1.0.2535.41**（已提交）。
-- 固定运行时（本地，不在 git）：`build/runtime/wv2-150-x86`（150.0.4078.65 x86）和 `build/runtime/wv2fixed/...133...`。
-- 用户已明确要求：**设计期把 `WPF窗口.透明窗口` 设为 `假`**；不要在运行时改，运行时改无效。
+> 旧会话把“预创建的 WPF 宿主窗口”也简写成“宿主窗口”，和 `隐藏宿主窗体`（易语言窗体）撞词，已按上表统一：
+> “宿主窗体”只指易语言原生窗体。
 
-### 0.2 报错链
+### 0.1 现在的做法（不要再改回旧写法）
 
-在 DSH 沙箱内，组件 `EnsureCoreWebView2Async` 经常：
+- WebView2 初始化交给 WPF 控件自己完成：`导航()` 在 `CoreWebView2` 还没就绪时设置 `Source`，
+  控件 Loaded 后自己初始化；只有「没有网址」时才主动 `EnsureCoreWebView2Async` 一次。
+- **不要**再延迟 700ms 后重复 `EnsureCoreWebView2Async`：初始化失败后再调一次会抛
+  `NullReferenceException`（旧会话里除了 `0x80004004 E_ABORT`，那个“空引用”就是它）。
+- `WPF窗口.透明窗口` 保持默认「真」即可；网页在分层/非分层窗口下都能加载，不再需要设为假。
+- 网页显示区圆角：`圆角` 属性（propId 243，自定义属性索引 8）。给 WebView2 宿主 HWND 设
+  `SetWindowRgn` 圆角区域，按 DPI 缩放、尺寸变化自动重算（`Web.ApplyRadius`）。
+- 初始化失败时网页区域直接显示失败原因（含 HRESULT）并触发「错误」事件，不再是一片空白。
+- 设计期/原生回退会画「WPF网页」占位框，并按 `圆角` 预览圆角。
 
-- `0x8000FFFF E_UNEXPECTED`；
-- 或 `0x80070578 无效的窗口句柄`；
-- 或 `0x80004004 E_ABORT`（约 6s 后）；
-- 或一直不返回，`CoreWebView2` 始终为 null。
+### 0.2 之前那一串报错的真实原因（已排除）
 
-通过 `explorer.exe` 在普通桌面进程（绕开 DSH 子进程沙箱）运行：
+| 现象 | 原因 |
+| --- | --- |
+| `E_UNEXPECTED` / `E_ABORT` | 在 DSH 沙箱/受限桌面里跑 WebView2：浏览器进程需要命名管道，沙箱下必然失败 |
+| `NullReferenceException`（`Web.Build` 的 lambda） | 重复 `EnsureCoreWebView2Async`（700ms 定时器 + 设置 `Source` 引发的自动初始化） |
+| 浏览器进程 `BrowserProcessExited` | 固定版 133 运行时与 SDK 不匹配；直接用系统 x86 Evergreen（150）即可 |
 
-- 先出现 `System.NullReferenceException`，栈在 `Web.Build` 的 lambda；
-- 随后 `CoreWebView2InitializationCompleted` 收到 `E_ABORT`。
+### 0.3 已知限制
 
-### 0.3 已验证可行的最小程序
+- 圆角是 HWND 区域裁剪（`SetWindowRgn`），边缘没有抗锯齿；要抗锯齿需要 WebView2 组合合成，
+  而 WPF 没有官方的 `RootVisualTarget` 宿主（只支持 IDCompositionVisual / UWP Visual），暂不做。
+- 网页圆角与窗口圆角要手动设成同一个像素值（窗口 `圆角` 与 `WPF网页.圆角`）。
+- 沙箱里跑 `demo web` 必然 `E_UNEXPECTED`，这不代表真实桌面失败。
 
-`build/runtime/wvtest5.cs` / `wvtest6.cs`（本地诊断文件，未提交）：
+### 0.4 下一会话建议步骤
 
-- 在 `Application.Run` 之前创建宿主 `Window` + `WebView2`；
-- `--no-sandbox`；
-- 150 x86 固定运行时；
-- 在消息循环启动后 `Dispatcher.BeginInvoke` 调 `EnsureCoreWebView2Async`；
-- 结果：`init True`、导航 True。
+1. 用户在 IDE 里复测：`WPF窗口`（`透明窗口`=真，`圆角` 例如 20）+ `WPF网页`（`圆角` 20、`网址` 填一个页面），
+   看网页是否铺满且四角被裁圆；
+2. 若圆角边缘锯齿明显，再讨论是否给网页外面加一圈 WPF 边框挡住（HwndHost 会盖住 WPF，
+   只能靠 `SetWindowRgn` 或给窗口加边框）；
+3. 验证 F12、Network 抓包/过滤、Fetch 拦截/继续/重定向/伪造响应。
 
-说明“预创建宿主 + 延迟初始化”本身可行；问题在组件宿主路径。
+### 0.5 不要回退的东西
 
-### 0.4 已排除 / 已尝试
-
-- SDK 1.0.2088 / 1.0.2535；
-- 固定运行时 133 / 150；
-- 透明 / 不透明窗口；
-- 设计期 `透明窗口=假`；
-- `--no-sandbox`；
-- 默认 / 自定义用户数据目录（自定义目录曾导致 E_UNEXPECTED，已倾向默认）；
-- `ShutdownMode`、消息窗口 `HwndSource`、DPI PerMonitorV2；
-- WPF `WebView2` 控件、原生 `CoreWebView2Controller`、动态宿主窗口、预创建宿主窗口、Explorer 非沙箱启动。
-
-### 0.5 怀疑点（下一会话优先验证）
-
-1. **WPF 控件在 `Canvas`/`Border` 中**：最小程序是 `Window.Content = WebView2` 直接承载，组件在 Canvas 内；试着让 WebView2 直接作为独立 Window 内容。
-2. **组件宿主窗口生命周期**：库会先显示 E 窗口再创建 WebView2；最小程序是启动前创建。试着在 `Bridge.RunThread` 的 `app.Run` 前创建专用 WebView2 窗口并延迟 Ensure。
-3. **初始化调用栈**：组件内 Ensure 抛 `NullReferenceException`，但最小程序不抛；需要真实 E IDE 的 `%TEMP%\ELanguageWPF-managed.log` 和完整异常栈。
-4. **沙箱/Job**：DSH 子进程命名管道限制影响 WebView2；用 Explorer 启动可改变错误形态，但仍 E_ABORT。
-5. 不建议再盲目换 SDK/运行时版本；先把上面 1/2/3 用最小差异验证。
-
-### 0.6 下一会话建议步骤
-
-1. 在正常易语言 IDE 新建最小工程：`WPF窗口`（透明窗口=假）+ `WPF网页`，只放一个；
-2. 运行后抓 `%TEMP%\ELanguageWPF-managed.log`；
-3. 若仍 E_ABORT，改为“应用启动前创建专用 WebView2 宿主窗口、Run 后 Ensure”，用最小 diff 隔离；
-4. 仍不行则考虑把 WebView2 放到独立 x86 辅助进程/窗口，或 WinForms 宿主，避免 WPF HwndHost；
-5. 完成后再验证 F12、Network 抓包、Fetch 拦截/重定向。
-
-### 0.7 不要回退的东西
-
-- `WPF窗口.透明窗口`（propId 242）必须保留；
-- WebView2 DLL 已提交，构建脚本已引用；
+- `WPF窗口.透明窗口`（propId 242）必须保留，默认真；
+- `WPF网页.圆角`（propId 243）与 `Web.ApplyRadius`；
+- WebView2 DLL 已提交，构建/安装脚本已带 `Microsoft.Web.WebView2.Wpf.dll`；
 - E04 的 14 条命令、5 个事件、CDP 逻辑都已实现，不要重写；
 - 媒体播放器已完成，不要因 WebView2 改动它。
 
@@ -151,11 +135,21 @@ E04 `WPF网页` 的代码、协议、UI、F12、Network 抓包、Fetch 改包/�
 - 点击触发 `被单击`；命令 `取状态栏句柄` / `取文本` / `置文本` / `取右侧文本` / `置右侧文本`；
 - 属性块升到 **v43**，库 43 类型 / 183 命令；`demo status` 截图验证。
 
-## 2.0.0 本轮修复：WebView2 宿主（build 193）
+## 2.0.0.2 本轮修复：WPF网页圆角 + 去掉透明窗口限制（build 195）
 
-- 新增 `WPF窗口.透明窗口`（propId 242，默认真）；WebView2 宿主必须设假。
+- 新增 `WPF网页.圆角`（propId 243，自定义索引 8，0–128）：`SetWindowRgn` 裁 WebView2 宿主 HWND，
+  按 `GetDpiForWindow` 缩放、`LayoutUpdated` 里去抖重算；设计期/原生回退占位框同样按它画圆角。
+- 删除 700ms 后的重复 `EnsureCoreWebView2Async`：设置 `Source` 时 WPF 控件会自己初始化，
+  二次初始化在失败状态下抛 `NullReferenceException`。
+- `WPF窗口.透明窗口` 不再需要设为假（结论修正：这是上一轮的误判）。
+- 初始化失败时网页区域显示原因（含 HRESULT）+ 触发「错误」事件，不再是空白。
+- 属性块 **v51**，网页 23 属性，库 49 类型 / 232 命令；`demo web` 设圆角 18。
+
+## 2.0.0 上一轮修复：WebView2 宿主（build 193）
+
+- 新增 `WPF窗口.透明窗口`（propId 242，默认真）；~~WebView2 宿主必须设假~~（build 195 已推翻，两种都可用）。
 - 窗口不再做 `Opacity 0→1` 动画：WPF 会变成 layered 窗口，WebView2 报无效句柄。
-- WebView2 初始化延迟到 `ContentRendered` 后（700ms）执行。
+- WebView2 初始化延迟到 `ContentRendered` 后（700ms）执行。~~（build 195 改为控件自动初始化）~~
 - 固定版 x86 运行时 133 已下载到 `build\runtime\wv2fixed`，可用 `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` 指定。
 - 当前结果：控制器可创建（无 E_UNEXPECTED），但固定运行时 133 的浏览器进程仍会 `BrowserProcessExited`；需换 150 x86 固定运行时或在正常桌面安装 x86 Evergreen 后复测。
 

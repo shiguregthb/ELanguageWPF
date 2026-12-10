@@ -475,6 +475,8 @@ static void ClampProps(CUnit* u)
         return;
     if (u->prop.radius < 0)        u->prop.radius = 0;
     if (u->prop.radius > 64)       u->prop.radius = 64;
+    if (u->prop.webRadius < 0)     u->prop.webRadius = 0;
+    if (u->prop.webRadius > 128)   u->prop.webRadius = 128;
     if (u->prop.padding < 0)       u->prop.padding = 0;
     if (u->prop.padding > 64)      u->prop.padding = 64;
     if (u->prop.fontSize < 6)      u->prop.fontSize = 6;
@@ -1303,6 +1305,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.webDevTools = 1;
         u->prop.webCapture = 0;
         u->prop.webIntercept = 0;
+        u->prop.webRadius = 0;
         CopyGbk(u->prop.webUrl, sizeof(u->prop.webUrl), "");
         CopyGbk(u->prop.webFilter, sizeof(u->prop.webFilter), "*");
         CopyGbk(u->prop.webRedirect, sizeof(u->prop.webRedirect), "");
@@ -2493,12 +2496,13 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 5: return P_WEB_REDIRECT;
         case 6: return P_WEB_INTERCEPT;
         case 7: return P_WEB_INJECT;
-        case 8: return P_GRID_ROW;
-        case 9: return P_GRID_COL;
-        case 10: return P_GRID_ROWSPAN;
-        case 11: return P_GRID_COLSPAN;
-        case 12: return P_DOCK_EDGE;
-        case 13: return P_PAGE;
+        case 8: return P_WEB_RADIUS;
+        case 9: return P_GRID_ROW;
+        case 10: return P_GRID_COL;
+        case 11: return P_GRID_ROWSPAN;
+        case 12: return P_GRID_COLSPAN;
+        case 13: return P_DOCK_EDGE;
+        case 14: return P_PAGE;
         }
         break;
     case K_POPUP:
@@ -2720,6 +2724,7 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_WEB_REDIRECT:   v->m_szText = u->prop.webRedirect; return TRUE;
     case P_WEB_INTERCEPT:  v->m_bool = u->prop.webIntercept ? TRUE : FALSE; return TRUE;
     case P_WEB_INJECT:     v->m_szText = u->prop.webInject; return TRUE;
+    case P_WEB_RADIUS:     v->m_int = u->prop.webRadius; return TRUE;
     case P_WIN_TRANSPARENT:v->m_bool = u->prop.winTransparent ? TRUE : FALSE; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
@@ -4657,6 +4662,11 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_WIN_TRANSPARENT:
         u->prop.winTransparent = v->m_bool ? 1 : 0;
         ival = u->prop.winTransparent;
+        break;
+    case P_WEB_RADIUS:
+        u->prop.webRadius = v->m_int;
+        ival = u->prop.webRadius;
+        if (u->bridgeId) BridgeSet(u, 1016, u->prop.webRadius, "");
         break;
     case P_LIST_ITEMS:
         if (BindingActive(u))

@@ -485,6 +485,9 @@ namespace ELanguageWPF
 
         // v50：窗口透明开关
         public int WinTransparent;
+
+        // v51：网页显示区圆角
+        public int WebRadius;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -849,6 +852,7 @@ namespace ELanguageWPF
         public const int P_WEB_INTERCEPT = 240;
         public const int P_WEB_INJECT = 241;
         public const int P_WIN_TRANSPARENT = 242;
+        public const int P_WEB_RADIUS = 243;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

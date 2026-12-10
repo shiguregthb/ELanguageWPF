@@ -164,6 +164,12 @@ namespace ELanguageWPF
             public string WebFilter;
             public string WebRedirect;
             public System.Collections.Generic.List<object> WebReceivers;
+            public bool WebInitStarted;     // 已经触发初始化（Source 或 Ensure）
+            public bool WebInitSeen;        // 初始化回调已到达（成功或失败）
+            public string WebUrlPending;    // 初始化期间记下的目标地址
+            public int WebRgnW;             // 已应用的裁剪区域尺寸（物理像素），用于去抖
+            public int WebRgnH;
+            public int WebRgnR;
         }
 
         // 磨砂快照的一小块（物理像素）。仅边框/实体区域模式只需要模糊四条边，
@@ -6348,6 +6354,7 @@ namespace ELanguageWPF
                 case Const.P_WEB_REDIRECT:   CopyString(ref c.Prop.WebRedirect, text); Web.Apply(c); return;
                 case Const.P_WEB_INTERCEPT:  c.Prop.WebIntercept = cmd.IntValue; Web.Apply(c); return;
                 case Const.P_WEB_INJECT:     CopyString(ref c.Prop.WebInject, text); Web.Inject(c, text); return;
+                case Const.P_WEB_RADIUS:     c.Prop.WebRadius = cmd.IntValue; Web.ApplyRadius(c); return;
                 case Const.P_WIN_TRANSPARENT: c.Prop.WinTransparent = cmd.IntValue; break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;

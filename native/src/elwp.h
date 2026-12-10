@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 50
+#define ELWP_BLOB_VERSION 51
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        194
+#define ELWP_BUILD        195
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -349,7 +349,8 @@ enum ELWP_PROP
     P_WEB_REDIRECT      = 239,
     P_WEB_INTERCEPT     = 240,
     P_WEB_INJECT        = 241,
-    P_WIN_TRANSPARENT   = 242    // 窗口透明（WebView2 宿主需设假）
+    P_WIN_TRANSPARENT   = 242,   // 窗口透明（圆角/阴影/磨砂需要开）
+    P_WEB_RADIUS        = 243    // 网页显示区圆角（像素，0 = 直角）
 };
 
 enum ELWP_EFFECT
@@ -672,8 +673,11 @@ struct UnitBlob
     INT      webIntercept;
     char     webInject[4096];
 
-    // ---- v50：窗口透明开关（WebView2 宿主） ----
+    // ---- v50：窗口透明开关 ----
     INT      winTransparent;
+
+    // ---- v51：网页显示区圆角 ----
+    INT      webRadius;         // 像素；0 = 直角
 };
 #pragma pack(pop)
 
