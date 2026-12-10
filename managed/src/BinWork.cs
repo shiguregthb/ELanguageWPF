@@ -46,6 +46,28 @@ namespace ELanguageWPF
         {
             try
             {
+                int nativeSize = Marshal.ReadInt32(lParam, 0);
+                int managedSize = Marshal.SizeOf(typeof(WorkRequest));
+                if (nativeSize != managedSize)
+                {
+                    // .fne 与 Core.dll 版本不一致：直接回错误，避免阻塞/乱读内存。
+                    string msg = "Core.dll 与 .fne 版本不一致（native=" + nativeSize +
+                                 ", managed=" + managedSize + "），请两个文件一起更新并重启易语言";
+                    Bridge.Log("binwork: " + msg);
+                    int done = Marshal.ReadInt32(lParam, 52);
+                    Marshal.WriteInt32(lParam, 8, 1);
+                    byte[] b = Encoding.UTF8.GetBytes(msg);
+                    int n = Math.Min(b.Length, 200);
+                    for (int i = 0; i < n; i++)
+                        Marshal.WriteByte(lParam, 60 + i, b[i]);
+                    Marshal.WriteByte(lParam, 60 + n, 0);
+                    if (done != 0)
+                    {
+                        try { SetEvent(new IntPtr(done)); } catch { }
+                    }
+                    return new IntPtr(1);
+                }
+
                 Bridge.Log("binwork: msg op=" + Marshal.ReadInt32(lParam, 4) +
                            " in=" + Marshal.ReadInt32(lParam, 24));
                 object boxed = Marshal.PtrToStructure(lParam, typeof(WorkRequest));

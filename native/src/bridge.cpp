@@ -425,7 +425,7 @@ BOOL BridgeWork(BinWorkRequest* req)
 
     Trace("bridge: work op=%d in=%d", req->op, req->inSize);
     SendMessageW(g_msgWnd, ELWP_MSG_WORK, 0, (LPARAM)req);
-    DWORD waited = WaitForSingleObject(done, 300000);
+    DWORD waited = WaitForSingleObject(done, 20000);
     Trace("bridge: work done wait=%lu result=%d out=%d", (unsigned long)waited, req->result, req->outSize);
     CloseHandle(done);
     req->done = 0;

@@ -28,22 +28,74 @@ static void SetLastErrorText(const char* utf8)
     WideCharToMultiByte(936, 0, w, -1, g_lastError, sizeof(g_lastError), NULL, NULL);
 }
 
-// 字节集数据：m_pBin 指向 [INT 引用计数][INT 长度][数据]
+// 字节集布局探测：易语言的字节集头有两种可能（不同版本/编译器差异）：
+//   A：m_pBin -> [refcount][size][data]        （SDK CloneBinData 的做法）
+//   B：m_pBin -> data，头在 data-8：[refcount][size][data]
+// 这里两种都读一下，用 refcount==1 + 长度合理 来判断，避免解压全部失效。
+static BOOL ProbeBin(PMDATA_INF a, INT n, INT i, const BYTE** data, INT* sizeOut, INT* refAOut, INT* lenAOut, INT* refBOut, INT* lenBOut)
+{
+    if (data) *data = NULL;
+    if (sizeOut) *sizeOut = 0;
+    if (refAOut) *refAOut = 0;
+    if (lenAOut) *lenAOut = 0;
+    if (refBOut) *refBOut = 0;
+    if (lenBOut) *lenBOut = 0;
+    if (a == NULL || n <= i || a[i].m_pBin == NULL)
+        return FALSE;
+
+    const BYTE* p = a[i].m_pBin;
+    INT refA = 0, lenA = 0, refB = 0, lenB = 0;
+    __try
+    {
+        refA = *(const INT*)p;
+        lenA = *(const INT*)(p + sizeof(INT));
+        refB = *(const INT*)(p - sizeof(INT) * 2);
+        lenB = *(const INT*)(p - sizeof(INT));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        refB = -1;
+        lenB = -1;
+    }
+
+    const INT kMax = 512 * 1024 * 1024;
+    BOOL okA = (refA == 1 && lenA > 0 && lenA <= kMax);
+    BOOL okB = (refB == 1 && lenB > 0 && lenB <= kMax);
+
+    if (refAOut) *refAOut = refA;
+    if (lenAOut) *lenAOut = lenA;
+    if (refBOut) *refBOut = refB;
+    if (lenBOut) *lenBOut = lenB;
+
+    if (okB && !okA)
+    {
+        if (data) *data = p;
+        if (sizeOut) *sizeOut = lenB;
+        return TRUE;
+    }
+    if (okA)
+    {
+        if (data) *data = p + sizeof(INT) * 2;
+        if (sizeOut) *sizeOut = lenA;
+        return TRUE;
+    }
+    if (lenA > 0 && lenA <= kMax)   // 兜底：按 A 解释
+    {
+        if (data) *data = p + sizeof(INT) * 2;
+        if (sizeOut) *sizeOut = lenA;
+        return TRUE;
+    }
+    return FALSE;
+}
+
 static const BYTE* BinData(PMDATA_INF a, INT n, INT i, INT* sizeOut)
 {
-    if (sizeOut != NULL)
-        *sizeOut = 0;
-    if (a == NULL || n <= i)
+    const BYTE* data = NULL;
+    INT size = 0;
+    if (!ProbeBin(a, n, i, &data, &size, NULL, NULL, NULL, NULL))
         return NULL;
-    LPBYTE header = a[i].m_pBin;
-    if (header == NULL)
-        return NULL;
-    INT size = *(INT*)(header + sizeof(INT));
-    if (size <= 0)
-        return NULL;
-    if (sizeOut != NULL)
-        *sizeOut = size;
-    return header + sizeof(INT) * 2;
+    if (sizeOut) *sizeOut = size;
+    return data;
 }
 
 static void SetBinResult(PMDATA_INF pRet, const void* data, INT size)

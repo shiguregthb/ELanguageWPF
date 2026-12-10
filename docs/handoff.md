@@ -1,4 +1,4 @@
-# 会话交接（build 202）
+# 会话交接（build 203）
 
 > 新会话直接读本文件 + `docs/status.md` + `docs/components.md` 即可继续。
 > 本文件只记录“当前状态 / 约定 / 下一步”，详细历史看 `git log` 与 `docs/progress.md`。
@@ -9,10 +9,10 @@
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
 | 分支 | `20261209` |
-| 构建号 | **0.1.0.202** |
+| 构建号 | **0.1.0.203** |
 | 类型/命令 | **49 类型 / 246 命令** |
 | 属性块 | **v51** |
-| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 202） |
+| 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 203） |
 | IDE 复测 | 待用户重启易语言后验证（`WPF网页` 圆角 + 透明窗口=真） |
 
 ## 0. E04 `WPF网页`（build 199 已可用）
@@ -43,7 +43,7 @@
   `@本地文件`（托管侧读文件，二进制安全、大小不限；缺 `Content-Type` 按扩展名自动补）。
 - 运行期重定向（build 197）：`置重定向` / `加重定向` / `删除重定向` / `清空重定向` / `取重定向`。
   规则存 `重定向` 属性，改完立即生效；目标写 `@文件` 等于直接伪造响应（自动 Content-Type + CORS）。
-- zlib + 正则（build 198，全局命令）：`Zlib压缩` / `Zlib解压` / `正则替换` / `取最后错误` / `取最后匹配数`。
+- zlib + 正则（build 198，全局命令）：`WPF_Zlib压缩` / `WPF_Zlib解压` / `WPF_正则替换` / `取最后错误` / `取最后匹配数`。
   数据走 `ELWP_MSG_WORK` 指针直传（`BinWorkRequest`），托管侧同步处理；20MB 压缩/解压 344ms、正则替换 797ms。
   同步调用：处理期间 E 线程与 WPF UI 都等待（与对话框命令同一机制）。
 - 设计期/原生回退会画「WPF网页」占位框，并按 `圆角` 预览圆角。

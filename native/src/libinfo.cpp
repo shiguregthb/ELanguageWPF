@@ -1895,15 +1895,15 @@ static CMD_INFO s_cmds[] =
     { _WT("删除重定向"), _WT("WebRemoveRedirect"), _WT("删掉原URL相同的规则；返回删除条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空重定向"), _WT("WebClearRedirect"), _WT("删掉全部规则"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取重定向"), _WT("WebGetRedirect"), _WT("返回当前规则文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
-    { _WT("取压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取正则匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
+    { _WT("WPF_Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("WPF_Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
+    { _WT("WPF_压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
     { _WT("WPF_网页访问"), _WT("WpfFetch"), _WT("模拟浏览器 GET，返回原始字节集"), 4, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 3, s_webFetchArgs },
-    { _WT("取网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
