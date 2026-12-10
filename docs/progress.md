@@ -1,3 +1,20 @@
+## 2026-12-10 · build 191：E01 WPF媒体播放器
+
+- 新类型 `WPF媒体播放器`（kind 47），27 属性、4 事件、14 命令，图标 1048；
+- FFmpeg CLI 解码 `bgra` 原始帧到 WPF `WriteableBitmap`，保留 Alpha；
+- Alpha MOV（ProRes 4444/QTRLE/PNG-in-MOV）由 FFmpeg 解码能力支持；
+- 时间轴/帧模式、按时间/帧跳转、导出当前帧/指定帧 PNG（Alpha）；
+- 音量/静音/循环/自动播放/内置控件；音频用 WPF MediaPlayer 基础同步；
+- 属性块 **v48**，48 类型 / 218 命令。
+
+### 验证
+
+- `demo media`：3 秒/90 帧 Alpha MOV；打开完成事件 3000ms/90 帧；自动播放结束事件；导出 PNG 采样点 Alpha=0/180 正确；
+- `fnetest` 48/218 PASS；
+- `fnesim` type[47] 属性往返 PASS；
+- `smoke` PASS；
+- 构建号 191；FFmpeg 通过 `ELWP_FFMPEG` 或 `runtime\ffmpeg\ffmpeg.exe` 查找。
+
 ## 2026-12-10 · build 190：E02 WPF形状
 
 - 新类型 `WPF形状`（kind 46），22 属性、1 事件、5 命令，图标 1047；

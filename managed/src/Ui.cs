@@ -32,7 +32,7 @@ namespace ELanguageWPF
             public readonly List<MenuEntry> Children = new List<MenuEntry>();
         }
 
-        private sealed class Comp
+        internal sealed class Comp
         {
             public int Id;
             public int OwnerId;
@@ -132,11 +132,34 @@ namespace ELanguageWPF
             public StackPanel CaptionPanel;
             public FrameworkElement Element;
             public bool CloseRequested;
+
+            // E01 媒体播放器
+            public Image MediaImage;
+            public Slider MediaSlider;
+            public TextBlock MediaTimeText;
+            public TextBlock MediaFrameText;
+            public Button MediaPlayButton;
+            public TextBlock MediaPlayGlyph;
+            public System.Diagnostics.Process MediaProcess;
+            public System.Threading.Thread MediaThread;
+            public System.Windows.Media.MediaPlayer MediaAudio;
+            public WriteableBitmap MediaBitmap;
+            public string MediaFile;
+            public double MediaFps;
+            public int MediaDurationMs;
+            public int MediaTotalFrames;
+            public int MediaFrameIndex;
+            public int MediaWidth;
+            public int MediaHeight;
+            public int MediaGeneration;
+            public bool MediaPlaying;
+            public bool MediaPaused;
+            public bool MediaSuppressSlider;
         }
 
         // 磨砂快照的一小块（物理像素）。仅边框/实体区域模式只需要模糊四条边，
         // 不再对整窗抓屏，CPU/内存开销随磨砂面积而不是窗口面积增长。
-        private sealed class BlurPatch
+        internal sealed class BlurPatch
         {
             public int W;
             public int H;
@@ -728,6 +751,7 @@ namespace ELanguageWPF
                 case Const.K_NOTIFY: el = WithEffect(BuildNotify(c), c); break;
                 case Const.K_TOOLBAR: el = WithEffect(BuildToolbar(c), c); break;
                 case Const.K_SHAPE: el = WithEffect(BuildShape(c), c); break;
+                case Const.K_MEDIA: el = Media.Build(c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -6268,6 +6292,11 @@ namespace ELanguageWPF
                 return;
 
             string text = Text.FromBytes(cmd.Text);
+            if (c.Kind == Const.K_MEDIA && cmd.PropId >= 900)
+            {
+                Media.Command(c, cmd.PropId, cmd.IntValue, text);
+                return;
+            }
             switch (cmd.PropId)
             {
                 case Const.P_TITLE:          CopyString(ref c.Prop.Title, text); break;
@@ -6288,6 +6317,19 @@ namespace ELanguageWPF
                 case Const.P_SHAPE_PATH:     CopyString(ref c.Prop.ShapePath, text); break;
                 case Const.P_SHAPE_OPACITY:  c.Prop.ShapeOpacity = cmd.IntValue; break;
                 case Const.P_SHAPE_LINE_DIR: c.Prop.ShapeLineDir = cmd.IntValue; break;
+                case Const.P_MEDIA_FILE:     CopyString(ref c.Prop.MediaFile, text); Media.Open(c, text); return;
+                case Const.P_MEDIA_AUTOPLAY: c.Prop.MediaAutoplay = cmd.IntValue; break;
+                case Const.P_MEDIA_LOOP:     c.Prop.MediaLoop = cmd.IntValue; Media.Apply(c); break;
+                case Const.P_MEDIA_MUTE:     c.Prop.MediaMute = cmd.IntValue; Media.Apply(c); break;
+                case Const.P_MEDIA_VOLUME:   c.Prop.MediaVolume = cmd.IntValue; Media.Apply(c); break;
+                case Const.P_MEDIA_CONTROLS: c.Prop.MediaControls = cmd.IntValue; RebuildChild(c); return;
+                case Const.P_MEDIA_FRAMEMODE:c.Prop.MediaFrameMode = cmd.IntValue; Media.RefreshLabels(c); break;
+                case Const.P_MEDIA_STRETCH:  c.Prop.MediaStretch = cmd.IntValue; Media.Apply(c); break;
+                case Const.P_MEDIA_TIME:     c.Prop.MediaTime = cmd.IntValue; Media.SeekTime(c, cmd.IntValue); return;
+                case Const.P_MEDIA_FRAME:    c.Prop.MediaFrame = cmd.IntValue; Media.SeekFrame(c, cmd.IntValue); return;
+                case Const.P_MEDIA_DURATION: c.Prop.MediaDuration = cmd.IntValue; break;
+                case Const.P_MEDIA_FRAMES:   c.Prop.MediaFrames = cmd.IntValue; break;
+                case Const.P_MEDIA_TRANSPARENT: c.Prop.MediaTransparent = cmd.IntValue; RebuildChild(c); return;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;
@@ -9095,6 +9137,8 @@ namespace ELanguageWPF
                 if (other != c && other.Kind == Const.K_MENU && other.ContextTarget == c)
                     DetachContextMenu(other);
 
+            if (c.Kind == Const.K_MEDIA)
+                Media.Destroy(c);
             s_comps.Remove(bridgeId);
             s_orphans.Remove(c);
             Bridge.Log("destroy id=" + bridgeId + " kind=" + c.Kind);

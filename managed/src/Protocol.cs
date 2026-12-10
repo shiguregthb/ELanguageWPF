@@ -451,6 +451,22 @@ namespace ELanguageWPF
         public byte[] ShapePath;
         public int ShapeOpacity;
         public int ShapeLineDir;
+
+        // v48：媒体播放器（E01）
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
+        public byte[] MediaFile;
+        public int MediaAutoplay;
+        public int MediaLoop;
+        public int MediaMute;
+        public int MediaVolume;
+        public int MediaControls;
+        public int MediaFrameMode;
+        public int MediaStretch;
+        public int MediaTime;
+        public int MediaFrame;
+        public int MediaDuration;
+        public int MediaFrames;
+        public int MediaTransparent;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -519,6 +535,10 @@ namespace ELanguageWPF
         public const int EV_SELCHANGE = 9;
         public const int EV_NUMBER = 10;
         public const int EV_LOAD = 11;
+        public const int EV_MEDIA_POS = 12;
+        public const int EV_MEDIA_OPEN = 13;
+        public const int EV_MEDIA_END = 14;
+        public const int EV_MEDIA_ERR = 15;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -566,6 +586,7 @@ namespace ELanguageWPF
         public const int K_TRAY = 44;
         public const int K_TOOLBAR = 45;
         public const int K_SHAPE = 46;
+        public const int K_MEDIA = 47;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -782,6 +803,19 @@ namespace ELanguageWPF
         public const int P_SHAPE_PATH = 218;
         public const int P_SHAPE_LINE_DIR = 219;
         public const int P_SHAPE_OPACITY = 220;
+        public const int P_MEDIA_FILE = 221;
+        public const int P_MEDIA_AUTOPLAY = 222;
+        public const int P_MEDIA_LOOP = 223;
+        public const int P_MEDIA_MUTE = 224;
+        public const int P_MEDIA_VOLUME = 225;
+        public const int P_MEDIA_CONTROLS = 226;
+        public const int P_MEDIA_FRAMEMODE = 227;
+        public const int P_MEDIA_STRETCH = 228;
+        public const int P_MEDIA_TIME = 229;
+        public const int P_MEDIA_FRAME = 230;
+        public const int P_MEDIA_DURATION = 231;
+        public const int P_MEDIA_FRAMES = 232;
+        public const int P_MEDIA_TRANSPARENT = 233;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

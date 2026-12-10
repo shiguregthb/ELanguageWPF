@@ -1190,6 +1190,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         if (index == 45 && idx == 3) continue;
         // 形状类型/线方向是 0-3 / 0-2 枚举，42 会被钳位。
         if (index == 46 && (idx == 0 || idx == 7)) continue;
+        // 媒体比例为 0-3 枚举。
+        if (index == 47 && idx == 7) continue;
         customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
@@ -1524,7 +1526,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36 && index != 37 && index != 38 && index != 39 && index != 40 && index != 41)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36 && index != 37 && index != 38 && index != 39 && index != 40 && index != 41 && index != 47)
         {
             if (g_events == 0)
             {

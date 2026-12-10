@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 47
+#define ELWP_BLOB_VERSION 48
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        190
+#define ELWP_BUILD        191
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -78,7 +78,8 @@ enum ELWP_KIND
     K_NOTIFY = 43,
     K_TRAY = 44,
     K_TOOLBAR = 45,
-    K_SHAPE = 46
+    K_SHAPE = 46,
+    K_MEDIA = 47
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -323,7 +324,21 @@ enum ELWP_PROP
     P_SHAPE_STROKE_W    = 217,   // 线宽
     P_SHAPE_PATH        = 218,   // 路径数据（WPF Path mini-language）
     P_SHAPE_LINE_DIR    = 219,   // 线方向 0 水平 / 1 垂直 / 2 斜线
-    P_SHAPE_OPACITY     = 220    // 填充不透明度 0-100
+    P_SHAPE_OPACITY     = 220,   // 填充不透明度 0-100
+    // v48：媒体播放器（E01）
+    P_MEDIA_FILE        = 221,
+    P_MEDIA_AUTOPLAY    = 222,
+    P_MEDIA_LOOP        = 223,
+    P_MEDIA_MUTE        = 224,
+    P_MEDIA_VOLUME      = 225,
+    P_MEDIA_CONTROLS    = 226,
+    P_MEDIA_FRAMEMODE   = 227,
+    P_MEDIA_STRETCH     = 228,
+    P_MEDIA_TIME        = 229,
+    P_MEDIA_FRAME       = 230,
+    P_MEDIA_DURATION    = 231,
+    P_MEDIA_FRAMES      = 232,
+    P_MEDIA_TRANSPARENT = 233
 };
 
 enum ELWP_EFFECT
@@ -620,6 +635,21 @@ struct UnitBlob
     char     shapePath[512];
     INT      shapeOpacity;      // 0-100
     INT      shapeLineDir;      // 0 水平 / 1 垂直 / 2 斜线
+
+    // ---- v48：媒体播放器（E01） ----
+    char     mediaFile[520];
+    INT      mediaAutoplay;
+    INT      mediaLoop;
+    INT      mediaMute;
+    INT      mediaVolume;       // 0-100
+    INT      mediaControls;
+    INT      mediaFrameMode;
+    INT      mediaStretch;      // 0 适应 / 1 填充 / 2 原始 / 3 拉伸
+    INT      mediaTime;         // 当前毫秒（缓存）
+    INT      mediaFrame;        // 当前帧（缓存）
+    INT      mediaDuration;     // 总毫秒（缓存）
+    INT      mediaFrames;       // 总帧数（缓存）
+    INT      mediaTransparent;  // 透明背景
 };
 #pragma pack(pop)
 
@@ -771,7 +801,11 @@ enum ELWP_EVENT_ID
     EV_CHECK  = 8,   // 复选框选中变化（arg=0/1）
     EV_SELCHANGE = 9, // 组合框选中项变化（arg=索引）
     EV_NUMBER = 10,   // 数值框/滑块/进度条数值变化（arg=0，数值在 dblArg）
-    EV_LOAD   = 11    // 图片加载完成（arg=1 成功 / 0 失败）
+    EV_LOAD   = 11,   // 图片加载完成（arg=1 成功 / 0 失败）
+    EV_MEDIA_POS  = 12, // 播放位置（arg=毫秒，文本=帧号）
+    EV_MEDIA_OPEN = 13, // 打开完成（arg=总毫秒，文本=总帧数）
+    EV_MEDIA_END  = 14, // 播放完成
+    EV_MEDIA_ERR  = 15  // 播放错误（文本=错误信息）
 };
 
 #pragma pack(push, 1)
@@ -921,4 +955,5 @@ PFN_INTERFACE WINAPI Interface_Notify(INT no);
 PFN_INTERFACE WINAPI Interface_Tray(INT no);
 PFN_INTERFACE WINAPI Interface_Toolbar(INT no);
 PFN_INTERFACE WINAPI Interface_Shape(INT no);
+PFN_INTERFACE WINAPI Interface_Media(INT no);
 

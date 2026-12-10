@@ -1,4 +1,4 @@
-# IDE 实测清单（易语言 5.95，build 190）
+# IDE 实测清单（易语言 5.95，build 191）
 
 目标：确认重写后的组件库在真实 IDE / 运行时可用，并把结果反馈回来。
 
@@ -81,6 +81,8 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne status
 build\tools\demo.exe build\fne\ELanguageWPF.fne notify
 build\tools\demo.exe build\fne\ELanguageWPF.fne toolbar
 build\tools\demo.exe build\fne\ELanguageWPF.fne shape
+set ELWP_FFMPEG=D:\path\to\ffmpeg.exe
+build\tools\demo.exe build\fne\ELanguageWPF.fne media
 ```
 
 ## 检查项
@@ -131,6 +133,7 @@ build\tools\demo.exe build\fne\ELanguageWPF.fne shape
 | 14e | 托盘图标 | `WPF托盘图标` 显示/隐藏、悬停提示、右键菜单、左键单击/双击；菜单项索引+文本回传；图标 ICO/BMP | `fnesim` type[44]；托盘区域需在 IDE/桌面手动确认 |
 | 14f | 工具栏 | `WPF工具栏` 项目图标/文字、勾选/禁用/分隔线、水平/垂直、图标大小、项目点击索引+文本 | `demo toolbar`、`fnesim` type[45] |
 | 14g | 形状 | `WPF形状` 矩形/椭圆/线/路径、填充/线条/线宽/圆角/不透明度/线方向；点击事件 | `demo shape`、`fnesim` type[46] |
+| 14h | 媒体 | `WPF媒体播放器` Alpha MOV、播放/暂停/停止、时间/帧跳转、导出当前帧/指定帧、音量/循环/控件；打开完成/位置/结束/错误事件 | `demo media`、`fnesim` type[47]；需 `ELWP_FFMPEG` |
 | 15 | Aero 磨砂 | 窗口内显示模糊桌面背景（整个窗口 / 实体区域） | `demo aero` / `demo aerosolid` 已验证 |
 | 15b | 实体区域磨砂 | 属性面板不再有「磨砂范围」；`磨砂=真` + `实体区域=真`：内容区实心不磨砂，只有标题栏和左右/下边框（宽度=`磨砂边宽`）模糊；`实体区域=假` 时整窗磨砂；`实体区域圆角` 可调，标题栏无白线横穿；旧工程“仅边框”自动迁移 | `demo aerosolid`、`fnesim` 旧块迁移已验证 |
 | 15c | 窗口投影/外发光 | 设置 `窗口效果=投影/外发光` 后，效果出现在**窗口外**、跟随窗口圆角、与窗口边缘对齐（无明显几像素错位）；窗口内部内容不被阴影/发光影响；`跟随DPI=假` 的工程也正常 | `demo aero` / `aero100` / `aerosolid`（含 `ELWP_DEMO_DPI0`）已验证 |

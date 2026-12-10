@@ -171,6 +171,20 @@ extern "C" void __cdecl Cmd_ShapeFill(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShapeSetFill(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShapeStroke(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShapeSetStroke(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaOpen(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaPlay(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaPause(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaStop(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaSeekTime(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaSeekFrame(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaTime(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaFrame(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaDuration(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaFrames(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaExportCurrent(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaExportFrame(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_MediaSetVolume(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -227,6 +241,7 @@ static char s_effectPick[] = "无\0" "投影\0" "外发光\0" "模糊\0" "\0";
 static char s_imagePick[]  = "填充\0" "适应\0" "居中\0" "\0";
 static char s_pngPick[]    = "图片文件(*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif|所有文件(*.*)|*.*";
 static char s_icoPick[]    = "图标文件(*.ico;*.bmp)|*.ico;*.bmp|所有文件(*.*)|*.*";
+static char s_videoPick[]  = "视频文件(*.mov;*.mp4;*.mkv;*.avi;*.webm;*.gif)|*.mov;*.mp4;*.mkv;*.avi;*.webm;*.gif|所有文件(*.*)|*.*";
 static char s_iconPick[]   = "图标文件(*.ico;*.png;*.bmp;*.jpg)|*.ico;*.png;*.bmp;*.jpg|所有文件(*.*)|*.*";
 static char s_orientPick[] = "水平\0" "垂直\0" "\0";
 static char s_alignPick[]  = "靠左\0" "居中\0" "靠右\0" "\0";
@@ -832,6 +847,26 @@ static UNIT_PROPERTY s_shapeProps[] =
     ATTACHED_LAYOUT_PROPS
 };
 
+static char s_mediaStretchPick[] = "适应\0" "填充\0" "原始\0" "拉伸\0" "\0";
+static UNIT_PROPERTY s_mediaProps[] =
+{
+    FIXED_PROPS,
+    { _WT("文件"),       _WT("file"),       _WT("视频文件；支持 Alpha MOV（ProRes 4444/QTRLE/PNG）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_videoPick },
+    { _WT("自动播放"),   _WT("autoplay"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("循环"),       _WT("loop"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("静音"),       _WT("mute"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("音量"),       _WT("volume"),     _WT("0-100"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示控件"),   _WT("controls"),   _WT("播放/时间轴/时间/帧"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("帧模式"),     _WT("frameMode"),  _WT("显示帧号而不是时间"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("比例"),       _WT("stretch"),    _WT("适应/填充/原始/拉伸"), UD_PICK_INT, _PROP_OS(OS_ALL), s_mediaStretchPick },
+    { _WT("当前时间"),   _WT("time"),       _WT("毫秒；设置=跳转"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("当前帧"),     _WT("frame"),      _WT("设置=跳转到帧"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("总时间"),     _WT("duration"),   _WT("毫秒（只读）"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("总帧数"),     _WT("frames"),     _WT("只读"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("透明背景"),   _WT("transparent"),_WT("Alpha 视频透出下层"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
 static char s_notifyTypePick[] = "信息\0" "成功\0" "警告\0" "错误\0" "\0";
 static UNIT_PROPERTY s_trayProps[] =
 {
@@ -1278,6 +1313,22 @@ static EVENT_INFO2 s_shapeEvents[] =
 {
     { _WT("被单击"), _WT("形状被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
 };
+static EVENT_ARG_INFO2 s_mediaPosArgs[] =
+{
+    { _WT("时间"), _WT("当前毫秒"), 0, SDT_INT },
+    { _WT("帧"),   _WT("当前帧号"), 0, SDT_INT },
+};
+static EVENT_ARG_INFO2 s_mediaErrArgs[] =
+{
+    { _WT("错误"), _WT("错误信息"), 0, SDT_TEXT },
+};
+static EVENT_INFO2 s_mediaEvents[] =
+{
+    { _WT("打开完成"), _WT("参数为总毫秒/总帧数"), EV_IS_VER2, 2, s_mediaPosArgs, _SDT_NULL },
+    { _WT("位置改变"), _WT("参数为当前毫秒/当前帧"), EV_IS_VER2, 2, s_mediaPosArgs, _SDT_NULL },
+    { _WT("播放完成"), _WT("播放到结尾"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+    { _WT("错误"),     _WT("打开/解码/导出失败"), EV_IS_VER2, 1, s_mediaErrArgs, _SDT_NULL },
+};
 static EVENT_INFO2 s_trayEvents[] =
 {
     { _WT("被单击"),     _WT("托盘图标左键单击"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -1431,6 +1482,11 @@ static ARG_INFO s_timestampArg[] =
 static ARG_INFO s_colorArg[] =
 {
     { _WT("颜色"), _WT("COLORREF 整数（可用 十六到十 或系统颜色值）"), 0, 0, SDT_INT, 0, 0 },
+};
+static ARG_INFO s_textIntArg[] =
+{
+    { _WT("文本"), _WT("文件路径/文本"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("整数"), _WT("帧号/数值"), 0, 0, SDT_INT, 0, 0 },
 };
 static ARG_INFO s_indexTextArgs[] =
 {
@@ -1712,6 +1768,20 @@ static CMD_INFO s_cmds[] =
     { _WT("置填充色"), _WT("ShapeSetFill"), _WT("设置填充色 COLORREF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
     { _WT("取线条色"), _WT("ShapeStroke"), _WT("返回线条色 COLORREF"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置线条色"), _WT("ShapeSetStroke"), _WT("设置线条色 COLORREF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
+    { _WT("取播放器句柄"), _WT("MediaHandle"), _WT("返回播放器窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("打开媒体"), _WT("MediaOpen"), _WT("打开视频文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("播放"), _WT("MediaPlay"), _WT("开始/继续播放"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("暂停"), _WT("MediaPause"), _WT("暂停播放"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("停止"), _WT("MediaStop"), _WT("停止并回到开头"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("跳转到时间"), _WT("MediaSeekTime"), _WT("毫秒"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("跳转到帧"), _WT("MediaSeekFrame"), _WT("0 基帧号"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取当前时间"), _WT("MediaTime"), _WT("毫秒"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取当前帧"), _WT("MediaFrame"), _WT("0 基帧号"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取总时间"), _WT("MediaDuration"), _WT("毫秒"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取总帧数"), _WT("MediaFrames"), _WT("只读"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("导出当前帧"), _WT("MediaExportCurrent"), _WT("保存为 PNG（保留 Alpha）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("导出帧"), _WT("MediaExportFrame"), _WT("路径, 帧号"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_textIntArg },
+    { _WT("置音量"), _WT("MediaSetVolume"), _WT("0-100"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1920,6 +1990,20 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ShapeSetFill,
     Cmd_ShapeStroke,
     Cmd_ShapeSetStroke,
+    Cmd_MediaHandle,
+    Cmd_MediaOpen,
+    Cmd_MediaPlay,
+    Cmd_MediaPause,
+    Cmd_MediaStop,
+    Cmd_MediaSeekTime,
+    Cmd_MediaSeekFrame,
+    Cmd_MediaTime,
+    Cmd_MediaFrame,
+    Cmd_MediaDuration,
+    Cmd_MediaFrames,
+    Cmd_MediaExportCurrent,
+    Cmd_MediaExportFrame,
+    Cmd_MediaSetVolume,
 };
 
 static const char* const s_cmdNames[] =
@@ -2128,6 +2212,20 @@ static const char* const s_cmdNames[] =
     "Cmd_ShapeSetFill",
     "Cmd_ShapeStroke",
     "Cmd_ShapeSetStroke",
+    "Cmd_MediaHandle",
+    "Cmd_MediaOpen",
+    "Cmd_MediaPlay",
+    "Cmd_MediaPause",
+    "Cmd_MediaStop",
+    "Cmd_MediaSeekTime",
+    "Cmd_MediaSeekFrame",
+    "Cmd_MediaTime",
+    "Cmd_MediaFrame",
+    "Cmd_MediaDuration",
+    "Cmd_MediaFrames",
+    "Cmd_MediaExportCurrent",
+    "Cmd_MediaExportFrame",
+    "Cmd_MediaSetVolume",
     NULL,
 };
 
@@ -2140,6 +2238,7 @@ static INT s_notifyCmdIdx[] = { 183, 184, 185, 186, 187, 188 };
 static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
 static INT s_shapeCmdIdx[] = { 199, 200, 201, 202, 203 };
+static INT s_mediaCmdIdx[] = { 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2558,6 +2657,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_shapeEvents,
         22, s_shapeProps,
         Interface_Shape,
+        0, NULL,
+    },
+    {
+        _WT("WPF媒体播放器"), _WT("WpfMedia"), _WT("Alpha MOV/视频播放，时间轴/帧跳转、导出帧"),
+        14, s_mediaCmdIdx, LDT_WIN_UNIT, 1048,
+        4, s_mediaEvents,
+        27, s_mediaProps,
+        Interface_Media,
         0, NULL,
     },
 };

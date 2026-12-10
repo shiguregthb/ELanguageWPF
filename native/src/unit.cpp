@@ -694,6 +694,21 @@ static void ClampProps(CUnit* u)
     if (u->prop.shapeLineDir < 0) u->prop.shapeLineDir = 0;
     if (u->prop.shapeLineDir > 2) u->prop.shapeLineDir = 2;
     ClampText(u->prop.shapePath, sizeof(u->prop.shapePath));
+    ClampText(u->prop.mediaFile, sizeof(u->prop.mediaFile));
+    u->prop.mediaAutoplay = u->prop.mediaAutoplay ? 1 : 0;
+    u->prop.mediaLoop = u->prop.mediaLoop ? 1 : 0;
+    u->prop.mediaMute = u->prop.mediaMute ? 1 : 0;
+    u->prop.mediaControls = u->prop.mediaControls ? 1 : 0;
+    u->prop.mediaFrameMode = u->prop.mediaFrameMode ? 1 : 0;
+    u->prop.mediaTransparent = u->prop.mediaTransparent ? 1 : 0;
+    if (u->prop.mediaVolume < 0) u->prop.mediaVolume = 0;
+    if (u->prop.mediaVolume > 100) u->prop.mediaVolume = 100;
+    if (u->prop.mediaStretch < 0) u->prop.mediaStretch = 0;
+    if (u->prop.mediaStretch > 3) u->prop.mediaStretch = 3;
+    if (u->prop.mediaTime < 0) u->prop.mediaTime = 0;
+    if (u->prop.mediaFrame < 0) u->prop.mediaFrame = 0;
+    if (u->prop.mediaDuration < 0) u->prop.mediaDuration = 0;
+    if (u->prop.mediaFrames < 0) u->prop.mediaFrames = 0;
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1261,6 +1276,18 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.padding = 0;
         CopyGbk(u->prop.shapePath, sizeof(u->prop.shapePath),
                 "M 0,0 L 100,0 L 100,100 L 0,100 Z");
+        break;
+    case K_MEDIA:
+        u->prop.mediaAutoplay = 1;
+        u->prop.mediaLoop = 0;
+        u->prop.mediaMute = 0;
+        u->prop.mediaVolume = 80;
+        u->prop.mediaControls = 1;
+        u->prop.mediaFrameMode = 0;
+        u->prop.mediaStretch = 0;
+        u->prop.mediaTransparent = 0;
+        u->prop.bg = RGB(0, 0, 0);
+        CopyGbk(u->prop.mediaFile, sizeof(u->prop.mediaFile), "");
         break;
     }
     ClampProps(u);
@@ -2409,6 +2436,30 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 13: return P_PAGE;
         }
         break;
+    case K_MEDIA:
+        switch (idx)
+        {
+        case 0: return P_MEDIA_FILE;
+        case 1: return P_MEDIA_AUTOPLAY;
+        case 2: return P_MEDIA_LOOP;
+        case 3: return P_MEDIA_MUTE;
+        case 4: return P_MEDIA_VOLUME;
+        case 5: return P_MEDIA_CONTROLS;
+        case 6: return P_MEDIA_FRAMEMODE;
+        case 7: return P_MEDIA_STRETCH;
+        case 8: return P_MEDIA_TIME;
+        case 9: return P_MEDIA_FRAME;
+        case 10: return P_MEDIA_DURATION;
+        case 11: return P_MEDIA_FRAMES;
+        case 12: return P_MEDIA_TRANSPARENT;
+        case 13: return P_GRID_ROW;
+        case 14: return P_GRID_COL;
+        case 15: return P_GRID_ROWSPAN;
+        case 16: return P_GRID_COLSPAN;
+        case 17: return P_DOCK_EDGE;
+        case 18: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2607,6 +2658,19 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_SHAPE_PATH:     v->m_szText = u->prop.shapePath; return TRUE;
     case P_SHAPE_LINE_DIR: v->m_int = u->prop.shapeLineDir; return TRUE;
     case P_SHAPE_OPACITY:  v->m_int = u->prop.shapeOpacity; return TRUE;
+    case P_MEDIA_FILE:        v->m_szText = u->prop.mediaFile; return TRUE;
+    case P_MEDIA_AUTOPLAY:    v->m_bool = u->prop.mediaAutoplay ? TRUE : FALSE; return TRUE;
+    case P_MEDIA_LOOP:        v->m_bool = u->prop.mediaLoop ? TRUE : FALSE; return TRUE;
+    case P_MEDIA_MUTE:        v->m_bool = u->prop.mediaMute ? TRUE : FALSE; return TRUE;
+    case P_MEDIA_VOLUME:      v->m_int = u->prop.mediaVolume; return TRUE;
+    case P_MEDIA_CONTROLS:    v->m_bool = u->prop.mediaControls ? TRUE : FALSE; return TRUE;
+    case P_MEDIA_FRAMEMODE:   v->m_bool = u->prop.mediaFrameMode ? TRUE : FALSE; return TRUE;
+    case P_MEDIA_STRETCH:     v->m_int = u->prop.mediaStretch; return TRUE;
+    case P_MEDIA_TIME:        v->m_int = u->prop.mediaTime; return TRUE;
+    case P_MEDIA_FRAME:       v->m_int = u->prop.mediaFrame; return TRUE;
+    case P_MEDIA_DURATION:    v->m_int = u->prop.mediaDuration; return TRUE;
+    case P_MEDIA_FRAMES:      v->m_int = u->prop.mediaFrames; return TRUE;
+    case P_MEDIA_TRANSPARENT: v->m_bool = u->prop.mediaTransparent ? TRUE : FALSE; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4492,6 +4556,29 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         break;
     case P_SHAPE_LINE_DIR: u->prop.shapeLineDir = v->m_int; ival = u->prop.shapeLineDir; break;
     case P_SHAPE_OPACITY:  u->prop.shapeOpacity = v->m_int; ival = u->prop.shapeOpacity; break;
+    case P_MEDIA_FILE:
+        text = v->m_szText;
+        CopyApiText(u->prop.mediaFile, sizeof(u->prop.mediaFile), text);
+        if (u->bridgeId) BridgeSet(u, 900, 0, u->prop.mediaFile);
+        break;
+    case P_MEDIA_AUTOPLAY:    u->prop.mediaAutoplay = v->m_bool ? 1 : 0; ival = u->prop.mediaAutoplay; break;
+    case P_MEDIA_LOOP:        u->prop.mediaLoop = v->m_bool ? 1 : 0; ival = u->prop.mediaLoop; break;
+    case P_MEDIA_MUTE:        u->prop.mediaMute = v->m_bool ? 1 : 0; ival = u->prop.mediaMute; break;
+    case P_MEDIA_VOLUME:      u->prop.mediaVolume = v->m_int; ival = u->prop.mediaVolume; break;
+    case P_MEDIA_CONTROLS:    u->prop.mediaControls = v->m_bool ? 1 : 0; ival = u->prop.mediaControls; break;
+    case P_MEDIA_FRAMEMODE:   u->prop.mediaFrameMode = v->m_bool ? 1 : 0; ival = u->prop.mediaFrameMode; break;
+    case P_MEDIA_STRETCH:     u->prop.mediaStretch = v->m_int; ival = u->prop.mediaStretch; break;
+    case P_MEDIA_TIME:
+        u->prop.mediaTime = v->m_int > 0 ? v->m_int : 0; ival = u->prop.mediaTime;
+        if (u->bridgeId) BridgeSet(u, 904, u->prop.mediaTime, "");
+        break;
+    case P_MEDIA_FRAME:
+        u->prop.mediaFrame = v->m_int > 0 ? v->m_int : 0; ival = u->prop.mediaFrame;
+        if (u->bridgeId) BridgeSet(u, 905, u->prop.mediaFrame, "");
+        break;
+    case P_MEDIA_DURATION: u->prop.mediaDuration = v->m_int; ival = u->prop.mediaDuration; break;
+    case P_MEDIA_FRAMES:   u->prop.mediaFrames = v->m_int; ival = u->prop.mediaFrames; break;
+    case P_MEDIA_TRANSPARENT: u->prop.mediaTransparent = v->m_bool ? 1 : 0; ival = u->prop.mediaTransparent; break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -5107,6 +5194,32 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
     case EV_LOAD:
         if (u->kind == K_IMAGE)
             FireEvent(u, 1, 1, &p->arg, NULL);
+        break;
+    case EV_MEDIA_POS:
+        u->prop.mediaTime = p->arg;
+        if (p->text != NULL) u->prop.mediaFrame = atoi(p->text);
+        if (u->kind == K_MEDIA)
+        {
+            INT a[2] = { p->arg, u->prop.mediaFrame };
+            FireEvent(u, 1, 2, a, NULL);
+        }
+        break;
+    case EV_MEDIA_OPEN:
+        u->prop.mediaDuration = p->arg;
+        if (p->text != NULL) u->prop.mediaFrames = atoi(p->text);
+        if (u->kind == K_MEDIA)
+        {
+            INT a[2] = { u->prop.mediaDuration, u->prop.mediaFrames };
+            FireEvent(u, 0, 2, a, NULL);
+        }
+        break;
+    case EV_MEDIA_END:
+        if (u->kind == K_MEDIA)
+            FireEvent(u, 2, 0, NULL, NULL);
+        break;
+    case EV_MEDIA_ERR:
+        if (u->kind == K_MEDIA)
+            FireEvent(u, 3, 0, NULL, p->text);
         break;
     }
 }
@@ -6717,6 +6830,12 @@ static HUNIT WINAPI Create_Shape(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_SHAPE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Media(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_MEDIA, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6945,6 +7064,8 @@ static INT WINAPI Receiver_Toolbar(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 36); }
 static INT WINAPI Receiver_Shape(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 100); }
+static INT WINAPI Receiver_Media(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 360, 240); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -7058,6 +7179,8 @@ PFN_INTERFACE WINAPI Interface_Toolbar(INT no)
 { return MakeInterface(no, Create_Toolbar, (PFN_INTERFACE)Receiver_Toolbar); }
 PFN_INTERFACE WINAPI Interface_Shape(INT no)
 { return MakeInterface(no, Create_Shape, (PFN_INTERFACE)Receiver_Shape); }
+PFN_INTERFACE WINAPI Interface_Media(INT no)
+{ return MakeInterface(no, Create_Media, (PFN_INTERFACE)Receiver_Media); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)
