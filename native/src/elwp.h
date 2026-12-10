@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 51
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        197
+#define ELWP_BUILD        198
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -801,6 +801,7 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const ch
 #define ELWP_MSG_COMMAND   (WM_APP + 100)   // 原生 -> 托管：BridgeCommand*
 #define ELWP_MSG_GET_RTF   (WM_APP + 101)   // 原生 -> 托管：同步取 RTF，lParam=临时文件路径
 #define ELWP_MSG_DIALOG    (WM_APP + 102)   // 原生 -> 托管：同步对话框（DialogRequest*）
+#define ELWP_MSG_WORK      (WM_APP + 103)   // 原生 -> 托管：同步二进制/文本工作（BinWorkRequest*）
 #define ELWP_MSG_EVENT     (WM_APP + 10)    // 托管 -> 原生（内部转投）：EventPacket*
 
 enum ELWP_BRIDGE_CMD
@@ -887,6 +888,32 @@ struct DialogRequest
 #pragma pack(pop)
 
 BOOL BridgeShowDialog(DialogRequest* req);
+
+// 同步“二进制/文本工作”请求：zlib 压缩/解压、正则替换。
+// 输入输出都传指针（不走 4KB 桥接文本），所以 10-20MB 文本也能直接处理。
+// 托管侧在后台线程处理，处理完把 outPtr 指向 LocalAlloc 的内存并 SetEvent(done)。
+#pragma pack(push, 1)
+struct BinWorkRequest
+{
+    UINT      size;
+    INT       op;           // 1=zlib 压缩 2=zlib 解压 3=正则替换
+    INT       result;       // 0=成功，非 0=失败
+    INT       count;        // 正则替换次数
+    INT       utf8;         // 1=文本按 UTF-8，0=GBK
+    UINT_PTR  inPtr;        // 输入数据：字节集数据区 / 文本
+    INT       inSize;
+    UINT_PTR  patPtr;       // 正则模式
+    INT       patSize;
+    UINT_PTR  repPtr;       // 替换文本（支持 $1 分组）
+    INT       repSize;
+    UINT_PTR  outPtr;       // 托管分配的输出（LocalAlloc；原生用完 LocalFree）
+    INT       outSize;
+    UINT_PTR  done;         // 手工重置事件，托管处理完 SetEvent
+    char      error[512];   // UTF-8 错误信息
+};
+#pragma pack(pop)
+
+BOOL BridgeWork(BinWorkRequest* req);
 
 // ---------------------------------------------------------------------------
 // 绘制（paint.cpp）

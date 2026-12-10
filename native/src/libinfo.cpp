@@ -204,6 +204,11 @@ extern "C" void __cdecl Cmd_WebAddRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebRemoveRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebClearRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebGetRedirect(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ZlibCompress(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -1552,6 +1557,16 @@ static ARG_INFO s_webRuleArgs[] =
     { _WT("原URL"), _WT("URL 通配符，如 *logo.png*"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("新URL"), _WT("新地址；写 @D:\file 表示用本地文件替换"), 0, 0, SDT_TEXT, 0, 0 },
 };
+static ARG_INFO s_binDataArg[] =
+{
+    { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
+};
+static ARG_INFO s_regexArgs[] =
+{
+    { _WT("文本"), _WT("要处理的文本"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模式"), _WT("正则表达式"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("替换"), _WT("替换文本，支持 $1 / ${name} 分组"), 0, 0, SDT_TEXT, 0, 0 },
+};
 static ARG_INFO s_indexTextArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1865,6 +1880,11 @@ static CMD_INFO s_cmds[] =
     { _WT("删除重定向"), _WT("WebRemoveRedirect"), _WT("删掉原URL相同的规则；返回删除条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空重定向"), _WT("WebClearRedirect"), _WT("删掉全部规则"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取重定向"), _WT("WebGetRedirect"), _WT("返回当前规则文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
+    { _WT("取最后错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取最后匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2106,6 +2126,11 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_WebRemoveRedirect,
     Cmd_WebClearRedirect,
     Cmd_WebGetRedirect,
+    Cmd_ZlibCompress,
+    Cmd_ZlibUncompress,
+    Cmd_RegexReplace,
+    Cmd_LastError,
+    Cmd_LastMatchCount,
 };
 
 static const char* const s_cmdNames[] =
@@ -2347,6 +2372,11 @@ static const char* const s_cmdNames[] =
     "Cmd_WebRemoveRedirect",
     "Cmd_WebClearRedirect",
     "Cmd_WebGetRedirect",
+    "Cmd_ZlibCompress",
+    "Cmd_ZlibUncompress",
+    "Cmd_RegexReplace",
+    "Cmd_LastError",
+    "Cmd_LastMatchCount",
     NULL,
 };
 

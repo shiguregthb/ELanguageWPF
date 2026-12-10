@@ -82,7 +82,7 @@ if (-not $SkipManaged -and $managedFiles.Count -gt 0) {
            '/r:"' + $refs + '\mscorlib.dll" /r:"' + $refs + '\System.dll" /r:"' + $refs + '\System.Core.dll" ' +
            '/r:"' + $refs + '\WindowsBase.dll" /r:"' + $refs + '\PresentationCore.dll" ' +
            '/r:"' + $refs + '\PresentationFramework.dll" /r:"' + $refs + '\System.Xaml.dll" ' +
-          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" ' +
+          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" /r:"' + $refs + '\System.IO.Compression.dll" ' +
           '/r:"' + (Join-Path $root 'managed\lib\Microsoft.Web.WebView2.Core.dll') + '" ' +
           '/r:"' + (Join-Path $root 'managed\lib\Microsoft.Web.WebView2.Wpf.dll') + '" ' + $files
     cmd /c $cmd

@@ -166,6 +166,12 @@ namespace ELanguageWPF
                 }
             }
 
+            if (msg == Const.MsgWork)
+            {
+                handled = true;
+                return BinWork.Handle(lParam);
+            }
+
             if (msg != Const.MsgCommand)
                 return IntPtr.Zero;
 

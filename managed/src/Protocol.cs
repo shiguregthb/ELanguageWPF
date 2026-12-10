@@ -536,6 +536,7 @@ namespace ELanguageWPF
         public const int MsgCommand = WM_APP + 100;
         public const int MsgGetRtf = WM_APP + 101;
         public const int MsgDialog = WM_APP + 102;
+        public const int MsgWork = WM_APP + 103;
 
         public const int BC_CREATE = 1;
         public const int BC_SET = 2;

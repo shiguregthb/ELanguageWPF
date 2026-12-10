@@ -410,6 +410,28 @@ BOOL BridgeShowDialog(DialogRequest* req)
     return SendMessageW(g_msgWnd, ELWP_MSG_DIALOG, 0, (LPARAM)req) != 0;
 }
 
+// 同步工作（zlib/正则）：托管侧在后台线程处理，这里等它 SetEvent。
+// 数据量大（10-20MB）时给 5 分钟超时；调用方（易语言）本来就是阻塞的。
+BOOL BridgeWork(BinWorkRequest* req)
+{
+    if (req == NULL || !BridgeActive())
+        return FALSE;
+
+    req->size = sizeof(BinWorkRequest);
+    HANDLE done = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (done == NULL)
+        return FALSE;
+    req->done = (UINT_PTR)done;
+
+    Trace("bridge: work op=%d in=%d", req->op, req->inSize);
+    SendMessageW(g_msgWnd, ELWP_MSG_WORK, 0, (LPARAM)req);
+    DWORD waited = WaitForSingleObject(done, 300000);
+    Trace("bridge: work done wait=%lu result=%d out=%d", (unsigned long)waited, req->result, req->outSize);
+    CloseHandle(done);
+    req->done = 0;
+    return waited == WAIT_OBJECT_0;
+}
+
 // ---------------------------------------------------------------------------
 // 托管 -> 原生回调
 

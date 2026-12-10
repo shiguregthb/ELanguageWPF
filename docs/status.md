@@ -4,7 +4,7 @@
 > 规则：**每次进度有变化**（新增/修复/验证/安装/回退），都要
 > 1）更新下面的清单/进度表；2）在「进度变更记录」末尾追加一行。
 >
-> 当前版本：**build 197** · 库内组件 **49 类型 / 237 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
+> 当前版本：**build 198** · 库内组件 **49 类型 / 242 命令** · 属性块 **v51** · 已安装到 `D:\Language-E\lib`
 >
 > ✅ **E04 `WPF网页` 已可用**：WebView2 初始化交给 WPF 控件自己完成（设置 `Source` 触发），不再重复 `EnsureCoreWebView2Async`；`WPF窗口` 的 `透明窗口` 保持默认「真」即可，网页在分层/非分层窗口下都能加载；网页显示区新增 `圆角` 属性（按 HWND 区域裁剪）。
 >
@@ -104,17 +104,17 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 197（49 类型 / 237 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 198（49 类型 / 242 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 237 命令 / 图标 1001–1049 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 242 命令 / 图标 1001–1049 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、事件、日历/颜色/分页/数据集合/数据绑定/1000 行虚拟化 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/标签/编辑框/日历/颜色选择器/列表/表格/树/数据绑定） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\`、`samples\C07-数据绑定\`、`samples\D03-右键菜单\`、`samples\D04-工具栏\`、`samples\D05-状态栏\`、`samples\D06-D08-对话框\`、`samples\D09-托盘图标\`、`samples\D10-通知条\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 197（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 198（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
 
 ## 3. 总体进度表
 
@@ -128,7 +128,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | ✅ 完成 | D01/D02 菜单项、D03 右键菜单、D04 工具栏、D05 状态栏、D06 消息框（含超时）、D07 文件对话框、D08 文件夹选择、D09 托盘图标、D10 通知条全部完成 |
 | M4 | 媒体、图形与富内容 | 🟡 进行中 | E01 媒体核心、E02 形状、E04 网页完成（WebView2/F12/Network/Fetch + 圆角裁剪）；E03/E05/E06/E07 未完 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 197，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 198，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -228,10 +228,11 @@ E06 动画 · E07 变换
 | 2026-12-10 | build 195 | **E04 WPF网页收尾**：新增 `圆角`（propId 243，自定义属性索引 8），用 `SetWindowRgn` 给 WebView2 宿主 HWND 设圆角区域（按 DPI 缩放、尺寸变化自动重算）；WebView2 初始化改为「设置 `Source` 由控件自己初始化」，删除 700ms 后重复 `EnsureCoreWebView2Async`（二次初始化会抛 `NullReferenceException`）；去掉「`透明窗口` 必须设假」的限制与说明；初始化失败时在网页区域显示错误原因（含 HRESULT）；`用户数据目录` 留空时改用 WebView2 默认目录；设计期/原生回退绘制「WPF网页」占位框并按 `圆角` 预览；属性块 v51，网页 23 属性；`demo web` 设圆角 18 | `fnetest` 49/232、`fnesim` type[48] 15 个自定义属性往返、`smoke` PASS、`demo web`/`demo web design` | 已安装 build 195 |
 | 2026-12-10 | build 196 | **E04 资源替换**：`伪造响应` 的响应体、`执行脚本`、`注入脚本` 支持 `@本地文件`（托管侧读文件，二进制安全、不受 512 字节桥接文本限制；`伪造响应` 缺 `Content-Type` 时按扩展名自动补，覆盖 js/css/html/json/svg/png/jpg/gif/webp/bmp/ico/woff/woff2/ttf/otf/wasm/mp4/webm/mp3/ogg/wav/txt）；`Id` 仍走 512 字节桥接文本（文件路径不占） | 反射探针验证 `ReadBody`/`ScriptText`/`HeadersJson`/`ContentTypeFor`（文件字节一致、自动 Content-Type 正确、缺文件回退文本）；`fnetest` 49/232、`fnesim`、`smoke` PASS | 已安装 build 196 |
 | 2026-12-10 | build 197 | **E04 运行期重定向**：新增 5 条命令 `置重定向` / `加重定向`（返回 1=成功、0=2KB 放不下）/ `删除重定向`（返回删除条数）/ `清空重定向` / `取重定向`；规则仍存在 `重定向` 属性里（与属性面板同一份，随工程保存），改完立即生效不用重新导航；规则目标写 `@本地文件` 时直接伪造响应（自动补 `Content-Type` + `Access-Control-Allow-Origin: *`）；命令总数 232→237，`WPF网页` 19 命令 | `fnetest` 49/237、`fnesim` 新增 `TestWebRedirect`（置/加/取/删/清空 + 属性同步）、`smoke` PASS | 已安装 build 197 |
+| 2026-12-10 | build 198 | **全局命令：zlib + 正则**：`Zlib压缩` / `Zlib解压`（字节集 ↔ 标准 zlib 流，解压自动识别 zlib/裸 deflate/gzip）、`正则替换`（文本, 模式, 替换，支持 `$1` 分组，120s 超时）、`取最后错误` / `取最后匹配数`；数据走 `ELWP_MSG_WORK` 同步请求指针直传（不进 4KB 桥接文本），托管侧 `DeflateStream` + 手写 zlib 头/adler32、`RegexOptions.Compiled`；命令 237→242 | `worktest`：1MB 压缩 32ms / 解压 15ms / 正则 31ms；20MB 压缩 344ms → 6.7MB、解压 344ms、正则 797ms（806597 处），往返数据逐字节一致；`fnetest` 49/242、`fnesim`、`smoke` PASS | 已安装 build 198 |
 
 ## 5. 当前待办（按顺序）
 
-1. IDE 内复测 build 197：`WPF网页` 导航/F12/抓包/过滤/Fetch 改包、`圆角` 效果（把窗口 `透明窗口` 保持「真」，网页圆角与窗口圆角对齐）；媒体播放器、形状、工具栏、托盘、通知条、状态栏；
+1. IDE 内复测 build 198：`WPF网页` 导航/F12/抓包/过滤/Fetch 改包、`圆角` 效果（把窗口 `透明窗口` 保持「真」，网页圆角与窗口圆角对齐）；媒体播放器、形状、工具栏、托盘、通知条、状态栏；
 2. M2、M3 已完成；**M4 进行中**：E01/E02/E04 完成；下一项 E03 绘图板 / E05 图表 / E06 动画 / E07 变换；
 3. 技术债：数据绑定为单向（数据集合 → 视图），表格单元格编辑不写回数据集合；分页条只联动绑定了它的视图；绑定视图的 `项目` 文本为当前页预览（原生回退用）；
    滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
