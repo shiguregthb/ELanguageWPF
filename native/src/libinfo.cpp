@@ -2072,7 +2072,6 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetListItem,
     Cmd_SetListItem,
     Cmd_GetViewColumnCount,
-    Cmd_InsertViewColumn,
     Cmd_SetViewColumnTitle,
     Cmd_RemoveViewColumn,
     Cmd_GetViewColumnTitle,
@@ -2195,6 +2194,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_RegexReplace,
     Cmd_RegexExtract,
     Cmd_ContentGet,
+    Cmd_BinReplace,
     Cmd_ContentReplace,
     Cmd_LastError,
     Cmd_LastMatchCount,
@@ -2326,7 +2326,6 @@ static const char* const s_cmdNames[] =
     "Cmd_GetListItem",
     "Cmd_SetListItem",
     "Cmd_GetViewColumnCount",
-    "Cmd_InsertViewColumn",
     "Cmd_SetViewColumnTitle",
     "Cmd_RemoveViewColumn",
     "Cmd_GetViewColumnTitle",
@@ -2449,6 +2448,7 @@ static const char* const s_cmdNames[] =
     "Cmd_RegexReplace",
     "Cmd_RegexExtract",
     "Cmd_ContentGet",
+    "Cmd_BinReplace",
     "Cmd_ContentReplace",
     "Cmd_LastError",
     "Cmd_LastMatchCount",
@@ -2457,7 +2457,6 @@ static const char* const s_cmdNames[] =
     "Cmd_WebStatus",
     "Cmd_WebError",
     "Cmd_SplitConfig",
-    NULL,
 };
 
 static INT s_winCmdIdx[]    = { 0, 10 };
