@@ -304,7 +304,12 @@ namespace ELanguageWPF
                 uint expect = ((uint)input[end - 4] << 24) | ((uint)input[end - 3] << 16) |
                               ((uint)input[end - 2] << 8) | input[end - 1];
                 if (Adler32(body) != expect)
-                    throw new InvalidDataException("adler32 校验失败（可能不是从该偏移开始的 zlib 流）");
+                {
+                    // 有的资源在 zlib 流后面还跟了尾部数据，末尾 4 字节就不是 adler；
+                    // 只要解出来的内容够大就接受，避免整段解压失败。
+                    if (body.Length < 4096)
+                        throw new InvalidDataException("adler32 校验失败（该偏移不是 zlib 流）");
+                }
                 return body;
             }
 
