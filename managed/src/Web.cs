@@ -237,7 +237,16 @@ namespace ELanguageWPF
                 case 1013: Export(c, text); break;
                 case 1014: if (c.WebLog != null) c.WebLog.Clear(); break;
                 case 1015: c.WebFilter = text; c.Prop.WebFilter = ToBytes(text); Apply(c); break;
+                case 1017: SetRedirect(c, text); break;
             }
+        }
+
+        // 运行期增删改重定向规则：原生侧把整段规则文本发过来，这里保存并立即生效。
+        internal static void SetRedirect(Ui.Comp c, string rules)
+        {
+            c.WebRedirect = rules ?? "";
+            c.Prop.WebRedirect = ToBytes(c.WebRedirect, 2048);
+            FetchMode(c);
         }
 
         internal static void Navigate(Ui.Comp c, string url)
@@ -414,7 +423,11 @@ namespace ELanguageWPF
             string target = RedirectFor(c.WebRedirect, url);
             if (!string.IsNullOrEmpty(target))
             {
-                ContinueWithUrl(c, id, target);
+                // 规则目标写 @本地文件 时直接用文件回包，不走网络。
+                if (FilePathOf(target) != null)
+                    FulfillFromFile(c, id, target);
+                else
+                    ContinueWithUrl(c, id, target);
                 return;
             }
             if (!c.WebIntercept)
@@ -444,6 +457,12 @@ namespace ELanguageWPF
             string[] lines = (payload ?? "").Replace("\r", "").Split('\n');
             if (lines.Length < 2) return;
             ContinueWithUrl(c, lines[0].Trim(), lines[1].Trim());
+        }
+
+        // 规则目标为 @文件：200 + 自动 Content-Type；额外带 CORS 头，fetch/XHR 跨域替换也能用。
+        private static void FulfillFromFile(Ui.Comp c, string id, string spec)
+        {
+            Fulfill(c, id + "\n200\nAccess-Control-Allow-Origin: *\n" + spec);
         }
 
         private static void Fulfill(Ui.Comp c, string payload)
@@ -655,7 +674,12 @@ namespace ELanguageWPF
 
         private static byte[] ToBytes(string s)
         {
-            byte[] b = new byte[1024];
+            return ToBytes(s, 1024);
+        }
+
+        private static byte[] ToBytes(string s, int size)
+        {
+            byte[] b = new byte[size];
             byte[] src = Encoding.UTF8.GetBytes(s ?? "");
             Array.Copy(src, b, Math.Min(src.Length, b.Length - 1));
             return b;

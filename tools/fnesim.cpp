@@ -1139,6 +1139,74 @@ static void TestPagePersist(PLIB_INFO li, HWND parent)
     Pump(30);
     printf("  page persistence ok\n");
 }
+static void TestWebRedirect(PLIB_INFO li, HWND parent)
+{
+    printf("== web redirect rules ==\n");
+    PLIB_DATA_TYPE_INFO tw = &li->m_pDataType[48];
+    PFN_CREATE_UNIT cn = (PFN_CREATE_UNIT)tw->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_GET_PROPERTY_DATA gv = (PFN_GET_PROPERTY_DATA)tw->m_pfnGetInterface(ITF_GET_PROPERTY_DATA);
+    if (!cn || !gv) { Fail("web interface"); return; }
+
+    HUNIT hw = cn(NULL, 0, 0, parent, 980, NULL, 10, 10, 240, 120, 1, 980, NULL, TRUE);
+    if (!hw) { Fail("web create"); return; }
+
+    // s_webCmdIdx 末尾 5 条：置/加/删/清空/取重定向
+    const int kSet = 232, kAdd = 233, kRemove = 234, kClear = 235, kGet = 236;
+
+    MDATA_INF args[3];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 980;
+
+    // 置重定向
+    args[1].m_pText = (LPTSTR)"*a.png|https://x/a.png\n*b.png|https://x/b.png";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kSet](&ret, 2, args);
+
+    // 加重定向
+    args[1].m_pText = (LPTSTR)"*logo.png*";
+    args[2].m_pText = (LPTSTR)"https://dp.gtimg.cn/logo.png";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kAdd](&ret, 3, args);
+    if (ret.m_int != 1) Fail("web add redirect");
+
+    // 取重定向 + 属性同步
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kGet](&ret, 1, args);
+    if (ret.m_pText == NULL || strstr(ret.m_pText, "*logo.png*|https://dp.gtimg.cn/logo.png") == NULL)
+        Fail("web get redirect");
+    if (ret.m_pText) free(ret.m_pText);
+
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    if (!gv(hw, 5, &v) || v.m_szText == NULL || strstr(v.m_szText, "logo.png") == NULL)
+        Fail("web redirect property sync");
+
+    // 删除
+    args[1].m_pText = (LPTSTR)"*logo.png*";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kRemove](&ret, 2, args);
+    if (ret.m_int != 1) Fail("web remove redirect");
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kGet](&ret, 2, args);
+    if (ret.m_pText == NULL || strstr(ret.m_pText, "logo.png") != NULL)
+        Fail("web remove redirect text");
+    if (ret.m_pText) free(ret.m_pText);
+
+    // 清空
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kClear](&ret, 1, args);
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[kGet](&ret, 1, args);
+    if (ret.m_pText != NULL && ret.m_pText[0] != 0) Fail("web clear redirect");
+    if (ret.m_pText) free(ret.m_pText);
+
+    DestroyWindow((HWND)hw);
+    Pump(30);
+    printf("  web redirect rules ok\n");
+}
+
 static void TestType(PLIB_INFO li, int index, HWND parent)
 {
     PLIB_DATA_TYPE_INFO t = &li->m_pDataType[index];
@@ -1629,6 +1697,7 @@ int main(int argc, char** argv)
     TestTable(li, parent);
     TestBinding(li, parent);
     TestLargeDataSet(li, parent);
+    TestWebRedirect(li, parent);
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);

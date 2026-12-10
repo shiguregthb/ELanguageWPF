@@ -503,7 +503,7 @@ namespace ELanguageWPF
         public UnitBlob Prop;
         public int PropId;
         public int IntValue;
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4096)]
         public byte[] Text;
         public int Utf8Mode;
         public double DoubleValue;

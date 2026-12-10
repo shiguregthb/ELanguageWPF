@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 51
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        196
+#define ELWP_BUILD        197
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -854,7 +854,7 @@ struct BridgeCommand
     UnitBlob prop;          // create：完整属性
     INT      propId;
     INT      intValue;
-    char     text[512];
+    char     text[4096];    // 命令文本（重定向规则/注入脚本可能较长，别再卡 512）
     INT      utf8Mode;      // 文本字段是否 UTF-8（0=GBK 兼容模式）
     DOUBLE   dblValue;
 };

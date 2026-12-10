@@ -199,6 +199,11 @@ extern "C" void __cdecl Cmd_WebFulfill(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebExport(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebClear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebFilter(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebSetRedirect(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebAddRedirect(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebRemoveRedirect(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebClearRedirect(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebGetRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -1542,6 +1547,11 @@ static ARG_INFO s_webRedirectArgs[] =
     { _WT("请求ID"), _WT("抓包事件返回的 id"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("新URL"), _WT("重定向目标"), 0, 0, SDT_TEXT, 0, 0 },
 };
+static ARG_INFO s_webRuleArgs[] =
+{
+    { _WT("原URL"), _WT("URL 通配符，如 *logo.png*"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("新URL"), _WT("新地址；写 @D:\file 表示用本地文件替换"), 0, 0, SDT_TEXT, 0, 0 },
+};
 static ARG_INFO s_indexTextArgs[] =
 {
     { _WT("索引"), _WT("项目索引（0 基）"), 0, 0, SDT_INT, 0, 0 },
@@ -1850,6 +1860,11 @@ static CMD_INFO s_cmds[] =
     { _WT("导出抓包"), _WT("WebExport"), _WT("保存为 JSONL/文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空抓包"), _WT("WebClear"), NULL, -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("置过滤"), _WT("WebFilter"), _WT("URL 通配符，分号分隔"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("置重定向"), _WT("WebSetRedirect"), _WT("整段替换规则；一行一条 原URL|新URL"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("加重定向"), _WT("WebAddRedirect"), _WT("追加一条规则；成功返回 1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 2, s_webRuleArgs },
+    { _WT("删除重定向"), _WT("WebRemoveRedirect"), _WT("删掉原URL相同的规则；返回删除条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("清空重定向"), _WT("WebClearRedirect"), _WT("删掉全部规则"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取重定向"), _WT("WebGetRedirect"), _WT("返回当前规则文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2086,6 +2101,11 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_WebExport,
     Cmd_WebClear,
     Cmd_WebFilter,
+    Cmd_WebSetRedirect,
+    Cmd_WebAddRedirect,
+    Cmd_WebRemoveRedirect,
+    Cmd_WebClearRedirect,
+    Cmd_WebGetRedirect,
 };
 
 static const char* const s_cmdNames[] =
@@ -2322,6 +2342,11 @@ static const char* const s_cmdNames[] =
     "Cmd_WebExport",
     "Cmd_WebClear",
     "Cmd_WebFilter",
+    "Cmd_WebSetRedirect",
+    "Cmd_WebAddRedirect",
+    "Cmd_WebRemoveRedirect",
+    "Cmd_WebClearRedirect",
+    "Cmd_WebGetRedirect",
     NULL,
 };
 
@@ -2335,7 +2360,7 @@ static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
 static INT s_shapeCmdIdx[] = { 199, 200, 201, 202, 203 };
 static INT s_mediaCmdIdx[] = { 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
-static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231 };
+static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2766,7 +2791,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF网页"), _WT("WpfWeb"), _WT("WebView2 浏览器：F12、抓包/过滤/改包/重定向"),
-        14, s_webCmdIdx, LDT_WIN_UNIT, 1049,
+        19, s_webCmdIdx, LDT_WIN_UNIT, 1049,
         5, s_webEvents,
         23, s_webProps,
         Interface_Web,
