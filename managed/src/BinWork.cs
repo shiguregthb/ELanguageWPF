@@ -190,39 +190,100 @@ namespace ELanguageWPF
             if (input == null || input.Length == 0)
                 throw new InvalidOperationException("输入为空");
 
-            // gzip
-            if (input.Length >= 2 && input[0] == 0x1F && input[1] == 0x8B)
+            // 有些游戏资源（如洛克王国 res.17roco.qq.com/conf/*.config）是
+            // “几字节自定义头 + 标准 zlib 流”，头长度不固定（Angel.config 是 7 字节）。
+            // 所以先按 0 偏移试，再在前 64 字节里找合法压缩头，用 adler32 校验防止误判。
+            int limit = Math.Min(64, input.Length - 6);
+            for (int off = 0; off <= limit; off++)
             {
-                using (MemoryStream ms = new MemoryStream(input))
+                if (off > 0 && !LooksCompressed(input, off))
+                    continue;
+                try
+                {
+                    return DecompressAt(input, off);
+                }
+                catch
+                {
+                    // 继续找下一个头
+                }
+            }
+
+            throw new InvalidOperationException(
+                "不是 zlib / gzip / 裸 deflate（头 8 字节 " + Hex(input, 8) +
+                "；前 64 字节内也没有通过校验的压缩头）");
+        }
+
+        private static bool IsZlibHeader(byte[] d, int off)
+        {
+            if (off + 2 > d.Length)
+                return false;
+            int cmf = d[off];
+            int flg = d[off + 1];
+            if ((cmf & 0x0F) != 8)             // CM 必须是 deflate
+                return false;
+            return ((cmf << 8) | flg) % 31 == 0;
+        }
+
+        private static bool LooksCompressed(byte[] d, int off)
+        {
+            if (off + 2 > d.Length)
+                return false;
+            if (d[off] == 0x1F && d[off + 1] == 0x8B)
+                return true;
+            return IsZlibHeader(d, off);
+        }
+
+        private static byte[] DecompressAt(byte[] input, int off)
+        {
+            // gzip
+            if (input.Length - off >= 2 && input[off] == 0x1F && input[off + 1] == 0x8B)
+            {
+                using (MemoryStream ms = new MemoryStream(input, off, input.Length - off))
                 using (GZipStream gz = new GZipStream(ms, CompressionMode.Decompress))
                     return ReadAll(gz);
             }
 
-            int offset = 0;
-            int end = input.Length;
-            bool zlib = false;
-            if (input.Length >= 6)
+            if (IsZlibHeader(input, off))
             {
-                int cmf = input[0];
-                int flg = input[1];
-                if ((cmf & 0x0F) == 8 && (((cmf << 8) | flg) % 31) == 0)
-                {
-                    offset = 2;
-                    if ((flg & 0x20) != 0)
-                        offset += 4;          // 预设字典
-                    end = input.Length - 4;   // adler32
-                    zlib = true;
-                }
-            }
-            if (!zlib || end <= offset)
-            {
-                offset = 0;
-                end = input.Length;           // 裸 deflate 兜底
+                int hdr = 2;
+                if ((input[off + 1] & 0x20) != 0)
+                    hdr += 4;                  // 预设字典
+                int start = off + hdr;
+                int end = input.Length;
+                if (end - start <= 4)
+                    throw new InvalidDataException("zlib 数据过短");
+
+                byte[] body = Inflate(input, start, end - start - 4);
+                uint expect = ((uint)input[end - 4] << 24) | ((uint)input[end - 3] << 16) |
+                              ((uint)input[end - 2] << 8) | input[end - 1];
+                if (Adler32(body) != expect)
+                    throw new InvalidDataException("adler32 校验失败（可能不是从该偏移开始的 zlib 流）");
+                return body;
             }
 
-            using (MemoryStream ms = new MemoryStream(input, offset, end - offset))
+            if (off == 0)
+                return Inflate(input, 0, input.Length);   // 裸 deflate 兜底
+
+            throw new InvalidDataException("未知压缩头");
+        }
+
+        private static byte[] Inflate(byte[] data, int offset, int count)
+        {
+            using (MemoryStream ms = new MemoryStream(data, offset, count))
             using (DeflateStream ds = new DeflateStream(ms, CompressionMode.Decompress))
                 return ReadAll(ds);
+        }
+
+        private static string Hex(byte[] data, int count)
+        {
+            int n = Math.Min(count, data == null ? 0 : data.Length);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < n; i++)
+            {
+                if (i > 0) sb.Append(' ');
+                sb.Append(data[i].ToString("X2"));
+            }
+            return sb.ToString();
         }
 
         private static byte[] ReadAll(Stream stream)
