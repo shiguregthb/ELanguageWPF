@@ -31,6 +31,7 @@ namespace ELanguageWPF
             public int OutSize;
             public IntPtr Done;
             public int TimeoutMs;
+            public int RegexFlags;
             [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
             public byte[] Error;
         }
@@ -119,8 +120,20 @@ namespace ELanguageWPF
                 string pattern = DecodeText(enc, req.PatPtr, req.PatSize);
                 string replacement = DecodeText(enc, req.RepPtr, req.RepSize);
                 int replaced = 0;
-                string result = RegexReplaceText(text, pattern, replacement, out replaced);
+                string result = RegexReplaceText(text, pattern, replacement, req.RegexFlags, out replaced);
                 count = replaced;
+                output = enc.GetBytes(result);
+                break;
+            }
+            case 5:
+            {
+                Encoding enc = Encoding.GetEncoding(req.Utf8 != 0 ? 65001 : 936);
+                string text = enc.GetString(input);
+                string pattern = DecodeText(enc, req.PatPtr, req.PatSize);
+                string group = DecodeText(enc, req.RepPtr, req.RepSize);
+                int hits = 0;
+                string result = RegexExtractText(text, pattern, group, req.RegexFlags, out hits);
+                count = hits;
                 output = enc.GetBytes(result);
                 break;
             }
@@ -399,11 +412,20 @@ namespace ELanguageWPF
             }
         }
 
-        internal static string RegexReplaceText(string text, string pattern, string replacement, out int count)
+        private static Regex BuildRegex(string pattern, int flags)
+        {
+            RegexOptions o = RegexOptions.Compiled;
+            if ((flags & 1) != 0) o |= RegexOptions.IgnoreCase;
+            if ((flags & 2) != 0) o |= RegexOptions.Multiline;
+            if ((flags & 4) != 0) o |= RegexOptions.Singleline;
+            if ((flags & 8) != 0) o |= RegexOptions.IgnorePatternWhitespace;
+            return new Regex(pattern ?? "", o, TimeSpan.FromSeconds(120));
+        }
+        internal static string RegexReplaceText(string text, string pattern, string replacement, int flags, out int count)
         {
             if (pattern == null)
                 throw new ArgumentNullException("pattern");
-            Regex rx = new Regex(pattern, RegexOptions.Compiled, TimeSpan.FromSeconds(120));
+            Regex rx = BuildRegex(pattern, flags);
             int n = 0;
             string result = rx.Replace(text ?? "", delegate(Match m)
             {
@@ -414,6 +436,36 @@ namespace ELanguageWPF
             return result;
         }
 
+        internal static string RegexExtractText(string text, string pattern, string group, int flags, out int count)
+        {
+            if (pattern == null)
+                throw new ArgumentNullException("pattern");
+            Regex rx = BuildRegex(pattern, flags);
+            StringBuilder sb = new StringBuilder();
+            int n = 0;
+            foreach (Match m in rx.Matches(text ?? ""))
+            {
+                string v;
+                if (string.IsNullOrEmpty(group))
+                {
+                    v = m.Value;
+                }
+                else
+                {
+                    int gi;
+                    if (int.TryParse(group, out gi))
+                        v = (gi >= 0 && gi < m.Groups.Count) ? m.Groups[gi].Value : "";
+                    else
+                        v = m.Groups[group].Success ? m.Groups[group].Value : "";
+                }
+                if (n > 0)
+                    sb.Append("\r\n");
+                sb.Append(v);
+                n++;
+            }
+            count = n;
+            return sb.ToString();
+        }
         private static uint Adler32(byte[] data)
         {
             uint a = 1;

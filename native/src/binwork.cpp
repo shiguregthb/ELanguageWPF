@@ -202,11 +202,28 @@ extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF pRet, INT n, PMDATA_INF a)
     RunWork(pRet, &req, TRUE);
 }
 
+static INT ParseRegexFlags(const char* s)
+{
+    INT f = 0;
+    for (; s != NULL && *s != 0; s++)
+    {
+        switch (*s)
+        {
+        case 'i': case 'I': f |= 1; break;   // 忽略大小写
+        case 'm': case 'M': f |= 2; break;   // 多行：^ $ 匹配每行
+        case 's': case 'S': f |= 4; break;   // 单行：. 也匹配换行
+        case 'x': case 'X': f |= 8; break;   // 忽略模式里的空白
+        }
+    }
+    return f;
+}
+
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
     const char* text = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
     const char* pattern = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : NULL;
     const char* replacement = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
+    const char* flags = (n > 3 && a[3].m_pText != NULL) ? a[3].m_pText : "";
 
     if (text == NULL || pattern == NULL || pattern[0] == 0)
     {
@@ -224,6 +241,35 @@ extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
     req.patSize = (INT)strlen(pattern);
     req.repPtr = (UINT_PTR)replacement;
     req.repSize = (INT)strlen(replacement);
+    req.regexFlags = ParseRegexFlags(flags);
+    RunWork(pRet, &req, FALSE);
+}
+
+// 正则提取：把每处匹配（或指定分组）用换行拼成一段文本返回。
+extern "C" void __cdecl Cmd_RegexExtract(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* text = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
+    const char* pattern = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : NULL;
+    const char* group = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
+    const char* flags = (n > 3 && a[3].m_pText != NULL) ? a[3].m_pText : "";
+
+    if (text == NULL || pattern == NULL || pattern[0] == 0)
+    {
+        SetLastErrorText("文本或模式为空");
+        SetTextResult(pRet, "", 0);
+        return;
+    }
+
+    BinWorkRequest req;
+    ZeroMemory(&req, sizeof(req));
+    req.op = 5;
+    req.inPtr = (UINT_PTR)text;
+    req.inSize = (INT)strlen(text);
+    req.patPtr = (UINT_PTR)pattern;
+    req.patSize = (INT)strlen(pattern);
+    req.repPtr = (UINT_PTR)group;
+    req.repSize = (INT)strlen(group);
+    req.regexFlags = ParseRegexFlags(flags);
     RunWork(pRet, &req, FALSE);
 }
 

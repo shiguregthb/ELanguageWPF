@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 51
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        208
+#define ELWP_BUILD        209
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -896,7 +896,7 @@ BOOL BridgeShowDialog(DialogRequest* req);
 struct BinWorkRequest
 {
     UINT      size;
-    INT       op;           // 1=zlib 压缩 2=zlib 解压 3=正则替换 4=HTTP GET
+    INT       op;           // 1=zlib压缩 2=zlib解压 3=正则替换 4=HTTP GET 5=正则提取
     INT       result;       // 0=成功，非 0=失败
     INT       count;        // 正则替换次数 / HTTP 状态码
     INT       utf8;         // 1=文本按 UTF-8，0=GBK
@@ -910,6 +910,7 @@ struct BinWorkRequest
     INT       outSize;
     UINT_PTR  done;         // 手工重置事件，托管处理完 SetEvent
     INT       timeoutMs;    // HTTP 超时（毫秒），0=默认 30000
+    INT       regexFlags;   // 正则选项：1=忽略大小写 2=多行 4=单行 8=忽略空白
     char      error[512];   // UTF-8 错误信息
 };
 #pragma pack(pop)

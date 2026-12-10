@@ -207,6 +207,7 @@ extern "C" void __cdecl Cmd_WebGetRedirect(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ZlibCompress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_RegexExtract(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF, INT, PMDATA_INF);
@@ -1577,11 +1578,19 @@ static ARG_INFO s_binIntArgs[] =
     { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
     { _WT("字节数"), _WT("要显示多少字节，1-64"), 0, 0, SDT_INT, 0, 0 },
 };
-static ARG_INFO s_regexArgs[] =
+static ARG_INFO s_regexReplaceArgs[] =
 {
-    { _WT("文本"), _WT("要处理的文本"), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("模式"), _WT("正则表达式"), 0, 0, SDT_TEXT, 0, 0 },
-    { _WT("替换"), _WT("替换文本，支持 $1 / ${name} 分组"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("文本"), _WT("要处理的文本；10-20MB 也可以（指针直传，不受桥接文本长度限制）"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模式"), _WT(".NET 正则表达式，例如 <(\\w+)> 或 (?<n>\\d+)；替换串/分组见下"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("替换"), _WT("替换文本：$0=整段匹配，$1=第1个分组，${name}=命名分组；空=删除匹配"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("选项"), _WT("i=忽略大小写，m=多行(^$按行)，s=.也匹配换行，x=忽略模式空白；可组合如 im；空=默认"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+};
+static ARG_INFO s_regexExtractArgs[] =
+{
+    { _WT("文本"), _WT("要处理的文本；10-20MB 也可以"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("模式"), _WT(".NET 正则表达式，建议把要提取的部分写成分组"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("分组"), _WT("空=整段匹配；数字=第N个分组（从1开始）；文本=命名分组，如 url"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("选项"), _WT("i=忽略大小写，m=多行，s=.也匹配换行，x=忽略模式空白；可组合；空=默认"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
 };
 static ARG_INFO s_indexTextArgs[] =
 {
@@ -1898,9 +1907,10 @@ static CMD_INFO s_cmds[] =
     { _WT("取重定向"), _WT("WebGetRedirect"), _WT("返回当前规则文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
     { _WT("WPF_Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
+    { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("按 .NET 正则替换文本。替换串支持 $0（整段）、$1（第1组）、${name}（命名组）；选项 i/m/s/x 可组合。返回替换后的文本；匹配次数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前 UTF-8/GBK 模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexReplaceArgs },
+    { _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
     { _WT("WPF_压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_匹配数"), _WT("LastMatchCount"), _WT("上一次 WPF_正则替换 / WPF_正则提取 的匹配次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
     { _WT("WPF_网页访问"), _WT("WpfFetch"), _WT("模拟浏览器 GET，返回原始字节集"), 4, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 3, s_webFetchArgs },
     { _WT("WPF_网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
@@ -2150,6 +2160,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ZlibCompress,
     Cmd_ZlibUncompress,
     Cmd_RegexReplace,
+    Cmd_RegexExtract,
     Cmd_LastError,
     Cmd_LastMatchCount,
     Cmd_DataHead,
@@ -2401,6 +2412,7 @@ static const char* const s_cmdNames[] =
     "Cmd_ZlibCompress",
     "Cmd_ZlibUncompress",
     "Cmd_RegexReplace",
+    "Cmd_RegexExtract",
     "Cmd_LastError",
     "Cmd_LastMatchCount",
     "Cmd_DataHead",
