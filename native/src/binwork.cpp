@@ -167,7 +167,7 @@ static void RunWork(PMDATA_INF pRet, BinWorkRequest* req, BOOL asBin)
 extern "C" void __cdecl Cmd_ZlibCompress(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
     INT size = 0;
-    const BYTE* data = BinData(a, n, 1, &size);
+    const BYTE* data = BinData(a, n, 0, &size);
     if (data == NULL)
     {
         SetLastErrorText("数据为空");
@@ -186,7 +186,7 @@ extern "C" void __cdecl Cmd_ZlibCompress(PMDATA_INF pRet, INT n, PMDATA_INF a)
 extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
     INT size = 0;
-    const BYTE* data = BinData(a, n, 1, &size);
+    const BYTE* data = BinData(a, n, 0, &size);
     if (data == NULL)
     {
         SetLastErrorText("数据为空");
@@ -204,9 +204,9 @@ extern "C" void __cdecl Cmd_ZlibUncompress(PMDATA_INF pRet, INT n, PMDATA_INF a)
 
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    const char* text = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : NULL;
-    const char* pattern = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : NULL;
-    const char* replacement = (n > 3 && a[3].m_pText != NULL) ? a[3].m_pText : "";
+    const char* text = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
+    const char* pattern = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : NULL;
+    const char* replacement = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
 
     if (text == NULL || pattern == NULL || pattern[0] == 0)
     {
@@ -240,64 +240,36 @@ extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF pRet, INT n, PMDATA_INF a)
     pRet->m_dtDataType = SDT_INT;
 }
 
-// 诊断：把 m_pBin 前后的原始内存 dump 出来，用于确定易语言字节集的真实布局。
+// 诊断：报告字节集两种布局的解读 + 实际采用的前 N 字节十六进制。
 extern "C" void __cdecl Cmd_DataHead(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    char out[1400];
+    char out[340];
     int pos = 0;
     out[0] = 0;
 
-    if (a == NULL || n < 2)
-    {
-        SetTextResult(pRet, "noarg", 5);
-        return;
-    }
+    const BYTE* data = NULL;
+    INT size = 0;
+    INT refA = 0, lenA = 0, refB = 0, lenB = 0;
+    BOOL ok = ProbeBin(a, n, 0, &data, &size, &refA, &lenA, &refB, &lenB);
 
-    const BYTE* p = a[1].m_pBin;
-    pos += wsprintfA(out + pos, "type=%04X bin=%p pp=%p", (unsigned)a[1].m_dtDataType, (const void*)p, (const void*)a[1].m_ppBin);
-    if (p == NULL)
+    INT want = (n > 1 && a[1].m_int > 0) ? a[1].m_int : 8;
+    if (want > 32)
+        want = 32;
+
+    pos += wsprintfA(out + pos, "A(ref=%d,len=%d) B(ref=%d,len=%d) ", refA, lenA, refB, lenB);
+    if (!ok)
     {
+        pos += wsprintfA(out + pos, "| 无法确定布局");
         SetTextResult(pRet, out, pos);
         return;
     }
 
-    __try
-    {
-        const INT* d = (const INT*)(p - 16);
-        pos += wsprintfA(out + pos, " | d[-16..0]=%08X,%08X,%08X,%08X,%08X",
-                         (unsigned)d[0], (unsigned)d[1], (unsigned)d[2], (unsigned)d[3], (unsigned)d[4]);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        pos += wsprintfA(out + pos, " | pre-fault");
-    }
-
-    __try
-    {
-        pos += wsprintfA(out + pos, " | d[+4]=%08X", (unsigned)*(const INT*)(p + 4));
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        pos += wsprintfA(out + pos, " | post-fault");
-    }
-
-    __try
-    {
-        pos += wsprintfA(out + pos, " | h@p=");
-        for (int i = 0; i < 8; i++)
-            pos += wsprintfA(out + pos, "%02X ", p[i]);
-        pos += wsprintfA(out + pos, "| h@p+8=");
-        for (int i = 0; i < 8; i++)
-            pos += wsprintfA(out + pos, "%02X ", p[8 + i]);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        pos += wsprintfA(out + pos, " | head-fault");
-    }
-
+    pos += wsprintfA(out + pos, "| 采用len=%d head=", size);
+    INT total = size < want ? size : want;
+    for (INT i = 0; i < total && pos < 300; i++)
+        pos += wsprintfA(out + pos, "%02X ", data[i]);
     SetTextResult(pRet, out, pos);
 }
-
 // ---------------------------------------------------------------------------
 // WPF_网页访问：模拟浏览器抓取（托管侧 HttpWebRequest）
 static INT  g_lastHttpStatus = 0;
@@ -321,9 +293,9 @@ static void SetHttpError(const char* utf8)
 
 extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
-    const char* url = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : NULL;
-    const char* headers = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
-    INT timeout = (n > 3 && a[3].m_int > 0) ? a[3].m_int : 0;
+    const char* url = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
+    const char* headers = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
+    INT timeout = (n > 2 && a[2].m_int > 0) ? a[2].m_int : 0;
 
     g_lastHttpStatus = 0;
     g_lastHttpError[0] = 0;

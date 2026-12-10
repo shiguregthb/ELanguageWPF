@@ -126,10 +126,10 @@ int main(int argc, char** argv)
     MDATA_INF args[4];
     MDATA_INF ret;
     ZeroMemory(args, sizeof(args));
-    args[1].m_pBin = input;
+    args[0].m_pBin = input;
     ZeroMemory(&ret, sizeof(ret));
     DWORD t0 = GetTickCount();
-    li->m_pCmdsFunc[CMD_ZLIB_COMPRESS](&ret, 2, args);
+    li->m_pCmdsFunc[CMD_ZLIB_COMPRESS](&ret, 1, args);
     DWORD t1 = GetTickCount();
     LPBYTE compressed = ret.m_pBin;
     if (!compressed)
@@ -141,10 +141,10 @@ int main(int argc, char** argv)
     {
         printf("  compress %d -> %d bytes (%lu ms)\n", n, BinSize(compressed), (unsigned long)(t1 - t0));
         ZeroMemory(args, sizeof(args));
-        args[1].m_pBin = compressed;
+        args[0].m_pBin = compressed;
         ZeroMemory(&ret, sizeof(ret));
         t0 = GetTickCount();
-        li->m_pCmdsFunc[CMD_ZLIB_UNCOMPRESS](&ret, 2, args);
+        li->m_pCmdsFunc[CMD_ZLIB_UNCOMPRESS](&ret, 1, args);
         t1 = GetTickCount();
         LPBYTE back = ret.m_pBin;
         if (!back) { Fail("zlib uncompress"); PrintLastError(li); }
@@ -167,12 +167,12 @@ int main(int argc, char** argv)
     text[textLen] = 0;
 
     ZeroMemory(args, sizeof(args));
-    args[1].m_pText = text;
-    args[2].m_pText = (LPTSTR)"a+";
-    args[3].m_pText = (LPTSTR)"X";
+    args[0].m_pText = text;
+    args[1].m_pText = (LPTSTR)"a+";
+    args[2].m_pText = (LPTSTR)"X";
     ZeroMemory(&ret, sizeof(ret));
     t0 = GetTickCount();
-    li->m_pCmdsFunc[CMD_REGEX_REPLACE](&ret, 4, args);
+    li->m_pCmdsFunc[CMD_REGEX_REPLACE](&ret, 3, args);
     t1 = GetTickCount();
     if (!ret.m_pText) { Fail("regex replace"); PrintLastError(li); }
     else
