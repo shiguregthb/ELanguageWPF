@@ -1460,7 +1460,7 @@ static EVENT_INFO2 s_splitEvents[] =
 };
 
 // ---------------------------------------------------------------------------
-// 命令（全部为成员命令，category = -1）
+// 命令表：成员命令 category = -1；全局命令按类别分组（1=Unicode、2=对话框、3=数据与文本）
 
 static ARG_INFO s_textArg[] =
 {
@@ -1813,13 +1813,13 @@ static CMD_INFO s_cmds[] =
     { _WT("刷新绑定"), _WT("RefreshBinding"), _WT("立即从数据集合重新读取行/列；返回视图行数或分页条总条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("解除绑定"), _WT("UnbindDataSet"), _WT("解除与数据集合/分页条的绑定，并清空绑定视图的虚拟数据"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取绑定数据源"), _WT("GetBindSource"), _WT("返回当前绑定的数据集合句柄；未绑定返回 0"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF信息框"), _WT("WpfInfo"), _WT("弹出信息框；返回 1=确定；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
-    { _WT("WPF警告框"), _WT("WpfWarning"), _WT("弹出警告框；返回 1=确定；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
-    { _WT("WPF错误框"), _WT("WpfError"), _WT("弹出错误框；返回 1=确定；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
-    { _WT("WPF询问框"), _WT("WpfQuestion"), _WT("弹出询问框；按钮 0=确定 1=是/否 2=是/否/取消；返回 1 确定 / 2 取消 / 6 是 / 7 否；超时>0 时到点自动取消返回 2"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 4, s_dialogQuestionArgs },
-    { _WT("WPF打开文件"), _WT("WpfOpenFile"), _WT("打开文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_openFileArgs },
-    { _WT("WPF保存文件"), _WT("WpfSaveFile"), _WT("保存文件对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_saveFileArgs },
-    { _WT("WPF选择文件夹"), _WT("WpfSelectFolder"), _WT("选择文件夹对话框；返回路径，取消返回空文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_folderArgs },
+    { _WT("WPF信息框"), _WT("WpfInfo"), _WT("弹出信息框；返回 1=确定；超时>0 时到点自动取消返回 2"), 2, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
+    { _WT("WPF警告框"), _WT("WpfWarning"), _WT("弹出警告框；返回 1=确定；超时>0 时到点自动取消返回 2"), 2, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
+    { _WT("WPF错误框"), _WT("WpfError"), _WT("弹出错误框；返回 1=确定；超时>0 时到点自动取消返回 2"), 2, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_dialogMsgArgs },
+    { _WT("WPF询问框"), _WT("WpfQuestion"), _WT("弹出询问框；按钮 0=确定 1=是/否 2=是/否/取消；返回 1 确定 / 2 取消 / 6 是 / 7 否；超时>0 时到点自动取消返回 2"), 2, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 4, s_dialogQuestionArgs },
+    { _WT("WPF打开文件"), _WT("WpfOpenFile"), _WT("打开文件对话框；返回路径，取消返回空文本"), 2, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_openFileArgs },
+    { _WT("WPF保存文件"), _WT("WpfSaveFile"), _WT("保存文件对话框；返回路径，取消返回空文本"), 2, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_saveFileArgs },
+    { _WT("WPF选择文件夹"), _WT("WpfSelectFolder"), _WT("选择文件夹对话框；返回路径，取消返回空文本"), 2, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_folderArgs },
     { _WT("弹出右键菜单"), _WT("PopupContextMenu"), _WT("在目标组件当前位置弹出右键菜单（WPF）"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取状态栏句柄"), _WT("StatusHandle"), _WT("返回状态栏窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取文本"), _WT("StatusText"), _WT("返回状态栏左侧文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
@@ -1880,11 +1880,11 @@ static CMD_INFO s_cmds[] =
     { _WT("删除重定向"), _WT("WebRemoveRedirect"), _WT("删掉原URL相同的规则；返回删除条数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空重定向"), _WT("WebClearRedirect"), _WT("删掉全部规则"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取重定向"), _WT("WebGetRedirect"), _WT("返回当前规则文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
-    { _WT("正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
-    { _WT("取最后错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("取最后匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+    { _WT("正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
+    { _WT("取最后错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取最后匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2855,8 +2855,8 @@ static LIB_INFO s_libInfo =
     _WT(""),
     sizeof(s_dataTypes) / sizeof(s_dataTypes[0]),
     s_dataTypes,
-    1,
-    _WT("Unicode\0UTF-8 / Unicode 文本模式\0\0"),
+    3,
+    _WT("Unicode\0UTF-8 / Unicode 文本模式\0" "对话框\0WPF 消息框 / 文件对话框\0" "数据与文本\0zlib 压缩/解压、正则替换\0\0"),
     sizeof(s_cmds) / sizeof(s_cmds[0]),
     s_cmds,
     s_cmdFuncs,
