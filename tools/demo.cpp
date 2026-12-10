@@ -266,6 +266,7 @@ int main(int argc, char** argv)
     BOOL statusMode = (lstrcmpA(mode, "status") == 0);
     BOOL notifyMode = (lstrcmpA(mode, "notify") == 0);
     BOOL toolbarMode = (lstrcmpA(mode, "toolbar") == 0);
+    BOOL shapeMode = (lstrcmpA(mode, "shape") == 0);
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
@@ -1887,6 +1888,13 @@ int main(int argc, char** argv)
         {
             Make(45, host, 60, 100, 420, 54, 107, design);  // 工具栏
         }
+        else if (shapeMode)
+        {
+            Make(46, host, 60, 70, 140, 90, 108, design);   // 矩形
+            Make(46, host, 230, 70, 120, 90, 109, design);  // 椭圆
+            Make(46, host, 60, 190, 300, 20, 110, design);  // 线
+            Make(46, host, 60, 230, 180, 100, 111, design); // 路径
+        }
         else if (contextMode)
         {
             Make(2, host, 120, 180, 180, 48, 104, design);  // 右键目标按钮
@@ -1966,6 +1974,33 @@ int main(int argc, char** argv)
         SetIntProp(45, g_units[1], 3, 0);         // 水平
         SetIntProp(45, g_units[1], 4, 6);         // 间距
         SetIntProp(45, g_units[1], 6, 13);        // 字号
+    }
+
+    if (shapeMode && !design && g_unitCount >= 5)
+    {
+        // 矩形
+        SetIntProp(46, g_units[1], 0, 0);
+        SetIntProp(46, g_units[1], 1, (int)RGB(58, 110, 165));
+        SetIntProp(46, g_units[1], 2, (int)RGB(31, 31, 31));
+        SetIntProp(46, g_units[1], 3, 2);
+        SetIntProp(46, g_units[1], 4, 10);
+        // 椭圆
+        SetIntProp(46, g_units[2], 0, 1);
+        SetIntProp(46, g_units[2], 1, (int)RGB(230, 150, 30));
+        SetIntProp(46, g_units[2], 2, (int)RGB(180, 100, 10));
+        SetIntProp(46, g_units[2], 3, 2);
+        // 线
+        SetIntProp(46, g_units[3], 0, 2);
+        SetIntProp(46, g_units[3], 2, (int)RGB(210, 60, 60));
+        SetIntProp(46, g_units[3], 3, 3);
+        SetIntProp(46, g_units[3], 7, 0);
+        // 路径
+        SetIntProp(46, g_units[4], 0, 3);
+        SetTextProp(46, g_units[4], 5,
+                    "M 10,80 L 40,10 L 70,80 L 100,10 L 130,80");
+        SetIntProp(46, g_units[4], 2, (int)RGB(46, 139, 87));
+        SetIntProp(46, g_units[4], 3, 3);
+        SetIntProp(46, g_units[4], 6, 0);
     }
 
     if (contextMode && !design && g_unitCount >= 3)
@@ -2219,7 +2254,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode && !toolbarMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode && !toolbarMode && !shapeMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2343,6 +2378,7 @@ int main(int argc, char** argv)
                        statusMode ? "demo-status.bmp" :
                        notifyMode ? "demo-notify.bmp" :
                        toolbarMode ? "demo-toolbar.bmp" :
+                       shapeMode ? "demo-shape.bmp" :
                        contextMode ? "demo-context.bmp" :
                        menuOpenMode ? "demo-menuopen.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";

@@ -801,6 +801,48 @@ static void PaintLayout(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(pen);
 }
 
+static void PaintShape(CUnit* u, HDC dc, const RECT& rc)
+{
+    COLORREF fill = u->prop.shapeFill;
+    if (u->prop.shapeOpacity < 100)
+        fill = MixColor(u->parentBg, fill, u->prop.shapeOpacity);
+    COLORREF stroke = u->prop.shapeStroke;
+    INT width = u->prop.shapeStrokeWidth;
+    if (width < 1) width = 1;
+
+    HBRUSH brush = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, width, stroke);
+    HGDIOBJ oldBrush = SelectObject(dc, brush);
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+
+    if (u->prop.shapeType == 1)
+    {
+        Ellipse(dc, rc.left, rc.top, rc.right, rc.bottom);
+    }
+    else if (u->prop.shapeType == 2)
+    {
+        INT x1 = rc.left, y1 = rc.top, x2 = rc.right, y2 = rc.bottom;
+        if (u->prop.shapeLineDir == 1) { x1 = x2 = (rc.left + rc.right) / 2; }
+        else if (u->prop.shapeLineDir == 2) { y1 = rc.bottom; y2 = rc.top; }
+        else { y1 = y2 = (rc.top + rc.bottom) / 2; }
+        MoveToEx(dc, x1, y1, NULL);
+        LineTo(dc, x2, y2);
+    }
+    else
+    {
+        INT radius = u->prop.radius;
+        if (radius > 0)
+            RoundRect(dc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
+        else
+            Rectangle(dc, rc.left, rc.top, rc.right, rc.bottom);
+    }
+
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(brush);
+    DeleteObject(pen);
+}
+
 static void PaintStatusBar(CUnit* u, HDC dc, const RECT& rc)
 {
     DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
@@ -1921,6 +1963,7 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_STATUS: PaintStatusBar(u, dc, rc); break;
     case K_NOTIFY: PaintNotify(u, dc, rc); break;
     case K_TOOLBAR: PaintToolbar(u, dc, rc); break;
+    case K_SHAPE: PaintShape(u, dc, rc); break;
     case K_GRID:
     case K_STACK:
     case K_DOCK:

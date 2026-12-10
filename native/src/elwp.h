@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 46
+#define ELWP_BLOB_VERSION 47
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        189
+#define ELWP_BUILD        190
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -77,7 +77,8 @@ enum ELWP_KIND
     K_STATUS = 42,
     K_NOTIFY = 43,
     K_TRAY = 44,
-    K_TOOLBAR = 45
+    K_TOOLBAR = 45,
+    K_SHAPE = 46
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -314,7 +315,15 @@ enum ELWP_PROP
     P_TOOL_ICON_SIZE    = 210,   // 图标像素（16/24/32）
     P_TOOL_SHOWTEXT     = 211,   // 是否显示文字
     P_TOOL_ORIENT       = 212,   // 0 水平 / 1 垂直
-    P_TOOL_SPACING      = 213    // 项目间距
+    P_TOOL_SPACING      = 213,   // 项目间距
+    // v47：形状（E02）
+    P_SHAPE_TYPE        = 214,   // 0 矩形 / 1 椭圆 / 2 线 / 3 路径
+    P_SHAPE_FILL        = 215,   // 填充色
+    P_SHAPE_STROKE      = 216,   // 线条色
+    P_SHAPE_STROKE_W    = 217,   // 线宽
+    P_SHAPE_PATH        = 218,   // 路径数据（WPF Path mini-language）
+    P_SHAPE_LINE_DIR    = 219,   // 线方向 0 水平 / 1 垂直 / 2 斜线
+    P_SHAPE_OPACITY     = 220    // 填充不透明度 0-100
 };
 
 enum ELWP_EFFECT
@@ -602,6 +611,15 @@ struct UnitBlob
     INT      toolShowText;      // 是否显示文字
     INT      toolOrient;        // 0 水平 / 1 垂直
     INT      toolSpacing;       // 项目间距
+
+    // ---- v47：形状（E02） ----
+    INT      shapeType;         // 0 矩形 / 1 椭圆 / 2 线 / 3 路径
+    COLORREF shapeFill;
+    COLORREF shapeStroke;
+    INT      shapeStrokeWidth;
+    char     shapePath[512];
+    INT      shapeOpacity;      // 0-100
+    INT      shapeLineDir;      // 0 水平 / 1 垂直 / 2 斜线
 };
 #pragma pack(pop)
 
@@ -902,4 +920,5 @@ PFN_INTERFACE WINAPI Interface_Status(INT no);
 PFN_INTERFACE WINAPI Interface_Notify(INT no);
 PFN_INTERFACE WINAPI Interface_Tray(INT no);
 PFN_INTERFACE WINAPI Interface_Toolbar(INT no);
+PFN_INTERFACE WINAPI Interface_Shape(INT no);
 

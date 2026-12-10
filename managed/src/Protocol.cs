@@ -441,6 +441,16 @@ namespace ELanguageWPF
         public int ToolShowText;
         public int ToolOrient;
         public int ToolSpacing;
+
+        // v47：形状（E02）
+        public int ShapeType;
+        public uint ShapeFill;
+        public uint ShapeStroke;
+        public int ShapeStrokeWidth;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] ShapePath;
+        public int ShapeOpacity;
+        public int ShapeLineDir;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -555,6 +565,7 @@ namespace ELanguageWPF
         public const int K_NOTIFY = 43;
         public const int K_TRAY = 44;
         public const int K_TOOLBAR = 45;
+        public const int K_SHAPE = 46;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -764,6 +775,13 @@ namespace ELanguageWPF
         public const int P_TOOL_SHOWTEXT = 211;
         public const int P_TOOL_ORIENT = 212;
         public const int P_TOOL_SPACING = 213;
+        public const int P_SHAPE_TYPE = 214;
+        public const int P_SHAPE_FILL = 215;
+        public const int P_SHAPE_STROKE = 216;
+        public const int P_SHAPE_STROKE_W = 217;
+        public const int P_SHAPE_PATH = 218;
+        public const int P_SHAPE_LINE_DIR = 219;
+        public const int P_SHAPE_OPACITY = 220;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

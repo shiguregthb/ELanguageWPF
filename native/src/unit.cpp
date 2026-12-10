@@ -685,6 +685,15 @@ static void ClampProps(CUnit* u)
     if (u->prop.toolIconSize > 64) u->prop.toolIconSize = 64;
     if (u->prop.toolSpacing < 0) u->prop.toolSpacing = 0;
     if (u->prop.toolSpacing > 64) u->prop.toolSpacing = 64;
+    if (u->prop.shapeType < 0) u->prop.shapeType = 0;
+    if (u->prop.shapeType > 3) u->prop.shapeType = 3;
+    if (u->prop.shapeStrokeWidth < 0) u->prop.shapeStrokeWidth = 0;
+    if (u->prop.shapeStrokeWidth > 64) u->prop.shapeStrokeWidth = 64;
+    if (u->prop.shapeOpacity < 0) u->prop.shapeOpacity = 0;
+    if (u->prop.shapeOpacity > 100) u->prop.shapeOpacity = 100;
+    if (u->prop.shapeLineDir < 0) u->prop.shapeLineDir = 0;
+    if (u->prop.shapeLineDir > 2) u->prop.shapeLineDir = 2;
+    ClampText(u->prop.shapePath, sizeof(u->prop.shapePath));
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1238,6 +1247,20 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.toolOrient = 0;
         u->prop.toolSpacing = 4;
         CopyGbk(u->prop.text, sizeof(u->prop.text), "新建\n打开\n-\n设置");
+        break;
+    case K_SHAPE:
+        u->prop.shapeType = 0;
+        u->prop.shapeFill = RGB(58, 110, 165);
+        u->prop.bg = u->prop.shapeFill;
+        u->prop.shapeStroke = RGB(31, 31, 31);
+        u->prop.border = u->prop.shapeStroke;
+        u->prop.shapeStrokeWidth = 1;
+        u->prop.shapeOpacity = 100;
+        u->prop.shapeLineDir = 0;
+        u->prop.radius = 0;
+        u->prop.padding = 0;
+        CopyGbk(u->prop.shapePath, sizeof(u->prop.shapePath),
+                "M 0,0 L 100,0 L 100,100 L 0,100 Z");
         break;
     }
     ClampProps(u);
@@ -2367,6 +2390,25 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 28: return P_PAGE;
         }
         break;
+    case K_SHAPE:
+        switch (idx)
+        {
+        case 0: return P_SHAPE_TYPE;
+        case 1: return P_SHAPE_FILL;
+        case 2: return P_SHAPE_STROKE;
+        case 3: return P_SHAPE_STROKE_W;
+        case 4: return P_RADIUS;
+        case 5: return P_SHAPE_PATH;
+        case 6: return P_SHAPE_OPACITY;
+        case 7: return P_SHAPE_LINE_DIR;
+        case 8: return P_GRID_ROW;
+        case 9: return P_GRID_COL;
+        case 10: return P_GRID_ROWSPAN;
+        case 11: return P_GRID_COLSPAN;
+        case 12: return P_DOCK_EDGE;
+        case 13: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2558,6 +2600,13 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TOOL_SHOWTEXT:  v->m_bool = u->prop.toolShowText ? TRUE : FALSE; return TRUE;
     case P_TOOL_ORIENT:    v->m_int = u->prop.toolOrient; return TRUE;
     case P_TOOL_SPACING:   v->m_int = u->prop.toolSpacing; return TRUE;
+    case P_SHAPE_TYPE:     v->m_int = u->prop.shapeType; return TRUE;
+    case P_SHAPE_FILL:     v->m_clr = u->prop.shapeFill; return TRUE;
+    case P_SHAPE_STROKE:   v->m_clr = u->prop.shapeStroke; return TRUE;
+    case P_SHAPE_STROKE_W: v->m_int = u->prop.shapeStrokeWidth; return TRUE;
+    case P_SHAPE_PATH:     v->m_szText = u->prop.shapePath; return TRUE;
+    case P_SHAPE_LINE_DIR: v->m_int = u->prop.shapeLineDir; return TRUE;
+    case P_SHAPE_OPACITY:  v->m_int = u->prop.shapeOpacity; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4433,6 +4482,16 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_TOOL_SHOWTEXT:  u->prop.toolShowText = v->m_bool ? 1 : 0; ival = u->prop.toolShowText; break;
     case P_TOOL_ORIENT:    u->prop.toolOrient = v->m_int ? 1 : 0; ival = u->prop.toolOrient; break;
     case P_TOOL_SPACING:   u->prop.toolSpacing = v->m_int; ival = u->prop.toolSpacing; break;
+    case P_SHAPE_TYPE:     u->prop.shapeType = v->m_int; ival = u->prop.shapeType; break;
+    case P_SHAPE_FILL:     u->prop.shapeFill = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_SHAPE_STROKE:   u->prop.shapeStroke = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_SHAPE_STROKE_W: u->prop.shapeStrokeWidth = v->m_int; ival = u->prop.shapeStrokeWidth; break;
+    case P_SHAPE_PATH:
+        text = v->m_szText;
+        CopyApiText(u->prop.shapePath, sizeof(u->prop.shapePath), text);
+        break;
+    case P_SHAPE_LINE_DIR: u->prop.shapeLineDir = v->m_int; ival = u->prop.shapeLineDir; break;
+    case P_SHAPE_OPACITY:  u->prop.shapeOpacity = v->m_int; ival = u->prop.shapeOpacity; break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -5466,6 +5525,12 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
 
             if (u->kind == K_TRAY && PointIn(hwnd, x, y))
+            {
+                FireEvent(u, 0, 0, NULL, NULL);
+                return 0;
+            }
+
+            if (u->kind == K_SHAPE && PointIn(hwnd, x, y))
             {
                 FireEvent(u, 0, 0, NULL, NULL);
                 return 0;
@@ -6646,6 +6711,12 @@ static HUNIT WINAPI Create_Toolbar(LPBYTE pAllData, INT nAllDataSize, DWORD dwSt
     return CreateUnitCommon(K_TOOLBAR, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Shape(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_SHAPE, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -6872,6 +6943,8 @@ static INT WINAPI Receiver_Tray(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 80, 24); }
 static INT WINAPI Receiver_Toolbar(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 36); }
+static INT WINAPI Receiver_Shape(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 100); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -6983,6 +7056,8 @@ PFN_INTERFACE WINAPI Interface_Tray(INT no)
 { return MakeInterface(no, Create_Tray, (PFN_INTERFACE)Receiver_Tray); }
 PFN_INTERFACE WINAPI Interface_Toolbar(INT no)
 { return MakeInterface(no, Create_Toolbar, (PFN_INTERFACE)Receiver_Toolbar); }
+PFN_INTERFACE WINAPI Interface_Shape(INT no)
+{ return MakeInterface(no, Create_Shape, (PFN_INTERFACE)Receiver_Shape); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

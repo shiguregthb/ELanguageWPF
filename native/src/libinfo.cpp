@@ -166,6 +166,11 @@ extern "C" void __cdecl Cmd_TrayPopup(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ToolbarHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ToolbarCount(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ToolbarItem(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ShapeHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ShapeFill(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ShapeSetFill(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ShapeStroke(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ShapeSetStroke(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -811,6 +816,22 @@ static UNIT_PROPERTY s_statusProps[] =
     ATTACHED_LAYOUT_PROPS
 };
 
+static char s_shapeTypePick[] = "矩形\0" "椭圆\0" "线\0" "路径\0" "\0";
+static char s_lineDirPick[] = "水平\0" "垂直\0" "斜线\0" "\0";
+static UNIT_PROPERTY s_shapeProps[] =
+{
+    FIXED_PROPS,
+    { _WT("形状"),     _WT("shapeType"),  _WT("矩形/椭圆/线/路径"), UD_PICK_INT, _PROP_OS(OS_ALL), s_shapeTypePick },
+    { _WT("填充色"),   _WT("fillColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("线条色"),   _WT("strokeColor"),NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("线宽"),     _WT("strokeWidth"),_WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),     _WT("radius"),     _WT("矩形使用"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("路径数据"), _WT("pathData"),   _WT("WPF Path mini-language，如 M 0,0 L 100,0 L 100,100 Z"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("不透明度"), _WT("opacity"),    _WT("0-100，只影响填充"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("线方向"),   _WT("lineDir"),    _WT("0=水平 1=垂直 2=斜线"), UD_PICK_INT, _PROP_OS(OS_ALL), s_lineDirPick },
+    ATTACHED_LAYOUT_PROPS
+};
+
 static char s_notifyTypePick[] = "信息\0" "成功\0" "警告\0" "错误\0" "\0";
 static UNIT_PROPERTY s_trayProps[] =
 {
@@ -1253,6 +1274,10 @@ static EVENT_INFO2 s_toolbarEvents[] =
 {
     { _WT("项目被单击"), _WT("工具栏项目被单击时触发，参数为索引和文本"), EV_IS_VER2, 2, s_listArgs, _SDT_NULL },
 };
+static EVENT_INFO2 s_shapeEvents[] =
+{
+    { _WT("被单击"), _WT("形状被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+};
 static EVENT_INFO2 s_trayEvents[] =
 {
     { _WT("被单击"),     _WT("托盘图标左键单击"), EV_IS_VER2, 0, NULL, _SDT_NULL },
@@ -1682,6 +1707,11 @@ static CMD_INFO s_cmds[] =
     { _WT("取工具栏句柄"), _WT("ToolbarHandle"), _WT("返回工具栏窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取项目数"), _WT("ToolbarCount"), _WT("返回工具栏项目数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取项目文本"), _WT("ToolbarItem"), _WT("返回指定索引的项目文本"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取形状句柄"), _WT("ShapeHandle"), _WT("返回形状窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取填充色"), _WT("ShapeFill"), _WT("返回填充色 COLORREF"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置填充色"), _WT("ShapeSetFill"), _WT("设置填充色 COLORREF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
+    { _WT("取线条色"), _WT("ShapeStroke"), _WT("返回线条色 COLORREF"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置线条色"), _WT("ShapeSetStroke"), _WT("设置线条色 COLORREF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_colorArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -1885,6 +1915,11 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ToolbarHandle,
     Cmd_ToolbarCount,
     Cmd_ToolbarItem,
+    Cmd_ShapeHandle,
+    Cmd_ShapeFill,
+    Cmd_ShapeSetFill,
+    Cmd_ShapeStroke,
+    Cmd_ShapeSetStroke,
 };
 
 static const char* const s_cmdNames[] =
@@ -2088,6 +2123,11 @@ static const char* const s_cmdNames[] =
     "Cmd_ToolbarHandle",
     "Cmd_ToolbarCount",
     "Cmd_ToolbarItem",
+    "Cmd_ShapeHandle",
+    "Cmd_ShapeFill",
+    "Cmd_ShapeSetFill",
+    "Cmd_ShapeStroke",
+    "Cmd_ShapeSetStroke",
     NULL,
 };
 
@@ -2099,6 +2139,7 @@ static INT s_statusCmdIdx[] = { 178, 179, 180, 181, 182 };
 static INT s_notifyCmdIdx[] = { 183, 184, 185, 186, 187, 188 };
 static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
+static INT s_shapeCmdIdx[] = { 199, 200, 201, 202, 203 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2509,6 +2550,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         1, s_toolbarEvents,
         37, s_toolbarProps,
         Interface_Toolbar,
+        0, NULL,
+    },
+    {
+        _WT("WPF形状"), _WT("WpfShape"), _WT("矩形/椭圆/线/路径，填充/线条/圆角"),
+        5, s_shapeCmdIdx, LDT_WIN_UNIT, 1047,
+        1, s_shapeEvents,
+        22, s_shapeProps,
+        Interface_Shape,
         0, NULL,
     },
 };

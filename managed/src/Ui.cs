@@ -727,6 +727,7 @@ namespace ELanguageWPF
                 case Const.K_STATUS: el = WithEffect(BuildStatusBar(c), c); break;
                 case Const.K_NOTIFY: el = WithEffect(BuildNotify(c), c); break;
                 case Const.K_TOOLBAR: el = WithEffect(BuildToolbar(c), c); break;
+                case Const.K_SHAPE: el = WithEffect(BuildShape(c), c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -3425,6 +3426,84 @@ namespace ELanguageWPF
                     Raise(c.Id, Const.EV_CLICK, 0, "");
                 };
             }
+            return root;
+        }
+
+        private static FrameworkElement BuildShape(Comp c)
+        {
+            Color fill = ColorOf(c.Prop.ShapeFill);
+            Color stroke = ColorOf(c.Prop.ShapeStroke);
+            double opacity = Math.Max(0, Math.Min(100, c.Prop.ShapeOpacity)) / 100.0;
+            Brush fillBrush = opacity <= 0
+                ? Brushes.Transparent
+                : new SolidColorBrush(Color.FromArgb((byte)(255 * opacity), fill.R, fill.G, fill.B));
+            Brush strokeBrush = new SolidColorBrush(stroke);
+            double strokeWidth = U(c, Math.Max(0, c.Prop.ShapeStrokeWidth));
+
+            System.Windows.Shapes.Shape shape;
+            if (c.Prop.ShapeType == 1)
+            {
+                shape = new System.Windows.Shapes.Ellipse();
+            }
+            else if (c.Prop.ShapeType == 2)
+            {
+                System.Windows.Shapes.Line line = new System.Windows.Shapes.Line();
+                line.X1 = 0;
+                line.Y1 = 0;
+                if (c.Prop.ShapeLineDir == 1)
+                {
+                    line.X2 = 0;
+                    line.Y2 = 1;
+                }
+                else if (c.Prop.ShapeLineDir == 2)
+                {
+                    line.X2 = 1;
+                    line.Y2 = 1;
+                }
+                else
+                {
+                    line.X2 = 1;
+                    line.Y2 = 0;
+                }
+                line.Stretch = Stretch.Fill;
+                shape = line;
+            }
+            else if (c.Prop.ShapeType == 3)
+            {
+                System.Windows.Shapes.Path path = new System.Windows.Shapes.Path();
+                string data = Text.FromBytes(c.Prop.ShapePath);
+                try
+                {
+                    path.Data = string.IsNullOrEmpty(data) ? null : Geometry.Parse(data);
+                }
+                catch
+                {
+                    path.Data = new RectangleGeometry(new Rect(0, 0, 1, 1));
+                }
+                path.Stretch = Stretch.Fill;
+                shape = path;
+            }
+            else
+            {
+                System.Windows.Shapes.Rectangle rect = new System.Windows.Shapes.Rectangle();
+                rect.RadiusX = U(c, Math.Max(0, c.Prop.Radius));
+                rect.RadiusY = rect.RadiusX;
+                shape = rect;
+            }
+
+            shape.Fill = c.Prop.ShapeType == 2 ? Brushes.Transparent : fillBrush;
+            shape.Stroke = strokeWidth > 0 ? strokeBrush : Brushes.Transparent;
+            shape.StrokeThickness = strokeWidth;
+            shape.Stretch = c.Prop.ShapeType == 2 || c.Prop.ShapeType == 3
+                ? Stretch.Fill : Stretch.Fill;
+            shape.Cursor = Cursors.Hand;
+
+            Grid root = new Grid();
+            root.Children.Add(shape);
+            root.MouseLeftButtonUp += delegate
+            {
+                Raise(c.Id, Const.EV_CLICK, 0, "");
+            };
             return root;
         }
 
@@ -6202,6 +6281,13 @@ namespace ELanguageWPF
                 case Const.P_TOOL_SHOWTEXT:  c.Prop.ToolShowText = cmd.IntValue; break;
                 case Const.P_TOOL_ORIENT:    c.Prop.ToolOrient = cmd.IntValue; break;
                 case Const.P_TOOL_SPACING:   c.Prop.ToolSpacing = cmd.IntValue; break;
+                case Const.P_SHAPE_TYPE:     c.Prop.ShapeType = cmd.IntValue; break;
+                case Const.P_SHAPE_FILL:     c.Prop.ShapeFill = (uint)cmd.IntValue; break;
+                case Const.P_SHAPE_STROKE:   c.Prop.ShapeStroke = (uint)cmd.IntValue; break;
+                case Const.P_SHAPE_STROKE_W: c.Prop.ShapeStrokeWidth = cmd.IntValue; break;
+                case Const.P_SHAPE_PATH:     CopyString(ref c.Prop.ShapePath, text); break;
+                case Const.P_SHAPE_OPACITY:  c.Prop.ShapeOpacity = cmd.IntValue; break;
+                case Const.P_SHAPE_LINE_DIR: c.Prop.ShapeLineDir = cmd.IntValue; break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;

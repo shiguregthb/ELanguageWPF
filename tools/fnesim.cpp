@@ -1188,6 +1188,8 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         if (index == 43 && (idx == 2 || idx == 5)) continue;
         // 工具栏方向是 0/1 枚举，42 会被钳到 1。
         if (index == 45 && idx == 3) continue;
+        // 形状类型/线方向是 0-3 / 0-2 枚举，42 会被钳位。
+        if (index == 46 && (idx == 0 || idx == 7)) continue;
         customCount++;
         UNIT_PROPERTY_VALUE v;
         ZeroMemory(&v, sizeof(v));
