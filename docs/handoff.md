@@ -282,7 +282,9 @@ E01/E02/E04 已完成，M4 还剩 E03/E05/E06/E07：
 ## 6. 最近提交
 
 ```text
+6597ff5 feat: WPF网页支持从本地文件替换资源（@文件，build 196）
 2601727 fix: WPF网页圆角裁剪与初始化修复（build 195）
+f48a988 docs: build 195 交接与术语澄清
 17c7d23 feat: E04 WPF网页（WebView2/F12/抓包改包，build 192）
 9ca4765 feat: E01 WPF媒体播放器（Alpha MOV/导出帧，build 191）
 c458ac5 feat: E02 WPF形状（build 190）
