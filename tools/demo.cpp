@@ -268,6 +268,7 @@ int main(int argc, char** argv)
     BOOL toolbarMode = (lstrcmpA(mode, "toolbar") == 0);
     BOOL shapeMode = (lstrcmpA(mode, "shape") == 0);
     BOOL mediaMode = (lstrcmpA(mode, "media") == 0);
+    BOOL webMode = (lstrcmpA(mode, "web") == 0);
     BOOL aeroMode = (lstrcmpA(mode, "aero") == 0);
     BOOL aero100Mode = (lstrcmpA(mode, "aero100") == 0);
     BOOL aeroBorderMode = (lstrcmpA(mode, "aeroborder") == 0);
@@ -1900,6 +1901,10 @@ int main(int argc, char** argv)
         {
             Make(47, host, 60, 70, 420, 280, 112, design);  // 媒体播放器
         }
+        else if (webMode)
+        {
+            Make(48, host, 60, 70, 480, 300, 113, design);  // 网页
+        }
         else if (contextMode)
         {
             Make(2, host, 120, 180, 180, 48, 104, design);  // 右键目标按钮
@@ -2015,6 +2020,16 @@ int main(int argc, char** argv)
         SetBoolProp(47, g_units[1], 5, TRUE);    // 显示控件
         SetBoolProp(47, g_units[1], 12, TRUE);   // 透明背景
         SetIntProp(47, g_units[1], 7, 0);        // 适应
+    }
+
+    if (webMode && !design && g_unitCount >= 2)
+    {
+        const char* url = getenv("ELWP_WEB_URL");
+        if (url == NULL || url[0] == 0) url = "https://example.com";
+        SetTextProp(48, g_units[1], 0, url);
+        SetBoolProp(48, g_units[1], 1, TRUE);   // 开发者工具
+        SetBoolProp(48, g_units[1], 3, TRUE);   // 抓包
+        SetTextProp(48, g_units[1], 4, "*");    // 过滤
     }
 
     if (contextMode && !design && g_unitCount >= 3)
@@ -2268,7 +2283,7 @@ int main(int argc, char** argv)
         printf("paste pump done\n");
     }
 
-    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode && !toolbarMode && !shapeMode && !mediaMode)
+    if (!design && !nativeOnly && !layoutMode && !layout2Mode && !alignMode && !borderMode && !scrollMode && !extraMode && !labelMode && !editMode && !frostMode && !pwdMode && !richMode && !checkMode && !radioMode && !richPasteMode && !richRtfMode && !richCmdMode && !toggleMode && !comboMode && !numberMode && !sliderMode && !progressMode && !imageBoxMode && !linkMode && !tipMode && !sepMode && !dateMode && !calendarMode && !colorPickMode && !utf8Mode && !loadingMode && !listMode && !viewMode && !tableMode && !treeMode && !dataMode && !bindMode && !dialogMode && !menuOpenMode && !contextMode && !statusMode && !notifyMode && !toolbarMode && !shapeMode && !mediaMode && !webMode)
     {
         // 自动点按钮与菜单，验证事件链
         SetCursorPos(263, 360);
@@ -2394,11 +2409,13 @@ int main(int argc, char** argv)
                        toolbarMode ? "demo-toolbar.bmp" :
                        shapeMode ? "demo-shape.bmp" :
                        mediaMode ? "demo-media.bmp" :
+                       webMode ? "demo-web.bmp" :
                        contextMode ? "demo-context.bmp" :
                        menuOpenMode ? "demo-menuopen.bmp" :
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";
     lstrcatA(path, file);
     if (mediaMode) Pump(1800);   // 等 WPF 窗口/首帧就绪
+    if (webMode) Pump(2500);     // 等 WebView2 初始化/导航
     if (SaveWindowBmp(host, path))
         printf("screenshot: %s\n", path);
     else
@@ -2418,6 +2435,19 @@ int main(int argc, char** argv)
         printf("media export png: %s\n",
                GetFileAttributesA("build\\tools\\media\\export-current.png") != INVALID_FILE_ATTRIBUTES
                ? "ok" : "missing");
+    }
+
+    if (webMode && !design && g_unitCount >= 2)
+    {
+        MDATA_INF wa[2];
+        MDATA_INF wr;
+        ZeroMemory(wa, sizeof(wa));
+        wa[0].m_unit.m_dwFormID = 1;
+        wa[0].m_unit.m_dwUnitID = 113;
+        wa[1].m_pText = (LPTSTR)"build\\tools\\web-capture.jsonl";
+        ZeroMemory(&wr, sizeof(wr));
+        g_lib->m_pCmdsFunc[229](&wr, 2, wa);   // 导出抓包
+        printf("web capture exported\n");
     }
 
     if (bindMode && !design && g_unitCount >= 5)

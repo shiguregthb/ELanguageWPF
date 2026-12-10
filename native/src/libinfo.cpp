@@ -185,6 +185,20 @@ extern "C" void __cdecl Cmd_MediaFrames(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaExportCurrent(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaExportFrame(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaSetVolume(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebNavigate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebBack(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebForward(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebReload(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebStop(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebDevTools(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebExecute(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebContinue(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebRedirect(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebFulfill(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebExport(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebClear(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebFilter(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfInfo(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfWarning(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WpfError(PMDATA_INF, INT, PMDATA_INF);
@@ -867,6 +881,20 @@ static UNIT_PROPERTY s_mediaProps[] =
     ATTACHED_LAYOUT_PROPS
 };
 
+static UNIT_PROPERTY s_webProps[] =
+{
+    FIXED_PROPS,
+    { _WT("网址"),       _WT("url"),       _WT("初始地址"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("开发者工具"), _WT("devTools"),  _WT("允许 F12 / 打开 DevTools"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("用户数据目录"), _WT("userDataFolder"), _WT("空=默认"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("抓包"),       _WT("capture"),   _WT("记录请求/响应"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("过滤"),       _WT("filter"),    _WT("URL 通配符，分号分隔；空=全部"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("重定向"),     _WT("redirect"),  _WT("原URL|新URL，一行一个"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("拦截"),       _WT("intercept"), _WT("暂停请求，等事件回调再放行/改包"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("注入脚本"),   _WT("inject"),    _WT("页面创建时执行"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
 static char s_notifyTypePick[] = "信息\0" "成功\0" "警告\0" "错误\0" "\0";
 static UNIT_PROPERTY s_trayProps[] =
 {
@@ -1322,6 +1350,18 @@ static EVENT_ARG_INFO2 s_mediaErrArgs[] =
 {
     { _WT("错误"), _WT("错误信息"), 0, SDT_TEXT },
 };
+static EVENT_ARG_INFO2 s_webTextArgs[] =
+{
+    { _WT("文本"), _WT("URL/JSON/消息"), 0, SDT_TEXT },
+};
+static EVENT_INFO2 s_webEvents[] =
+{
+    { _WT("导航完成"), _WT("参数为 URL"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+    { _WT("网络请求"), _WT("参数为请求 JSON（含 id/url/method）"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+    { _WT("网络响应"), _WT("参数为响应 JSON（含 id/status/headers）"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+    { _WT("控制台"),   _WT("参数为控制台文本"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+    { _WT("错误"),     _WT("参数为错误文本"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+};
 static EVENT_INFO2 s_mediaEvents[] =
 {
     { _WT("打开完成"), _WT("参数为总毫秒/总帧数"), EV_IS_VER2, 2, s_mediaPosArgs, _SDT_NULL },
@@ -1487,6 +1527,18 @@ static ARG_INFO s_textIntArg[] =
 {
     { _WT("文本"), _WT("文件路径/文本"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("整数"), _WT("帧号/数值"), 0, 0, SDT_INT, 0, 0 },
+};
+static ARG_INFO s_webFulfillArgs[] =
+{
+    { _WT("请求ID"), _WT("抓包事件返回的 id"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("状态码"), _WT("如 200"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("响应头"), _WT("每行 Key: Value"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("响应体"), _WT("文本；建议 <400 字节"), 0, 0, SDT_TEXT, 0, 0 },
+};
+static ARG_INFO s_webRedirectArgs[] =
+{
+    { _WT("请求ID"), _WT("抓包事件返回的 id"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("新URL"), _WT("重定向目标"), 0, 0, SDT_TEXT, 0, 0 },
 };
 static ARG_INFO s_indexTextArgs[] =
 {
@@ -1782,6 +1834,20 @@ static CMD_INFO s_cmds[] =
     { _WT("导出当前帧"), _WT("MediaExportCurrent"), _WT("保存为 PNG（保留 Alpha）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("导出帧"), _WT("MediaExportFrame"), _WT("路径, 帧号"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_textIntArg },
     { _WT("置音量"), _WT("MediaSetVolume"), _WT("0-100"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_indexArg },
+    { _WT("取网页句柄"), _WT("WebHandle"), _WT("返回网页窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("导航"), _WT("WebNavigate"), _WT("打开 URL"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("后退"), _WT("WebBack"), NULL, -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("前进"), _WT("WebForward"), NULL, -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("刷新"), _WT("WebReload"), NULL, -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("停止加载"), _WT("WebStop"), NULL, -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("打开开发者工具"), _WT("WebDevTools"), _WT("F12 DevTools"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("执行脚本"), _WT("WebExecute"), _WT("在页面执行 JS"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("继续请求"), _WT("WebContinue"), _WT("放行被拦截请求"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("重定向请求"), _WT("WebRedirect"), _WT("请求ID, 新URL"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_webRedirectArgs },
+    { _WT("伪造响应"), _WT("WebFulfill"), _WT("请求ID, 状态码, 响应头, 响应体"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 4, s_webFulfillArgs },
+    { _WT("导出抓包"), _WT("WebExport"), _WT("保存为 JSONL/文本"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("清空抓包"), _WT("WebClear"), NULL, -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置过滤"), _WT("WebFilter"), _WT("URL 通配符，分号分隔"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 };
 
 static PFN_EXECUTE_CMD s_cmdFuncs[] =
@@ -2004,6 +2070,20 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_MediaExportCurrent,
     Cmd_MediaExportFrame,
     Cmd_MediaSetVolume,
+    Cmd_WebHandle,
+    Cmd_WebNavigate,
+    Cmd_WebBack,
+    Cmd_WebForward,
+    Cmd_WebReload,
+    Cmd_WebStop,
+    Cmd_WebDevTools,
+    Cmd_WebExecute,
+    Cmd_WebContinue,
+    Cmd_WebRedirect,
+    Cmd_WebFulfill,
+    Cmd_WebExport,
+    Cmd_WebClear,
+    Cmd_WebFilter,
 };
 
 static const char* const s_cmdNames[] =
@@ -2226,6 +2306,20 @@ static const char* const s_cmdNames[] =
     "Cmd_MediaExportCurrent",
     "Cmd_MediaExportFrame",
     "Cmd_MediaSetVolume",
+    "Cmd_WebHandle",
+    "Cmd_WebNavigate",
+    "Cmd_WebBack",
+    "Cmd_WebForward",
+    "Cmd_WebReload",
+    "Cmd_WebStop",
+    "Cmd_WebDevTools",
+    "Cmd_WebExecute",
+    "Cmd_WebContinue",
+    "Cmd_WebRedirect",
+    "Cmd_WebFulfill",
+    "Cmd_WebExport",
+    "Cmd_WebClear",
+    "Cmd_WebFilter",
     NULL,
 };
 
@@ -2239,6 +2333,7 @@ static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
 static INT s_shapeCmdIdx[] = { 199, 200, 201, 202, 203 };
 static INT s_mediaCmdIdx[] = { 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
+static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2665,6 +2760,14 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         4, s_mediaEvents,
         27, s_mediaProps,
         Interface_Media,
+        0, NULL,
+    },
+    {
+        _WT("WPF网页"), _WT("WpfWeb"), _WT("WebView2 浏览器：F12、抓包/过滤/改包/重定向"),
+        14, s_webCmdIdx, LDT_WIN_UNIT, 1049,
+        5, s_webEvents,
+        22, s_webProps,
+        Interface_Web,
         0, NULL,
     },
 };

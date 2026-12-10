@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 48
+#define ELWP_BLOB_VERSION 49
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        191
+#define ELWP_BUILD        192
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -79,7 +79,8 @@ enum ELWP_KIND
     K_TRAY = 44,
     K_TOOLBAR = 45,
     K_SHAPE = 46,
-    K_MEDIA = 47
+    K_MEDIA = 47,
+    K_WEB = 48
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -338,7 +339,16 @@ enum ELWP_PROP
     P_MEDIA_FRAME       = 230,
     P_MEDIA_DURATION    = 231,
     P_MEDIA_FRAMES      = 232,
-    P_MEDIA_TRANSPARENT = 233
+    P_MEDIA_TRANSPARENT = 233,
+    // v49：网页浏览（E04）
+    P_WEB_URL           = 234,
+    P_WEB_DEVTOOLS      = 235,
+    P_WEB_USERDATA      = 236,
+    P_WEB_CAPTURE       = 237,
+    P_WEB_FILTER        = 238,
+    P_WEB_REDIRECT      = 239,
+    P_WEB_INTERCEPT     = 240,
+    P_WEB_INJECT        = 241
 };
 
 enum ELWP_EFFECT
@@ -650,6 +660,16 @@ struct UnitBlob
     INT      mediaDuration;     // 总毫秒（缓存）
     INT      mediaFrames;       // 总帧数（缓存）
     INT      mediaTransparent;  // 透明背景
+
+    // ---- v49：网页浏览（E04） ----
+    char     webUrl[2048];
+    INT      webDevTools;
+    char     webUserData[520];
+    INT      webCapture;
+    char     webFilter[1024];
+    char     webRedirect[2048];
+    INT      webIntercept;
+    char     webInject[4096];
 };
 #pragma pack(pop)
 
@@ -805,7 +825,12 @@ enum ELWP_EVENT_ID
     EV_MEDIA_POS  = 12, // 播放位置（arg=毫秒，文本=帧号）
     EV_MEDIA_OPEN = 13, // 打开完成（arg=总毫秒，文本=总帧数）
     EV_MEDIA_END  = 14, // 播放完成
-    EV_MEDIA_ERR  = 15  // 播放错误（文本=错误信息）
+    EV_MEDIA_ERR  = 15, // 播放错误（文本=错误信息）
+    EV_WEB_NAV    = 16, // 导航完成（文本=URL）
+    EV_WEB_REQ    = 17, // 网络请求（文本=JSON）
+    EV_WEB_RESP   = 18, // 网络响应（文本=JSON）
+    EV_WEB_CONSOLE= 19, // 控制台（文本）
+    EV_WEB_ERROR  = 20  // 错误（文本）
 };
 
 #pragma pack(push, 1)
@@ -956,4 +981,5 @@ PFN_INTERFACE WINAPI Interface_Tray(INT no);
 PFN_INTERFACE WINAPI Interface_Toolbar(INT no);
 PFN_INTERFACE WINAPI Interface_Shape(INT no);
 PFN_INTERFACE WINAPI Interface_Media(INT no);
+PFN_INTERFACE WINAPI Interface_Web(INT no);
 

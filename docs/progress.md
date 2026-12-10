@@ -1,3 +1,12 @@
+## 2026-12-10 · build 192：E04 WPF网页（WebView2）
+
+- 新类型 `WPF网页`（kind 48），22 属性、5 事件、14 命令，图标 1049；
+- WebView2 Core/Wpf/x86 Loader 1.0.2088.41 引入 `managed\lib` 并随库安装；
+- F12 DevTools、Network 抓包/过滤、Fetch 拦截/继续/重定向/伪造响应、导出 JSONL；
+- 属性块 **v49**，49 类型 / 232 命令；
+- `fnetest` 49/232、`fnesim` type[48] 属性往返、`smoke` PASS；
+- 限制：当前受限桌面 WebView2 控制器 `CreateCoreWebView2ControllerAsync` 返回 E_UNEXPECTED，需交互桌面复测。
+
 ## 2026-12-10 · build 191：E01 WPF媒体播放器
 
 - 新类型 `WPF媒体播放器`（kind 47），27 属性、4 事件、14 命令，图标 1048；

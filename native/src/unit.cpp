@@ -709,6 +709,14 @@ static void ClampProps(CUnit* u)
     if (u->prop.mediaFrame < 0) u->prop.mediaFrame = 0;
     if (u->prop.mediaDuration < 0) u->prop.mediaDuration = 0;
     if (u->prop.mediaFrames < 0) u->prop.mediaFrames = 0;
+    u->prop.webDevTools = u->prop.webDevTools ? 1 : 0;
+    u->prop.webCapture = u->prop.webCapture ? 1 : 0;
+    u->prop.webIntercept = u->prop.webIntercept ? 1 : 0;
+    ClampText(u->prop.webUrl, sizeof(u->prop.webUrl));
+    ClampText(u->prop.webUserData, sizeof(u->prop.webUserData));
+    ClampText(u->prop.webFilter, sizeof(u->prop.webFilter));
+    ClampText(u->prop.webRedirect, sizeof(u->prop.webRedirect));
+    ClampText(u->prop.webInject, sizeof(u->prop.webInject));
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -1288,6 +1296,17 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.mediaTransparent = 0;
         u->prop.bg = RGB(0, 0, 0);
         CopyGbk(u->prop.mediaFile, sizeof(u->prop.mediaFile), "");
+        break;
+    case K_WEB:
+        u->prop.webDevTools = 1;
+        u->prop.webCapture = 0;
+        u->prop.webIntercept = 0;
+        CopyGbk(u->prop.webUrl, sizeof(u->prop.webUrl), "");
+        CopyGbk(u->prop.webFilter, sizeof(u->prop.webFilter), "*");
+        CopyGbk(u->prop.webRedirect, sizeof(u->prop.webRedirect), "");
+        CopyGbk(u->prop.webUserData, sizeof(u->prop.webUserData), "");
+        CopyGbk(u->prop.webInject, sizeof(u->prop.webInject), "");
+        u->prop.bg = RGB(255, 255, 255);
         break;
     }
     ClampProps(u);
@@ -2460,6 +2479,25 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 18: return P_PAGE;
         }
         break;
+    case K_WEB:
+        switch (idx)
+        {
+        case 0: return P_WEB_URL;
+        case 1: return P_WEB_DEVTOOLS;
+        case 2: return P_WEB_USERDATA;
+        case 3: return P_WEB_CAPTURE;
+        case 4: return P_WEB_FILTER;
+        case 5: return P_WEB_REDIRECT;
+        case 6: return P_WEB_INTERCEPT;
+        case 7: return P_WEB_INJECT;
+        case 8: return P_GRID_ROW;
+        case 9: return P_GRID_COL;
+        case 10: return P_GRID_ROWSPAN;
+        case 11: return P_GRID_COLSPAN;
+        case 12: return P_DOCK_EDGE;
+        case 13: return P_PAGE;
+        }
+        break;
     case K_POPUP:
         switch (idx)
         {
@@ -2671,6 +2709,14 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MEDIA_DURATION:    v->m_int = u->prop.mediaDuration; return TRUE;
     case P_MEDIA_FRAMES:      v->m_int = u->prop.mediaFrames; return TRUE;
     case P_MEDIA_TRANSPARENT: v->m_bool = u->prop.mediaTransparent ? TRUE : FALSE; return TRUE;
+    case P_WEB_URL:        v->m_szText = u->prop.webUrl; return TRUE;
+    case P_WEB_DEVTOOLS:   v->m_bool = u->prop.webDevTools ? TRUE : FALSE; return TRUE;
+    case P_WEB_USERDATA:   v->m_szText = u->prop.webUserData; return TRUE;
+    case P_WEB_CAPTURE:    v->m_bool = u->prop.webCapture ? TRUE : FALSE; return TRUE;
+    case P_WEB_FILTER:     v->m_szText = u->prop.webFilter; return TRUE;
+    case P_WEB_REDIRECT:   v->m_szText = u->prop.webRedirect; return TRUE;
+    case P_WEB_INTERCEPT:  v->m_bool = u->prop.webIntercept ? TRUE : FALSE; return TRUE;
+    case P_WEB_INJECT:     v->m_szText = u->prop.webInject; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
     case P_LIST_MULTI:     v->m_int = u->prop.listMulti; return TRUE;
@@ -4579,6 +4625,31 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MEDIA_DURATION: u->prop.mediaDuration = v->m_int; ival = u->prop.mediaDuration; break;
     case P_MEDIA_FRAMES:   u->prop.mediaFrames = v->m_int; ival = u->prop.mediaFrames; break;
     case P_MEDIA_TRANSPARENT: u->prop.mediaTransparent = v->m_bool ? 1 : 0; ival = u->prop.mediaTransparent; break;
+    case P_WEB_URL:
+        text = v->m_szText;
+        CopyApiText(u->prop.webUrl, sizeof(u->prop.webUrl), text);
+        if (u->bridgeId) BridgeSet(u, 1000, 0, u->prop.webUrl);
+        break;
+    case P_WEB_DEVTOOLS:  u->prop.webDevTools = v->m_bool ? 1 : 0; ival = u->prop.webDevTools; break;
+    case P_WEB_USERDATA:
+        text = v->m_szText;
+        CopyApiText(u->prop.webUserData, sizeof(u->prop.webUserData), text);
+        break;
+    case P_WEB_CAPTURE:   u->prop.webCapture = v->m_bool ? 1 : 0; ival = u->prop.webCapture; break;
+    case P_WEB_FILTER:
+        text = v->m_szText;
+        CopyApiText(u->prop.webFilter, sizeof(u->prop.webFilter), text);
+        break;
+    case P_WEB_REDIRECT:
+        text = v->m_szText;
+        CopyApiText(u->prop.webRedirect, sizeof(u->prop.webRedirect), text);
+        break;
+    case P_WEB_INTERCEPT: u->prop.webIntercept = v->m_bool ? 1 : 0; ival = u->prop.webIntercept; break;
+    case P_WEB_INJECT:
+        text = v->m_szText;
+        CopyApiText(u->prop.webInject, sizeof(u->prop.webInject), text);
+        if (u->bridgeId) BridgeSet(u, 1008, 0, u->prop.webInject);
+        break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -5220,6 +5291,21 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
     case EV_MEDIA_ERR:
         if (u->kind == K_MEDIA)
             FireEvent(u, 3, 0, NULL, p->text);
+        break;
+    case EV_WEB_NAV:
+        if (u->kind == K_WEB) FireEvent(u, 0, 0, NULL, p->text);
+        break;
+    case EV_WEB_REQ:
+        if (u->kind == K_WEB) FireEvent(u, 1, 0, NULL, p->text);
+        break;
+    case EV_WEB_RESP:
+        if (u->kind == K_WEB) FireEvent(u, 2, 0, NULL, p->text);
+        break;
+    case EV_WEB_CONSOLE:
+        if (u->kind == K_WEB) FireEvent(u, 3, 0, NULL, p->text);
+        break;
+    case EV_WEB_ERROR:
+        if (u->kind == K_WEB) FireEvent(u, 4, 0, NULL, p->text);
         break;
     }
 }
@@ -6836,6 +6922,12 @@ static HUNIT WINAPI Create_Media(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyl
     return CreateUnitCommon(K_MEDIA, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Web(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_WEB, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -7066,6 +7158,8 @@ static INT WINAPI Receiver_Shape(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 100); }
 static INT WINAPI Receiver_Media(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 240); }
+static INT WINAPI Receiver_Web(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 640, 480); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -7181,6 +7275,8 @@ PFN_INTERFACE WINAPI Interface_Shape(INT no)
 { return MakeInterface(no, Create_Shape, (PFN_INTERFACE)Receiver_Shape); }
 PFN_INTERFACE WINAPI Interface_Media(INT no)
 { return MakeInterface(no, Create_Media, (PFN_INTERFACE)Receiver_Media); }
+PFN_INTERFACE WINAPI Interface_Web(INT no)
+{ return MakeInterface(no, Create_Web, (PFN_INTERFACE)Receiver_Web); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

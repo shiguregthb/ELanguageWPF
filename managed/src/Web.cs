@@ -1,0 +1,401 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace ELanguageWPF
+{
+    // E04 WebView2：F12、Network 抓包、Fetch 拦截/改包/重定向。
+    internal static class Web
+    {
+        internal static FrameworkElement Build(Ui.Comp c)
+        {
+            Border root = new Border();
+            root.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+            root.ClipToBounds = true;
+
+            WebView2 view = new WebView2();
+            root.Child = view;
+            c.WebView = view;
+            c.WebLog = new List<string>();
+            c.WebReceivers = new List<object>();
+            c.WebFilter = Text.FromBytes(c.Prop.WebFilter);
+            c.WebRedirect = Text.FromBytes(c.Prop.WebRedirect);
+            c.WebIntercept = c.Prop.WebIntercept != 0;
+
+            view.CoreWebView2InitializationCompleted += delegate(object s, CoreWebView2InitializationCompletedEventArgs e)
+            {
+                if (!e.IsSuccess)
+                {
+                    Bridge.Log("web init failed: " + e.InitializationException);
+                    Raise(c, Const.EV_WEB_ERROR, e.InitializationException != null
+                        ? e.InitializationException.Message : "WebView2 初始化失败");
+                    return;
+                }
+                Init(c);
+            };
+
+            string startupUrl = Text.FromBytes(c.Prop.WebUrl);
+            view.Loaded += delegate
+            {
+                try
+                {
+                    string userData = Text.FromBytes(c.Prop.WebUserData);
+                    if (string.IsNullOrEmpty(userData))
+                        userData = Path.Combine(Path.GetTempPath(), "ELanguageWPF.WebView2");
+                    view.CreationProperties = new CoreWebView2CreationProperties();
+                    view.CreationProperties.UserDataFolder = userData;
+                    view.CreationProperties.AdditionalBrowserArguments = "--disable-gpu";
+                    view.EnsureCoreWebView2Async(null);
+                    if (!string.IsNullOrEmpty(startupUrl))
+                        view.Source = new Uri(startupUrl);
+                }
+                catch (Exception ex)
+                {
+                    Bridge.Log("web ensure: " + ex);
+                    Raise(c, Const.EV_WEB_ERROR, ex.Message);
+                }
+            };
+            return root;
+        }
+
+        internal static void Command(Ui.Comp c, int id, int value, string text)
+        {
+            CoreWebView2 core = Core(c);
+            switch (id)
+            {
+                case 1000: Navigate(c, text); break;
+                case 1001: if (core != null && core.CanGoBack) core.GoBack(); break;
+                case 1002: if (core != null && core.CanGoForward) core.GoForward(); break;
+                case 1003: if (core != null) core.Reload(); break;
+                case 1004: if (core != null) core.Stop(); break;
+                case 1005: if (core != null) core.OpenDevToolsWindow(); break;
+                case 1006: Execute(c, text); break;
+                case 1010: Continue(c, text); break;
+                case 1011: Redirect(c, text); break;
+                case 1012: Fulfill(c, text); break;
+                case 1013: Export(c, text); break;
+                case 1014: if (c.WebLog != null) c.WebLog.Clear(); break;
+                case 1015: c.WebFilter = text; c.Prop.WebFilter = ToBytes(text); Apply(c); break;
+            }
+        }
+
+        internal static void Navigate(Ui.Comp c, string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            try
+            {
+                CoreWebView2 core = Core(c);
+                if (core != null) core.Navigate(url);
+                else if (c.WebView != null) c.WebView.Source = new Uri(url);
+            }
+            catch (Exception ex) { Raise(c, Const.EV_WEB_ERROR, ex.Message); }
+        }
+
+        internal static void Apply(Ui.Comp c)
+        {
+            c.WebFilter = Text.FromBytes(c.Prop.WebFilter);
+            c.WebRedirect = Text.FromBytes(c.Prop.WebRedirect);
+            c.WebIntercept = c.Prop.WebIntercept != 0;
+            CoreWebView2 core = Core(c);
+            if (core == null) return;
+            try
+            {
+                core.Settings.AreDevToolsEnabled = c.Prop.WebDevTools != 0;
+                core.Settings.AreDefaultContextMenusEnabled = true;
+                core.Settings.IsStatusBarEnabled = false;
+            }
+            catch { }
+            FetchMode(c);
+        }
+
+        internal static void Inject(Ui.Comp c, string script)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null || string.IsNullOrEmpty(script)) return;
+            try { core.AddScriptToExecuteOnDocumentCreatedAsync(script); } catch { }
+        }
+
+        internal static void Destroy(Ui.Comp c)
+        {
+            try { if (c.WebView != null) c.WebView.Dispose(); } catch { }
+            c.WebView = null;
+            c.WebReady = false;
+        }
+
+        private static void Init(Ui.Comp c)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null) return;
+            c.WebReady = true;
+            Apply(c);
+
+            core.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                string uri = "";
+                try { uri = core.Source; } catch { }
+                if (e.IsSuccess) Raise(c, Const.EV_WEB_NAV, uri);
+                else Raise(c, Const.EV_WEB_ERROR, "导航失败: " + e.WebErrorStatus);
+            };
+            core.ProcessFailed += delegate(object s, CoreWebView2ProcessFailedEventArgs e)
+            {
+                Raise(c, Const.EV_WEB_ERROR, "WebView2 进程失败: " + e.ProcessFailedKind);
+            };
+
+            Call(c, "Network.enable", "{}");
+            Subscribe(c, "Network.requestWillBeSent", OnRequest);
+            Subscribe(c, "Network.responseReceived", OnResponse);
+            Subscribe(c, "Fetch.requestPaused", OnPaused);
+            FetchMode(c);
+
+            string inject = Text.FromBytes(c.Prop.WebInject);
+            if (!string.IsNullOrEmpty(inject))
+                Inject(c, inject);
+        }
+
+        private static void Subscribe(Ui.Comp c, string name, Action<Ui.Comp, string> handler)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null) return;
+            try
+            {
+                CoreWebView2DevToolsProtocolEventReceiver r = core.GetDevToolsProtocolEventReceiver(name);
+                r.DevToolsProtocolEventReceived += delegate(object s, CoreWebView2DevToolsProtocolEventReceivedEventArgs e)
+                {
+                    handler(c, e.ParameterObjectAsJson);
+                };
+                c.WebReceivers.Add(r);
+            }
+            catch { }
+        }
+
+        private static void FetchMode(Ui.Comp c)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null) return;
+            bool need = c.WebIntercept || !string.IsNullOrEmpty(c.WebRedirect);
+            try
+            {
+                if (need)
+                    Call(c, "Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\",\"requestStage\":\"Request\"}]}");
+                else
+                    Call(c, "Fetch.disable", "{}");
+            }
+            catch { }
+        }
+
+        private static void OnRequest(Ui.Comp c, string json)
+        {
+            if (c.Prop.WebCapture == 0 && !c.WebIntercept) return;
+            string id = Json(json, "requestId");
+            string url = Json(json, "url");
+            string method = Json(json, "method");
+            string line = "{\"type\":\"request\",\"id\":\"" + Esc(id) + "\",\"url\":\"" + Esc(url) +
+                          "\",\"method\":\"" + Esc(method) + "\"}";
+            AddLog(c, line);
+            if (c.Prop.WebCapture != 0 && MatchFilter(c.WebFilter, url))
+                Raise(c, Const.EV_WEB_REQ, line);
+        }
+
+        private static void OnResponse(Ui.Comp c, string json)
+        {
+            if (c.Prop.WebCapture == 0) return;
+            string id = Json(json, "requestId");
+            string url = Json(json, "url");
+            string status = JsonNumber(json, "status");
+            string line = "{\"type\":\"response\",\"id\":\"" + Esc(id) + "\",\"url\":\"" + Esc(url) +
+                          "\",\"status\":" + (string.IsNullOrEmpty(status) ? "0" : status) + "}";
+            AddLog(c, line);
+            if (MatchFilter(c.WebFilter, url))
+                Raise(c, Const.EV_WEB_RESP, line);
+        }
+
+        private static void OnPaused(Ui.Comp c, string json)
+        {
+            string id = Json(json, "requestId");
+            string url = Json(json, "url");
+            string method = Json(json, "method");
+            if (string.IsNullOrEmpty(id)) return;
+
+            string line = "{\"type\":\"intercept\",\"id\":\"" + Esc(id) + "\",\"url\":\"" + Esc(url) +
+                          "\",\"method\":\"" + Esc(method) + "\"}";
+            AddLog(c, line);
+
+            string target = RedirectFor(c.WebRedirect, url);
+            if (!string.IsNullOrEmpty(target))
+            {
+                ContinueWithUrl(c, id, target);
+                return;
+            }
+            if (!c.WebIntercept)
+            {
+                Continue(c, id);
+                return;
+            }
+            if (MatchFilter(c.WebFilter, url))
+                Raise(c, Const.EV_WEB_REQ, line);
+        }
+
+        private static void Continue(Ui.Comp c, string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            Call(c, "Fetch.continueRequest", "{\"requestId\":\"" + Esc(id) + "\"}");
+        }
+
+        private static void ContinueWithUrl(Ui.Comp c, string id, string url)
+        {
+            if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(url)) return;
+            Call(c, "Fetch.continueRequest",
+                 "{\"requestId\":\"" + Esc(id) + "\",\"url\":\"" + Esc(url) + "\"}");
+        }
+
+        private static void Redirect(Ui.Comp c, string payload)
+        {
+            string[] lines = (payload ?? "").Replace("\r", "").Split('\n');
+            if (lines.Length < 2) return;
+            ContinueWithUrl(c, lines[0].Trim(), lines[1].Trim());
+        }
+
+        private static void Fulfill(Ui.Comp c, string payload)
+        {
+            string[] lines = (payload ?? "").Replace("\r", "").Split(new char[] { '\n' }, 4);
+            if (lines.Length < 4) return;
+            string id = lines[0].Trim();
+            int status = 200;
+            int.TryParse(lines[1].Trim(), out status);
+            string headers = HeadersJson(lines[2]);
+            string body = Convert.ToBase64String(Encoding.UTF8.GetBytes(lines[3]));
+            string json = "{\"requestId\":\"" + Esc(id) + "\",\"responseCode\":" + status +
+                          ",\"responseHeaders\":" + headers + ",\"body\":\"" + body + "\"}";
+            Call(c, "Fetch.fulfillRequest", json);
+        }
+
+        private static void Export(Ui.Comp c, string path)
+        {
+            if (string.IsNullOrEmpty(path) || c.WebLog == null) return;
+            try
+            {
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllLines(path, c.WebLog, Encoding.UTF8);
+            }
+            catch (Exception ex) { Raise(c, Const.EV_WEB_ERROR, "导出抓包失败: " + ex.Message); }
+        }
+
+        private static void Execute(Ui.Comp c, string script)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null || string.IsNullOrEmpty(script)) return;
+            try { core.ExecuteScriptAsync(script); } catch { }
+        }
+
+        private static void AddLog(Ui.Comp c, string line)
+        {
+            if (c.WebLog == null) return;
+            c.WebLog.Add(line);
+            if (c.WebLog.Count > 2000)
+                c.WebLog.RemoveRange(0, 1000);
+        }
+
+        private static void Call(Ui.Comp c, string method, string args)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null) return;
+            try { core.CallDevToolsProtocolMethodAsync(method, args); } catch { }
+        }
+
+        private static CoreWebView2 Core(Ui.Comp c)
+        {
+            try { return c.WebView != null ? c.WebView.CoreWebView2 : null; }
+            catch { return null; }
+        }
+
+        private static string HeadersJson(string text)
+        {
+            StringBuilder sb = new StringBuilder("[");
+            bool first = true;
+            foreach (string raw in (text ?? "").Replace("\r", "").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                int colon = line.IndexOf(':');
+                string name = colon > 0 ? line.Substring(0, colon).Trim() : line;
+                string value = colon > 0 ? line.Substring(colon + 1).Trim() : "";
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"name\":\"").Append(Esc(name)).Append("\",\"value\":\"").Append(Esc(value)).Append("\"}");
+            }
+            return sb.Append(']').ToString();
+        }
+
+        private static bool MatchFilter(string filter, string url)
+        {
+            if (string.IsNullOrEmpty(filter) || filter.Trim() == "*") return true;
+            foreach (string raw in filter.Replace("\r", "").Split(new char[] { ';', '\n' }))
+            {
+                string p = raw.Trim();
+                if (p.Length == 0) continue;
+                if (p == "*") return true;
+                string rx = "^" + Regex.Escape(p).Replace("\\*", ".*") + "$";
+                try { if (Regex.IsMatch(url ?? "", rx, RegexOptions.IgnoreCase)) return true; }
+                catch { }
+            }
+            return false;
+        }
+
+        private static string RedirectFor(string rules, string url)
+        {
+            if (string.IsNullOrEmpty(rules) || string.IsNullOrEmpty(url)) return null;
+            foreach (string raw in rules.Replace("\r", "").Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                int bar = line.IndexOf('|');
+                if (bar <= 0) continue;
+                string from = line.Substring(0, bar).Trim();
+                string to = line.Substring(bar + 1).Trim();
+                if (MatchFilter(from, url)) return to;
+            }
+            return null;
+        }
+
+        private static string Json(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*\"((?:\\\\.|[^\"])*)\"");
+            return m.Success ? Regex.Unescape(m.Groups[1].Value) : "";
+        }
+
+        private static string JsonNumber(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*([0-9]+)");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        private static string Esc(string s)
+        {
+            return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n");
+        }
+
+        private static byte[] ToBytes(string s)
+        {
+            byte[] b = new byte[1024];
+            byte[] src = Encoding.UTF8.GetBytes(s ?? "");
+            Array.Copy(src, b, Math.Min(src.Length, b.Length - 1));
+            return b;
+        }
+
+        private static void Raise(Ui.Comp c, int ev, string text)
+        {
+            Bridge.Raise(c.Id, ev, 0, text);
+        }
+    }
+}

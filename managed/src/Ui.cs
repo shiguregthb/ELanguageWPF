@@ -155,6 +155,15 @@ namespace ELanguageWPF
             public bool MediaPlaying;
             public bool MediaPaused;
             public bool MediaSuppressSlider;
+
+            // E04 网页浏览
+            public Microsoft.Web.WebView2.Wpf.WebView2 WebView;
+            public System.Collections.Generic.List<string> WebLog;
+            public bool WebReady;
+            public bool WebIntercept;
+            public string WebFilter;
+            public string WebRedirect;
+            public System.Collections.Generic.List<object> WebReceivers;
         }
 
         // 磨砂快照的一小块（物理像素）。仅边框/实体区域模式只需要模糊四条边，
@@ -752,6 +761,7 @@ namespace ELanguageWPF
                 case Const.K_TOOLBAR: el = WithEffect(BuildToolbar(c), c); break;
                 case Const.K_SHAPE: el = WithEffect(BuildShape(c), c); break;
                 case Const.K_MEDIA: el = Media.Build(c); break;
+                case Const.K_WEB: el = Web.Build(c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -6297,6 +6307,11 @@ namespace ELanguageWPF
                 Media.Command(c, cmd.PropId, cmd.IntValue, text);
                 return;
             }
+            if (c.Kind == Const.K_WEB && cmd.PropId >= 1000)
+            {
+                Web.Command(c, cmd.PropId, cmd.IntValue, text);
+                return;
+            }
             switch (cmd.PropId)
             {
                 case Const.P_TITLE:          CopyString(ref c.Prop.Title, text); break;
@@ -6330,6 +6345,14 @@ namespace ELanguageWPF
                 case Const.P_MEDIA_DURATION: c.Prop.MediaDuration = cmd.IntValue; break;
                 case Const.P_MEDIA_FRAMES:   c.Prop.MediaFrames = cmd.IntValue; break;
                 case Const.P_MEDIA_TRANSPARENT: c.Prop.MediaTransparent = cmd.IntValue; RebuildChild(c); return;
+                case Const.P_WEB_URL:        CopyString(ref c.Prop.WebUrl, text); Web.Navigate(c, text); break;
+                case Const.P_WEB_DEVTOOLS:   c.Prop.WebDevTools = cmd.IntValue; Web.Apply(c); break;
+                case Const.P_WEB_USERDATA:   CopyString(ref c.Prop.WebUserData, text); break;
+                case Const.P_WEB_CAPTURE:    c.Prop.WebCapture = cmd.IntValue; Web.Apply(c); break;
+                case Const.P_WEB_FILTER:     CopyString(ref c.Prop.WebFilter, text); Web.Apply(c); break;
+                case Const.P_WEB_REDIRECT:   CopyString(ref c.Prop.WebRedirect, text); Web.Apply(c); break;
+                case Const.P_WEB_INTERCEPT:  c.Prop.WebIntercept = cmd.IntValue; Web.Apply(c); break;
+                case Const.P_WEB_INJECT:     CopyString(ref c.Prop.WebInject, text); Web.Inject(c, text); break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
                 case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
                 case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;
@@ -9139,6 +9162,8 @@ namespace ELanguageWPF
 
             if (c.Kind == Const.K_MEDIA)
                 Media.Destroy(c);
+            if (c.Kind == Const.K_WEB)
+                Web.Destroy(c);
             s_comps.Remove(bridgeId);
             s_orphans.Remove(c);
             Bridge.Log("destroy id=" + bridgeId + " kind=" + c.Kind);

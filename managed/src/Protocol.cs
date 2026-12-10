@@ -467,6 +467,21 @@ namespace ELanguageWPF
         public int MediaDuration;
         public int MediaFrames;
         public int MediaTransparent;
+
+        // v49：网页浏览（E04）
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2048)]
+        public byte[] WebUrl;
+        public int WebDevTools;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 520)]
+        public byte[] WebUserData;
+        public int WebCapture;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 1024)]
+        public byte[] WebFilter;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2048)]
+        public byte[] WebRedirect;
+        public int WebIntercept;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4096)]
+        public byte[] WebInject;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -539,6 +554,11 @@ namespace ELanguageWPF
         public const int EV_MEDIA_OPEN = 13;
         public const int EV_MEDIA_END = 14;
         public const int EV_MEDIA_ERR = 15;
+        public const int EV_WEB_NAV = 16;
+        public const int EV_WEB_REQ = 17;
+        public const int EV_WEB_RESP = 18;
+        public const int EV_WEB_CONSOLE = 19;
+        public const int EV_WEB_ERROR = 20;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -587,6 +607,7 @@ namespace ELanguageWPF
         public const int K_TOOLBAR = 45;
         public const int K_SHAPE = 46;
         public const int K_MEDIA = 47;
+        public const int K_WEB = 48;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -816,6 +837,14 @@ namespace ELanguageWPF
         public const int P_MEDIA_DURATION = 231;
         public const int P_MEDIA_FRAMES = 232;
         public const int P_MEDIA_TRANSPARENT = 233;
+        public const int P_WEB_URL = 234;
+        public const int P_WEB_DEVTOOLS = 235;
+        public const int P_WEB_USERDATA = 236;
+        public const int P_WEB_CAPTURE = 237;
+        public const int P_WEB_FILTER = 238;
+        public const int P_WEB_REDIRECT = 239;
+        public const int P_WEB_INTERCEPT = 240;
+        public const int P_WEB_INJECT = 241;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -82,11 +82,14 @@ if (-not $SkipManaged -and $managedFiles.Count -gt 0) {
            '/r:"' + $refs + '\mscorlib.dll" /r:"' + $refs + '\System.dll" /r:"' + $refs + '\System.Core.dll" ' +
            '/r:"' + $refs + '\WindowsBase.dll" /r:"' + $refs + '\PresentationCore.dll" ' +
            '/r:"' + $refs + '\PresentationFramework.dll" /r:"' + $refs + '\System.Xaml.dll" ' +
-          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" ' + $files
+          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" ' +
+          '/r:"' + (Join-Path $root 'managed\lib\Microsoft.Web.WebView2.Core.dll') + '" ' +
+          '/r:"' + (Join-Path $root 'managed\lib\Microsoft.Web.WebView2.Wpf.dll') + '" ' + $files
     cmd /c $cmd
     if ($LASTEXITCODE -ne 0) { throw "managed build failed: $LASTEXITCODE" }
 
     Copy-Item $dll $outFne -Force
+    Copy-Item (Join-Path $root 'managed\lib\*.dll') $outFne -Force
     Write-Host "managed -> $dll"
 }
 
@@ -117,6 +120,8 @@ Copy-Item (Join-Path $outFne 'ELanguageWPF.fne') $pkg -Force
 if (Test-Path (Join-Path $outFne 'ELanguageWPF.Core.dll')) {
     Copy-Item (Join-Path $outFne 'ELanguageWPF.Core.dll') $pkg -Force
 }
+Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Core.dll') $pkg -Force -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $outFne 'WebView2Loader.dll') $pkg -Force -ErrorAction SilentlyContinue
 
 $zip = Join-Path $dist 'ELanguageWPF-1.0.0.zip'
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -130,6 +135,8 @@ if ($Install) {
     if (Test-Path (Join-Path $outFne 'ELanguageWPF.Core.dll')) {
         Copy-Item (Join-Path $outFne 'ELanguageWPF.Core.dll') $lib -Force
     }
+    Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Core.dll') $lib -Force -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $outFne 'WebView2Loader.dll') $lib -Force -ErrorAction SilentlyContinue
     Write-Host "installed -> $lib"
 }
 
