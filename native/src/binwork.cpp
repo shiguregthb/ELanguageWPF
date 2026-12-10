@@ -389,15 +389,15 @@ extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF pRet, INT n, PMDATA_INF a)
     }
     buf[o] = 0;
 
-    if (!g_utf8Mode)
+    // 洛克 *.config 的正文是 UTF-8：UTF-8 模式原样返回；GBK 模式转成 GBK
+    if (g_utf8Mode)
     {
         SetTextResult(pRet, (const char*)buf, o);
         SysFree(buf);
         return;
     }
 
-    // UTF-8 模式：数据是 GBK，转成 UTF-8 再返回
-    int wlen = MultiByteToWideChar(936, 0, (const char*)buf, o, NULL, 0);
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, (const char*)buf, o, NULL, 0);
     if (wlen <= 0)
     {
         SetTextResult(pRet, "", 0);
@@ -411,15 +411,15 @@ extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF pRet, INT n, PMDATA_INF a)
         SysFree(buf);
         return;
     }
-    MultiByteToWideChar(936, 0, (const char*)buf, o, w, wlen);
-    int ulen = WideCharToMultiByte(CP_UTF8, 0, w, wlen, NULL, 0, NULL, NULL);
-    char* u8 = (char*)SysAlloc((size_t)(ulen > 0 ? ulen : 0) + 1);
-    if (u8 != NULL)
+    MultiByteToWideChar(CP_UTF8, 0, (const char*)buf, o, w, wlen);
+    int glen = WideCharToMultiByte(936, 0, w, wlen, NULL, 0, NULL, NULL);
+    char* gb = (char*)SysAlloc((size_t)(glen > 0 ? glen : 0) + 1);
+    if (gb != NULL)
     {
-        WideCharToMultiByte(CP_UTF8, 0, w, wlen, u8, ulen, NULL, NULL);
-        u8[ulen] = 0;
-        SetTextResult(pRet, u8, ulen);
-        SysFree(u8);
+        WideCharToMultiByte(936, 0, w, wlen, gb, glen, NULL, NULL);
+        gb[glen] = 0;
+        SetTextResult(pRet, gb, glen);
+        SysFree(gb);
     }
     else
     {

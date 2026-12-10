@@ -1,4 +1,4 @@
-# 会话交接（build 207）
+# 会话交接（build 208）
 
 > 新会话直接读本文件 + `docs/status.md` + `docs/components.md` 即可继续。
 > 本文件只记录“当前状态 / 约定 / 下一步”，详细历史看 `git log` 与 `docs/progress.md`。
@@ -9,7 +9,7 @@
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
 | 分支 | `20261209` |
-| 构建号 | **0.1.0.207** |
+| 构建号 | **0.1.0.208** |
 | 类型/命令 | **49 类型 / 247 命令** |
 | 属性块 | **v51** |
 | 已安装 | `D:\Language-E\lib`（`.fne` + `Core.dll` + WebView2 Core/Wpf/Loader，均 206） |
