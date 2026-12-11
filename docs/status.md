@@ -256,4 +256,5 @@ E06 动画 · E07 变换
 - 只在本文件维护“总体状态”，详细实现细节仍写 `docs/progress.md`；
 - 变更记录只追加、不改历史；失败/回退也记录；
 - 每次改动同时更新 `docs/roadmap.md` 的勾选状态；
+| 2026-12-11 | build 218 | **交接节点**：全部 34 条全局命令统一 `WPF_` 前缀；托管桥 `BinWork` 增加 `%TEMP%\elwp-binwork.log` 诊断日志；实机确认「索引靠后的全局命令被派发到错误函数」（zlib/正则返回空、错误串空、托管从未执行），已排除参数索引、字节集布局、adler、分配器、源码表错位等原因，详见 `docs/handoff.md` 第 3 节；临时方案：E 直接调用 `zlib1.dll` 的 `compress/uncompress` | `fnetest` 49/251、`fnesim`、`smoke`、`worktest` PASS（注意 worktest 按函数下标调用，无法发现 E 侧错位） | 已安装 build 218 |
 - 发布/安装后记录安装路径与备份位置。

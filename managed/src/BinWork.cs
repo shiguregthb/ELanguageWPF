@@ -43,6 +43,16 @@ namespace ELanguageWPF
 
         private const uint LMEM_FIXED = 0x0000;
 
+        private static void LogLine(string msg)
+        {
+            try
+            {
+                string path = Path.Combine(Path.GetTempPath(), "elwp-binwork.log");
+                File.AppendAllText(path, DateTime.Now.ToString("HH:mm:ss.fff ") + msg + Environment.NewLine);
+            }
+            catch { }
+        }
+
         internal static IntPtr Handle(IntPtr lParam)
         {
             try
@@ -60,8 +70,8 @@ namespace ELanguageWPF
                     byte[] b = Encoding.UTF8.GetBytes(msg);
                     int n = Math.Min(b.Length, 200);
                     for (int i = 0; i < n; i++)
-                        Marshal.WriteByte(lParam, 60 + i, b[i]);
-                    Marshal.WriteByte(lParam, 60 + n, 0);
+                        Marshal.WriteByte(lParam, 64 + i, b[i]);
+                    Marshal.WriteByte(lParam, 64 + n, 0);
                     if (done != 0)
                     {
                         try { SetEvent(new IntPtr(done)); } catch { }
@@ -73,6 +83,7 @@ namespace ELanguageWPF
                            " in=" + Marshal.ReadInt32(lParam, 24));
                 object boxed = Marshal.PtrToStructure(lParam, typeof(WorkRequest));
                 WorkRequest req = (WorkRequest)boxed;
+                LogLine("START op=" + req.Op + " in=" + req.InSize + " pat=" + req.PatSize + " rep=" + req.RepSize + " utf8=" + req.Utf8 + " size=" + req.Size);
                 byte[] output = null;
                 int count = 0;
                 string error = null;
@@ -84,9 +95,11 @@ namespace ELanguageWPF
                 {
                     error = ex.GetType().Name + ": " + ex.Message;
                     output = null;
+                    LogLine("EX " + ex);
                     Bridge.Log("binwork: " + error);
                 }
                 Finish(ref req, lParam, output, count, error);
+                LogLine("END op=" + req.Op + " result=" + req.Result + " out=" + req.OutSize + " count=" + req.Count + " err=" + (error == null ? "" : error));
                 return new IntPtr(1);
             }
             catch (Exception ex)
