@@ -1654,3 +1654,353 @@ build 14：
 - `demo color`（磨砂取色器 + 磨砂面板截图）；
 - `fnetest` 34/104、`fnesim`、`smoke` PASS；已安装 build 158。
 
+
+## 2026-12-11 · build 219：命令派发根因 / 原生 zlib / 字节集批量替换
+
+### 命令派发错位（build 218 遗留）
+
+- 现象：真实易语言里 `WPF_Zlib压缩/解压`、`WPF_正则替换` 等靠后的全局命令返回空，
+  `WPF_取压缩错误` 为空，托管侧 `BinWork` 日志从未出现。
+- 根因：`libinfo.cpp` 的 `s_cmdFuncs`/`s_cmdNames` 比 `s_cmds` 多 3 条：
+  索引 39–41 多插入了 `Cmd_ZlibUncompress`、`Cmd_ZlibCompress`、`Cmd_BinReplace`；
+  索引 119 附近又漏了 `Cmd_InsertViewColumn`。E 按 `m_pCmdsFunc[i]` 派发，
+  于是从 39 开始整体错位；zlib 实际执行了网页重定向函数，正则执行了 zlib。
+- 修复：
+  1. 从 `s_cmds` 英文名重新生成 `s_cmdFuncs`/`s_cmdNames`，252 条逐条对齐；
+  2. 加 `static_assert` 数量校验；
+  3. `fnetest` 调 `NL_GET_CMD_FUNC_NAMES` 逐条比较函数名；
+  4. `worktest` 不再硬编码 237–241，改为按英文名查下标。
+- 结论：`fnetest` 49/252 PASS，252 条函数名全部匹配。
+
+### 原生 zlib
+
+- `WPF_Zlib压缩/解压` 移出托管桥，直接 `LoadLibrary` 系统 32 位 `zlib1.dll`，
+  调用 `compress2` / `inflateInit2_` / `inflate`。
+- 压缩 level 6，输出标准 zlib。
+- 解压支持 zlib / gzip / 裸 deflate；带自定义头的资源在前 64 字节内找合法头，
+  最多 16 个候选；输出上限 512MB。
+- `zlib1.dll` 搜索：`.fne` 同目录 → `OgreDll` → `D:\Language-E\lib\OgreDll`
+  → `D:\Language-E\lib` → 系统目录 → `PATH`。
+- 错误串分 `SetLastErrorGbk`（本地 GBK 常量）/ `SetLastErrorUtf8`（托管 UTF-8），
+  修复 GBK 模式下错误为空、UTF-8 模式下错误乱码。
+
+### 新增 `WPF_字节集批量替换`
+
+- 一次最多 10 组（查找, 替换）；纯字节，不转文本。
+- 查找支持 `*` 任意字节、`?` 一个字节、`\* \? \\` 转义。
+- 替换支持 `$0` 整段、`$1..$9` 第 N 个 `*` 捕获、`$$` 字面 `$`。
+- 规则按 1→10 顺序执行；空查找跳过；`次数` 0/省略=全部。
+- 实现：`binwork.cpp` 里的 `BrRule`/`BrBuf`/`BrMatchFrom`/`BrApplyRule`；
+  无通配符走 `FindBytes` 快路径。
+
+### 验证
+
+- `fnetest` 49/252 PASS（含函数名逐条校验）；
+- `fnesim`、`smoke` PASS；
+- `worktest`：原生 zlib 1MB 压缩 16ms / 解压 0ms；1MB 正则 31ms；
+- 新增 `bintest`：1MB zlib 往返、7 字节头解压、gzip/裸 deflate、字面量/通配符/UTF-8 中文/路径捕获/无匹配全部 PASS；
+- 已安装 build 219 到 `D:\Language-E\lib`，安装文件 SHA256 与构建输出一致。
+
+### 待复测
+
+- 完全重启易语言 IDE 后，用真实 `Angel.config` 跑一遍
+  `WPF_Zlib解压 → WPF_字节集批量替换 → WPF_Zlib压缩`；
+- 在 IDE 支持库命令列表里确认 `WPF_字节集批量替换` 和 22 个参数正常显示。
+## 2026-12-11 · build 220：WPF_拆段字节 / WPF_写到文件
+
+### 背景
+
+用户反馈：`WPF_Zlib解压` 后 `写到文件 (a.txt, r)`，英文正常、汉字乱码，怀疑写成了 ANSI。
+实际 `写到文件` 只原样写字节；ASCII 在 UTF-8/ANSI 下字节相同，汉字 UTF-8 是 3 字节，
+编辑器按 ANSI/GBK 解码就会乱。根因是文件为 **UTF-8 无 BOM**，编辑器猜成 ANSI。
+
+### 新增命令
+
+- `WPF_拆段字节 (字节集)`：去掉 4 字节段头，把段间 5 字节标记（`0B + 4 字节 + <`）
+  换成 CRLF，返回字节集、不做编码转换。
+- `WPF_写到文件 (路径, 字节集, [模式])`：
+  - 0=原样（二进制安全；写回游戏）
+  - 1=自动（默认；整段合法 UTF-8 且无 BOM 时补 BOM）
+  - 2=强制 UTF-8+BOM（原始 config 含二进制段头/标记时，模式 1 已能识别；这个用于显式强制）
+  - 3=强制 UTF-8 无 BOM
+  - 4=UTF-8→ANSI/GBK
+  - 返回 1 成功 / 0 失败，错误进 `WPF_取压缩错误`；路径支持中文（按当前 UTF-8/GBK 模式转 Unicode）。
+
+### 实现
+
+- 路径用 `CreateFileW` / `WriteFile`，失败重试 3 次（杀毒/索引器短时占用）。
+- UTF-8 严格校验用 `MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, ...)`。
+- GBK 转换用 `MultiByteToWideChar(CP_UTF8)` → `WideCharToMultiByte(936)`。
+- 文件写入失败返回 0，不抛异常。
+
+### 验证
+
+- `fnetest` 49/254，新增 `SplitConfigBytes`/`WriteFileBytes` 元数据检查；
+- `bintest`：拆段字节、写文件自动 BOM、原样无 BOM、UTF-8→GBK、原始 config 强制 BOM，全部 PASS；
+- `fnesim` / `smoke` / `worktest` PASS；
+- 已安装 build 220 到 `D:\Language-E\lib`。
+
+### 待复测
+
+- 完全重启 IDE 后，用真实 `Angel.config`：
+  - `WPF_写到文件(路径, r, 2)` 打开汉字正常；
+  - `WPF_写到文件(路径, WPF_拆段字节(r), 1)` 得到干净 XML；
+  - `WPF_写到文件(路径, r, 0)` 与 `r` 逐字节一致。
+## 2026-12-11 · build 220（网页）：WPF网页重定向修复
+
+### 问题
+
+用户反馈 `WPF网页` 的 `重定向` 不生效。
+
+### 根因（三处）
+
+1. 运行期改属性没有下发到托管侧：`unit.cpp` 的 `P_WEB_REDIRECT` / `P_WEB_FILTER` / `P_WEB_CAPTURE` /
+   `P_WEB_INTERCEPT` / `P_WEB_DEVTOOLS` 只改了 `u->prop`，没有 `BridgeSet`，所以 WebView2 侧
+   的 `c.WebRedirect` 还是旧值；只有 `置/加/删/清空重定向` 命令（走 1017）能生效。
+2. GBK 模式下规则被写成 UTF-8：`Web.SetRedirect` 用 `ToBytes`（固定 UTF-8）写 `Prop.WebRedirect`，
+   下次 `Text.FromBytes` 按 GBK 解码就乱码；ASCII URL 看不出，中文路径会坏。
+3. Fetch 启用与导航的竞态：`Fetch.enable` 是异步 CDP 调用，`Navigate`/`Init` 没等它完成就导航，
+   主文档请求可能在拦截生效前发出，规则看起来不生效。
+
+### 修复
+
+- `unit.cpp`：上述 5 个 web 属性在 `SetProp` 时补 `BridgeSet`；`P_WEB_REDIRECT` 直接推整段规则，
+  托管侧 `Ui.Set` 的 `P_WEB_REDIRECT` 分支更新 `Prop.WebRedirect` 并 `Web.Apply`。
+- `Web.cs`：`ToBytes` 按 `Text.Utf8Mode` 选 UTF-8/GBK；`FetchMode` 返回 `Task`，
+  `Ui.Comp.WebFetchTask` 保存；`Init`/`Navigate` 在导航前 `await` 该任务。
+- `Web.Command` 补 `case 1008`（注入脚本属性）。
+- `Web.SetRedirect` 仍负责立即 `FetchMode`；属性路径与命令路径共用同一份规则。
+
+### 验证
+
+- `fnetest` 49/254、`fnesim`、`smoke`、`bintest`、`worktest` PASS。
+- WebView2 在当前受限会话仍返回 E_UNEXPECTED，无法做真实网络重定向的自动化验证；
+  已给用户交互桌面复测清单（属性 + 命令 + `重定向请求`）。
+- 已安装 build 220（.fne + Core.dll）到 `D:\Language-E\lib`。
+
+### 复测建议
+
+1. `WPF网页1.重定向 ＝ “*logo.png*|https://.../logo.png”`（运行期赋值），然后 `导航`；
+2. `WPF网页1.置重定向 (...)` / `加重定向 (...)`，再 `导航`；
+3. 拦截模式下，`网络请求` 事件里用 `重定向请求 (id, 新URL)`；
+4. 目标写 `@D:\patch\logo.png` 验证本地文件替换。
+## 2026-12-11 · build 221：E03 WPF绘图板
+
+### 范围
+
+新组件 `WPF绘图板` / `WpfDraw`，kind 49，属性块 v52。
+
+- 属性：背景色 / 边框色 / 圆角 / 画笔颜色 / 画笔粗细 / 模式（画笔/橡皮/选择）/
+  只读 / 跟随DPI + 布局附加属性。
+- 事件：`内容被改变`，参数为当前笔画数。
+- 命令：`取绘图板句柄` / `清空` / `撤销` / `重做` / `保存图片` / `置画笔` /
+  `绘制文本` / `绘制文本字节` / `绘制字节集`。
+- 类型 49→50，命令 254→263。
+
+### 实现
+
+- 托管：新增 `managed/src/Draw.cs`，WPF `InkCanvas`；`StrokeCollected`/`StrokeErased`
+  用 `DrawLastSnapshot` 记录“变化前”状态，压入撤销栈（最多 50 步）；清空/撤销/重做
+  直接操作 `StrokeCollection`；`保存图片` 用 `RenderTargetBitmap` + `PngBitmapEncoder`
+  渲染 `DrawRoot`（含背景/边框）。
+- 原生：`native/src/draw.cpp` 负责句柄和命令转发；`paint.cpp` 的 `PaintDraw` 在无 WPF
+  时画占位提示。原生回退不能绘制。
+- 属性运行期修改：原生 `SetPropValue` 通用 `BridgeSet` 推给托管；`Ui.Set` 对
+  `P_BG/P_BORDER/P_RADIUS/P_DRAW_*/P_DPI_SCALE` 调 `Draw.Apply`。
+- 绘制文本/图片：托管 `DrawRoot = Border(Grid(InkCanvas + Canvas Overlay))`；文本/图片
+  加到 `Overlay`（不参与命中测试），X/Y 省略=0、-1=居中；图片按 `拉伸` 0 适应/1 填充/
+  2 铺满/3 原始。大块 UTF-8 文本/图片由原生写 `%TEMP%\elwp-draw-*.bin`，payload 只传路径，
+  托管读完删除，不占 4KB 桥接文本。
+- 新增命令追加在 `s_cmds` 末尾，`s_drawCmdIdx = {254..262}`；`s_cmdFuncs`/`s_cmdNames`
+  重新生成，263 条对齐。
+
+### 验证
+
+- `fnetest` 50 类型 / 263 命令，函数名逐条匹配 PASS；
+- `fnesim` type[49] 设计期/运行期创建、14 个自定义属性往返 PASS；
+- `worktest` 创建绘图板、`置画笔`、`清空`、`撤销`、`重做`、`绘制文本`、`绘制文本字节`
+  （UTF-8）、`绘制字节集`（BMP）、`保存图片` PASS；空白 PNG 404B，含文本/图片 4269B，
+  证明覆盖层确实参与了渲染；
+- `smoke`、`bintest` PASS。
+
+### 限制
+
+- 笔迹只存在运行期，不写入属性块；保存用 PNG；
+- 选择模式的移动不进撤销栈；
+- 原生回退只显示占位提示，不能绘制。
+
+### 待办
+
+- E05 图表 / E06 动画 / E07 变换。
+## 2026-12-11 · build 222：E05 WPF图表
+
+### 范围
+
+新组件 `WPF图表` / `WpfChart`，kind 50，属性块 v53。
+
+- 属性（29 项）：背景/边框/圆角、图表类型（折线/柱状/饼图）、数据（`标签,数值`）、
+  标题、图例/数值/网格、主色/次色/第三色、字号、前景色、跟随DPI + 布局附加。
+- 事件：`数据点被单击`（索引 + 标签）。
+- 命令：`取图表句柄` / `置数据` / `加入数据` / `清空数据` / `保存图片`。
+- 类型 50→51，命令 263→268。
+
+### 实现
+
+- 托管：新增 `managed/src/Chart.cs`。`ChartView : FrameworkElement` 自绘：
+  - 折线：网格/坐标、折线、圆点、可选数值；
+  - 柱状：柱宽按点数、可选柱顶数值；
+  - 饼图：扇区路径、百分比、图例；
+  - 点击命中：折线/柱按最近 X，饼图按角度；`Bridge.Raise(EV_CHART_CLICK, index, label)`。
+- 原生：`native/src/chart.cpp` 负责句柄/置数据/加数据/清空/保存转发；`paint.cpp` 的
+  `PaintChart` 无 WPF 时显示占位提示。
+- 保存：`DrawingVisual` 直接画背景/边框/图表再 `RenderTargetBitmap`，不依赖 WPF render pass，
+  解决“清空/改数据后立刻保存拿到旧画面”的时序问题。
+- 属性运行期修改：原生 `SetPropValue` 通用 `BridgeSet` 推给托管；`Ui.Set` 对
+  `P_CHART_*`、`P_BG/P_BORDER/P_RADIUS/P_FONTSIZE/P_FG/P_DPI_SCALE` 调 `Chart.Apply`。
+- 事件映射：新增 `EV_CHART_CLICK=22`，原生 `NotifyReceiver` 转成图表事件 0（索引+标签）。
+
+### 验证
+
+- `fnetest` 51 类型 / 268 命令，函数名逐条匹配 PASS；
+- `fnesim` type[50] 设计期/运行期创建、21 个自定义属性往返 PASS；
+- `worktest` 图表创建/置数据/加入数据/清空/保存 PNG PASS；空白 1292B → 数据 3506B；
+- `bintest`、`smoke` PASS。
+
+### 限制
+
+- 只绘制非负数值；饼图需要 >0；
+- 数据点太多时 X 轴标签会挤；
+- 原生回退只显示占位提示，不能绘图。
+
+### 待办
+
+- E06 动画 / E07 变换。
+## 2026-12-11 · build 223：E06 WPF动画
+
+### 范围
+
+新类型 `WPF动画` / `WpfAnim`，kind 51，属性块 v54。
+
+- 属性（18 项）：目标组件、动画属性（透明度/左边/顶边/宽度/高度/旋转/缩放X/缩放Y）、
+  起始值/结束值、时长/延迟、缓动、循环、自动反向、自动开始 + 固定属性。
+- 事件：`动画完成`。
+- 命令：`取动画句柄` / `开始动画` / `暂停动画` / `继续动画` / `停止动画` / `置目标`。
+- 类型 51→52，命令 268→274。
+
+### 实现
+
+- 托管：新增 `managed/src/Animation.cs`，用 WPF `Storyboard` + `DoubleAnimation`：
+  - 透明度：`Opacity`；位置：`Canvas.Left/Top`；尺寸：`Width/Height`；
+  - 旋转/缩放：自动补 `TransformGroup`，按 `RenderTransform.Children[i]` 路径动；
+  - 暂停/继续/停止用可控 `Storyboard`；完成时 `Bridge.Raise(EV_ANIM_DONE)`。
+- 原生：`native/src/anim.cpp` 转发命令；`paint.cpp` 的 `PaintAnim` 无 WPF 时显示占位提示。
+- 事件映射：新增 `EV_ANIM_DONE=23`，原生 `NotifyReceiver` 转成动画事件 0。
+- `置目标` 命令设置目标句柄并 `BridgeSet` 给托管；`目标组件` 属性也是句柄。
+
+### 验证
+
+- `fnetest` 52 类型 / 274 命令，函数名逐条匹配 PASS；
+- `fnesim` type[51] 设计期/运行期创建、10 个自定义属性往返 PASS；
+- `worktest` 动画创建/置目标/开始/暂停/继续/停止 PASS；
+- `bintest`、`smoke` PASS。
+
+### 限制
+
+- 一个控制器只动一个属性；
+- 位置动画需要 `WPF画布` 父容器，普通布局会覆盖 `Canvas.Left/Top`；
+- 宽/高动画参与布局，可能挤压同级控件；
+- 原生回退不能播放。
+
+### 待办
+
+- E07 变换。
+## 2026-12-11 · build 224：E07 WPF变换
+
+### 范围
+
+新类型 `WPF变换` / `WpfTrans`，kind 52，属性块 v55。
+
+- 属性（19 项）：目标组件、旋转、缩放X/Y、平移X/Y、倾斜X/Y、中心X/Y、自动应用 +
+  固定属性。
+- 命令：`取变换句柄` / `应用变换` / `重置变换` / `置变换目标`。
+- 类型 52→53，命令 274→278。
+
+### 实现
+
+- 托管：新增 `managed/src/Trans.cs`。对目标 `RenderTransform` 写入 `TransformGroup`：
+  - `RotateTransform.Angle`、`ScaleTransform.ScaleX/Y`、`SkewTransform.AngleX/Y`、
+    `TranslateTransform.X/Y`；
+  - `RenderTransformOrigin` 由中心X/Y 控制；
+  - 与 `WPF动画` 共用同一个 `TransformGroup`，不重建已有变换；
+  - `重置变换` 恢复单位变换并清空托管侧属性。
+- 原生：`native/src/trans.cpp` 转发命令；`paint.cpp` 的 `PaintTrans` 无 WPF 时显示占位提示。
+- 属性运行期修改：原生 `SetPropValue` 通用 `BridgeSet`/`BridgeSetDouble` 推给托管；
+  `Ui.Set` 对 `P_TRANS_*` 调 `Trans.Apply`。
+
+### 验证
+
+- `fnetest` 53 类型 / 278 命令，函数名逐条匹配 PASS；
+- `fnesim` type[52] 设计期/运行期创建、11 个自定义属性往返 PASS；
+- `worktest` 变换创建/置目标/应用/重置 PASS；
+- `bintest`、`smoke` PASS。
+
+### 限制
+
+- 控制器本身不可见；
+- 旋转/缩放以中心X/Y 为原点；
+- 静态变换和 `WPF动画` 共用 `TransformGroup`，动画运行期会覆盖静态值；
+- 原生回退不能变换。
+
+### 待办
+
+- M4 已完成；后续可按路线图做 M5（打包/发布）或补齐测试。
+## 2026-12-11 · build 225：E08 WPF_Flash浏览器（独立组件）
+
+### 范围
+
+新类型 `WPF_Flash浏览器` / `WpfFlash`，kind 53，属性块 v56。**不改现有 `WPF网页`。**
+
+- 双内核：Ruffle（WebView2，默认）/ IE + Flash ActiveX。
+- 属性（29 项）：地址、内核、自动播放、循环、缩放、控制栏、静音、允许全屏、
+  Ruffle目录、Flash变量、重定向、背景/边框/圆角、跟随DPI + 布局附加。
+- 事件：`加载完成` / `加载失败`。
+- 命令：`加载` / `播放` / `暂停` / `停止` / `重新加载` / `全屏` / `添加替换` / `清空替换`。
+- 类型 53→54，命令 278→286。
+
+### 实现
+
+- Ruffle 0.8.0 放在 `third_party/ruffle`，构建时复制到 `build/fne/ruffle`，
+  安装到 `lib\ruffle`；Core.dll 同目录解析。
+- 托管 `managed/src/Flash.cs`：
+  - Ruffle：WebView2 + 自定义 `WebResourceRequested` 提供 `ruffle.js`/wasm/SWF，
+    带 CORS；本地 SWF 走 `NavigateToString` 播放器，网页走
+    `AddScriptToExecuteOnDocumentCreatedAsync` 注入 Ruffle polyfill；
+  - IE：WPF `WebBrowser`，本地 SWF 生成 `<object>`，网页直接导航；
+  - 重定向：`重定向` 属性 `原URL|新URL`，Ruffle 302，IE `Navigating` 改地址；
+  - 内存替换：`添加替换` 字节集经原生临时文件传入，托管保存为内存 `byte[]`，
+    命中后直接 `CreateWebResourceResponse(MemoryStream(bytes))`，不落盘；IE 不支持。
+- 原生 `native/src/flash.cpp` 负责命令与临时文件；`paint.cpp` 无 WPF 时显示占位提示。
+- 事件映射：`EV_FLASH_LOAD=24`、`EV_FLASH_ERROR=25`。
+
+### 验证
+
+- `fnetest` 54 类型 / 286 命令，函数名逐条匹配 PASS；
+- `fnesim` type[53] 设计期/运行期创建、21 个自定义属性往返 PASS；
+- `worktest` Flash 创建/添加替换/清空替换/加载/播放/暂停/停止 PASS；
+- `bintest`、`smoke` PASS。
+- 本环境 WebView2 交互受限，未验证真实 SWF 画面；需交互桌面复测。
+
+### 限制
+
+- Ruffle 非 100% Flash：Stage3D/DRM/部分 AS3 老网站不支持；
+- IE 内核需已 EOL 的 Flash Player ActiveX；
+- IE 内核只支持重定向，不支持内存替换；
+- Ruffle 资源约 15MB。
+## 2026-12-13 · build 240：WebSocket JS / 后加载 IAT 补扫
+
+- `WPF网页` 新增 `WebSocket抓包` / `WS规则`、`WebSocket发送`/`WebSocket接收`、`WebSocket规则`/`清空WebSocket规则`；
+- Recv/Send 增加 700ms 后加载模块 IAT 补扫；
+- 命令备注补充参数/示例；
+- `fnetest` 58/301、`fnesim`（Hook/WSA/代理）、`worktest`、`bintest`、`smoke` PASS；
+- JS 包装用真实 WebSocket 服务器验证：send ABC→XYZ、recv ABC→XYZ、postMessage 双向；
+- WebView2 宿主在当前桌面仍 `E_UNEXPECTED`，实际页面注入仍需交互桌面复测。

@@ -51,6 +51,12 @@
 1047 BITMAP "native\\res\\icon_shape.bmp"
 1048 BITMAP "native\\res\\icon_media.bmp"
 1049 BITMAP "native\\res\\icon_web.bmp"
+1050 BITMAP "native\\res\\icon_draw.bmp"
+1051 BITMAP "native\\res\\icon_chart.bmp"
+1052 BITMAP "native\\res\\icon_anim.bmp"
+1053 BITMAP "native\\res\\icon_trans.bmp"
+1054 BITMAP "native\\res\\icon_flash.bmp"
+1055 BITMAP "native\\res\\icon_flashplayer.bmp"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 0,1,0,209

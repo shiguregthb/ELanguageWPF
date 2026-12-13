@@ -3,22 +3,22 @@
 易语言 WPF 组件支持库：把 WPF 作为易语言窗口组件的渲染后端，让易语言程序用上现代 UI、主题、动画与数据绑定。
 
 - 仓库：<https://github.com/shiguregthb/ELanguageWPF>
-- 当前实现：**build 209，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
-- 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮` / `WPF组合框` / `WPF数值框` / `WPF滑块` / `WPF进度条` / `WPF图片框` / `WPF超链接` / `WPF提示` / `WPF分隔线` / `WPF日期选择` / `WPF日历` / `WPF颜色选择器` / `WPF等待动画` / `WPF列表框` / `WPF列表视图` / `WPF数据表格` / `WPF树型框` / `WPF数据类` / `WPF分页条` / `WPF数据集合` / `WPF状态栏` / `WPF通知条` / `WPF托盘图标` / `WPF工具栏` / `WPF形状` / `WPF媒体播放器` / `WPF网页`（49 类型 / 248 命令；另含 `WPF信息框` / `WPF打开文件` 等全局对话框命令）
+- 当前实现：**build 243，从零重写**（旧 build 23 的实现已被替换，git 历史仍可查）
+- 组件：`WPF窗口` / `WPF容器` / `WPF按钮` / `WPF菜单` / `WPF网格布局` / `WPF堆叠布局` / `WPF停靠布局` / `WPF换行布局` / `WPF画布` / `WPF边框` / `WPF滚动视图` / `WPF分组框` / `WPF标签页` / `WPF展开面板` / `WPF分割条` / `WPF弹出层` / `WPF标签` / `WPF编辑框` / `WPF密码框` / `WPF富文本框` / `WPF复选框` / `WPF单选按钮` / `WPF切换按钮` / `WPF组合框` / `WPF数值框` / `WPF滑块` / `WPF进度条` / `WPF图片框` / `WPF超链接` / `WPF提示` / `WPF分隔线` / `WPF日期选择` / `WPF日历` / `WPF颜色选择器` / `WPF等待动画` / `WPF列表框` / `WPF列表视图` / `WPF数据表格` / `WPF树型框` / `WPF数据类` / `WPF分页条` / `WPF数据集合` / `WPF状态栏` / `WPF通知条` / `WPF托盘图标` / `WPF工具栏` / `WPF形状` / `WPF媒体播放器` / `WPF网页` / `WPF绘图板` / `WPF图表` / `WPF动画` / `WPF变换` / `WPF_Flash浏览器` / `WPF_Flash`（58 类型 / 301 命令；另含 `WPF信息框` / `WPF打开文件` 等全局对话框命令）
 
 ## 现在是什么状态
 
 | 项 | 状态 |
 | --- | --- |
-| 原生支持库 `.fne`（49 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 209：4 基础组件 + A05–A16 + B01–B19 + C01–C08 + D01–D10 + E01 媒体/E02 形状/E04 网页；字体/对齐/效果/统一磨砂；UTF-8/Unicode 模式；GIF/APNG/GAF 动画解码；网络 GAF + 嵌套 timeline；高 DPI 图片适配；GAF 网页播放器同源解析；列表/表格/树/分页条/数据集合/数据绑定/虚拟化；菜单/右键菜单/状态栏/通知条/托盘/工具栏/形状/媒体播放器/WebView2；WPF 消息框（含超时自动取消）/文件对话框/文件夹选择） |
+| 原生支持库 `.fne`（58 组件、设计期绘制、属性/事件/命令/属性块） | 完成（build 243：4 基础组件 + A05–A16 + B01–B19 + C01–C08 + D01–D10 + E01 媒体/E02 形状/E03 绘图板/E04 网页/E05 图表/E06 动画/E07 变换/E08 Flash浏览器/E09 Flash；字体/对齐/效果/统一磨砂；UTF-8/Unicode 模式；GIF/APNG/GAF 动画解码；网络 GAF + 嵌套 timeline；高 DPI 图片适配；GAF 网页播放器同源解析；列表/表格/树/分页条/数据集合/数据绑定/虚拟化；菜单/右键菜单/状态栏/通知条/托盘/工具栏/形状/媒体播放器/WebView2；WPF 消息框（含超时自动取消）/文件对话框/文件夹选择；原生 zlib/字节集批量替换） |
 | C# WPF 桥（`ELanguageWPF.Core.dll`，net48 x86） | 完成（异步协议 + 窗口/元素/特效/动画 + 字体/对齐 + 布局排版） |
 | 原生回退（没有 Core.dll / WPF 初始化失败） | 完成，组件仍可显示和交互 |
 | 构建脚本（MSVC x86 + Roslyn） | 完成，`build.cmd` 一键构建 |
 | `fnetest` 结构校验、`fnesim` 协议模拟、`smoke` 冒烟、`demo` 可视化 | 全部通过（含 build 102 v4/v5 旧属性块兼容测试） |
-| 易语言 5.95 IDE：支持库配置显示“49 种数据类型、246 种命令”；支持库树显示 49 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 209） |
+| 易语言 5.95 IDE：支持库配置显示“58 种数据类型、301 种命令”；支持库树显示 58 个组件；设计期占位框可显示/选中 | 待 IDE 复测（本地库已安装 build 243） |
 | IDE 运行期实跑（F5） | 已验证：新建「Windows窗口程序」+ 放置 `WPF窗口`，managed 日志显示窗口 `shown` 与子元素创建 |
 
-**总体清单与进度表见 [docs/status.md](docs/status.md)**；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)，新会话交接见 [docs/handoff.md](docs/handoff.md)。
+**文档总索引见 [docs/index.md](docs/index.md)，示例索引见 [samples/README.md](samples/README.md)。** 总体清单与进度表见 [docs/status.md](docs/status.md)；详细进度、失败复盘与测试记录见 [docs/progress.md](docs/progress.md)，新会话交接见 [docs/handoff.md](docs/handoff.md)。
 
 ## 设计要点（一句话版）
 
@@ -64,6 +64,56 @@ bin = 取UTF8标题字节 (窗口1.取窗口句柄 ())
 
 > UTF-8 模式下，组件的 `文本` 已经是 UTF-8 字节，`转换为UTF8字节集` 会原样返回，不会重复转换；
 > GBK 模式下才做 GBK→UTF-8。也可以直接用 `取UTF8文本字节(组件句柄)` 取当前文本的 UTF-8 字节集。
+
+### 直接改 UTF-8 字节集（build 219）
+
+`WPF_字节集批量替换` 一次最多 10 组「查找/替换」，**全程按字节处理**，不经过易语言文本，所以不会出现 GBK/UTF-8 乱码。查找串支持 `*`（任意字节）、`?`（一个字节）；替换串支持 `$1..$9`（第 N 个 `*` 捕获）、`$0`（整段）、`$$`（字面 `$`）。
+
+```text
+.局部变量 配置, 字节集
+.局部变量 新配置, 字节集
+配置 ＝ WPF_Zlib解压 (HTTP读文件 (“http://.../Angel.config”))
+' 规则按 1 → 10 顺序执行；只填需要的组，后面的可省略
+新配置 ＝ WPF_字节集批量替换 (配置, 到字节集 (“name="aaa"”), 到字节集 (“name="xxx"”), 到字节集 (“aaa/bbb/ccc.png”), 到字节集 (“D:/local/ccc.png”))
+' 通配符 + 捕获：
+新配置 ＝ WPF_字节集批量替换 (新配置, 到字节集 (“name="*" type="*"”), 到字节集 (“name="$2" type="$1"”))
+' 替换次数在 WPF_取正则匹配数 ()
+调试输出 (WPF_取正则匹配数 (), WPF_取压缩错误 ())
+```
+
+`WPF_Zlib压缩` / `WPF_Zlib解压` 现在直接调用系统的 32 位 `zlib1.dll`（不再依赖 WPF 桥）：
+压缩输出标准 zlib 流；解压自动识别 zlib / gzip / 裸 deflate，并支持前面带自定义头的资源（例如洛克的 7 字节头）。`zlib1.dll` 放在 `ELanguageWPF.fne` 同目录即可，库也会自动在 `OgreDll`、易语言 `lib`、系统目录里找。
+
+### 写文件后英文正常、汉字乱码？（build 220）
+
+这不是解压错了，也不是 `写到文件` 把内容转成了 ANSI：
+
+- `写到文件` 只是**原样写字节**，不会改编码；
+- 英文/ASCII 在 UTF-8 和 ANSI 里字节完全一样，所以看起来正常；
+- 汉字在 UTF-8 里是 3 字节，编辑器如果按 ANSI/GBK 打开，就会逐字节误解，显示乱码；
+- 根本原因是文件是 **UTF-8 无 BOM**，编辑器猜成了 ANSI。
+
+用 `WPF_写到文件` 可以按需要处理：
+
+```text
+r ＝ WPF_Zlib解压 (b)
+
+' 只想看原始解压内容：模式 1（默认）会识别“4 字节段头 + 段间标记”结构并补 BOM
+WPF_写到文件 (取运行目录 () ＋ “\a.txt”, r, 1)
+' 也可以显式强制补 BOM
+WPF_写到文件 (取运行目录 () ＋ “\a.txt”, r, 2)
+
+' 想得到干净的 XML 文本：先去掉 4 字节段头和 5 字节段间标记，再自动补 BOM
+r2 ＝ WPF_拆段字节 (r)
+WPF_写到文件 (取运行目录 () ＋ “\a.txt”, r2, 1)
+
+' 写回游戏：必须原样写，不能补 BOM、不能拆段
+WPF_写到文件 (取运行目录 () ＋ “\Angel.config”, r, 0)
+```
+
+模式：`0` 原样；`1` 自动（默认，识别 UTF-8 无 BOM、以及“4 字节段头 + 段间标记”的原始 config，补 BOM）；`2` 强制 UTF-8+BOM；`3` 强制 UTF-8 无 BOM；`4` 转 ANSI/GBK。成功返回 1，失败返回 0，原因看 `WPF_取压缩错误 ()`。
+
+> 原始 `Angel.config` 解压后含有 4 字节段头和段间 5 字节二进制标记；模式 `1` 会识别这种结构并补 BOM，汉字即可正常显示；如果要做纯文本编辑，最好先用 `WPF_拆段字节` 去掉这些二进制结构。
 
 编辑框/密码框/富文本框还提供文件导入导出：
 
@@ -115,7 +165,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1
 - `build\tools\fnetest.exe` / `fnesim.exe` / `smoke.exe` / `demo.exe`
 - `build\dist\ELanguageWPF-1.0.0.zip`（`.fne` + `Core.dll`）
 
-把 `.fne` 与 `Core.dll` **放在同一目录**，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载）。在“工具 → 支持库配置”里勾选「易语言WPF组件库」，完全重启 IDE 后，支持库树会出现 42 个组件。
+把 `.fne` 与 `Core.dll` **放在同一目录**，把 `.fne` 放入易语言 `lib` 目录（或在 IDE 支持库配置中加载）。在“工具 → 支持库配置”里勾选「易语言WPF组件库」，完全重启 IDE 后，支持库树会出现 58 个组件。
 
 ## 验证
 

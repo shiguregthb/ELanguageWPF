@@ -1,6 +1,8 @@
 # 示例：E04 WPF网页（WebView2）
 
-> 适用 build 197。支持 F12 DevTools、抓包/过滤、拦截改包、重定向、资源替换（本地文件）、显示区圆角。
+> 适用 build 220。支持 F12 DevTools、抓包/过滤、拦截改包、重定向、资源替换（本地文件）、显示区圆角。
+> build 220 修复了运行期改 `重定向`/`过滤`/`抓包`/`拦截` 属性不下发、GBK 规则乱码、以及
+> `Fetch.enable` 未完成就导航导致主文档绕过拦截的问题。
 
 ## 一、拖放
 
@@ -53,7 +55,62 @@ WPF网页1.伪造响应 (id, 200, "Content-Type: text/javascript", "@D:\patch\ap
 - `控制台`：文本；
 - `错误`：文本。
 
-## 五、运行期改重定向（build 197 起）
+## 五、WebSocket 抓包/改写（build 243）
+
+先启用抓包，再导航：
+
+```text
+WPF网页1.WebSocket抓包 ＝ 真
+WPF网页1.WS规则 ＝ “发送|ABC|XYZ” ＋ #换行符 ＋ “接收|ABC|XYZ”
+WPF网页1.导航 (“https://你的页面”)
+```
+
+事件参数是 JSON：
+
+```json
+{"url":"wss://example.com/ws","data":"XYZ"}
+```
+
+二进制帧会变成：
+
+```json
+{"url":"wss://example.com/ws","data":"AQID","bin":true}
+```
+
+`data` 是 Base64；文本规则不会改二进制。
+
+运行期加规则：
+
+```text
+WPF网页1.WebSocket规则 (“发送|ABC|XYZ”)
+WPF网页1.WebSocket规则 (“接收|ABC|XYZ”)
+WPF网页1.清空WebSocket规则 ()
+```
+
+注意：
+
+- 只处理**文本帧**的替换；二进制只抓取；
+- 必须先设 `WebSocket抓包=真` 再导航；已加载页面要重新导航；
+- iframe / Worker 里的 WebSocket 暂不覆盖；
+- 页面关闭/重新导航后需要重新确认抓包属性。
+
+本目录附带一个最小验证页：
+
+```text
+node wstest-server.js
+```
+
+它监听 `ws://127.0.0.1:19090`。把 `wstest.html` 的路径填到 `WPF网页.网址`，
+开启 `WebSocket抓包`，规则设置：
+
+```text
+发送|ABC|XYZ
+接收|ABC|XYZ
+```
+
+服务器日志应打印 `data=XYZ`，页面应显示 `recv:XYZ`。
+
+## 六、运行期改重定向（build 197 起）
 
 `重定向` 属性是初始规则，运行期可以增删改，改完立即生效：
 
@@ -68,7 +125,7 @@ WPF网页1.置重定向 (“*a.png|https://x/a.png” ＋ #换行符 ＋ “*b.p
 
 规则存在 `重定向` 属性里（`取重定向` 与属性面板是同一份），运行期加的也会随工程保存；规则总长 2 KB。
 
-## 六、改网页里的资源（三种做法）
+## 七、改网页里的资源（三种做法）
 
 ### 1. 按 URL 自动重定向（不写事件）
 
@@ -121,7 +178,7 @@ window.fetch = async (...args) => {
 };
 ```
 
-## 七、限制
+## 八、限制
 
 - `伪造响应` / `重定向请求` / `执行脚本` 的参数走桥接命令文本（build 197 起 4096 字节，够放 id + 状态码 + 响应头 + 路径）；
   大内容请写成 `@文件`（文件本身不占桥接文本）；
@@ -129,7 +186,7 @@ window.fetch = async (...args) => {
 - 命中 `过滤` 的请求必须回一个命令，否则页面会一直停在暂停状态；
 - WebView2 运行时需安装（Evergreen Runtime）。
 
-## 八、离线验证
+## 九、离线验证
 
 ```bat
 build\tools\demo.exe build\fne\ELanguageWPF.fne web

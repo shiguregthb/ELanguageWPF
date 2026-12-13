@@ -5,8 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "lib2.h"
+#include "../native/src/elwp.h"
 
 static PLIB_INFO g_lib = NULL;
+static UnitBlob g_windowBlob;
+static BOOL g_useWindowBlob = FALSE;
 static HUNIT     g_units[32];
 static int       g_unitCount = 0;
 
@@ -188,8 +191,11 @@ static HUNIT Make(int kind, HWND parent, int x, int y, int w, int h, int id, BOO
     PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
     if (!create)
         return NULL;
-    HUNIT u = create(NULL, 0, 0, parent, id, NULL, x, y, w, h,
-                     1, id, NULL, design);
+    HUNIT u = (kind == 0 && g_useWindowBlob)
+        ? create((LPBYTE)&g_windowBlob, sizeof(g_windowBlob), 0, parent, id, NULL, x, y, w, h,
+                 1, id, NULL, design)
+        : create(NULL, 0, 0, parent, id, NULL, x, y, w, h,
+                 1, id, NULL, design);
     if (u)
         g_units[g_unitCount++] = u;
     return u;
@@ -260,6 +266,20 @@ int main(int argc, char** argv)
     BOOL nativeOnly = (lstrcmpA(mode, "native") == 0);
     BOOL imageMode = (lstrcmpA(mode, "image") == 0);
     BOOL fullMode = (lstrcmpA(mode, "full") == 0);
+    if (getenv("ELWP_DEMO_OPAQUE") != NULL)
+    {
+        ZeroMemory(&g_windowBlob, sizeof(g_windowBlob));
+        g_windowBlob.magic = ELWP_MAGIC;
+        g_windowBlob.version = ELWP_BLOB_VERSION;
+        g_windowBlob.kind = K_WINDOW;
+        g_windowBlob.winTransparent = 0;
+        g_windowBlob.hideHost = 1;
+        g_windowBlob.radius = 18;
+        g_windowBlob.bg = RGB(255, 255, 255);
+        strcpy_s(g_windowBlob.title, sizeof(g_windowBlob.title), "WPF 窗口");
+        g_useWindowBlob = TRUE;
+    }
+
     BOOL menuMode = (lstrcmpA(mode, "menu") == 0);
     BOOL menuOpenMode = (lstrcmpA(mode, "menuopen") == 0);
     BOOL contextMode = (lstrcmpA(mode, "context") == 0);

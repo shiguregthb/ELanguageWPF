@@ -28,6 +28,15 @@ namespace ELanguageWPF
         public static extern bool IsWindow(IntPtr hwnd);
 
         [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+
+        [DllImport("user32.dll")]
+        public static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        [DllImport("user32.dll")]
         public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
 
         [DllImport("user32.dll")]
@@ -488,6 +497,97 @@ namespace ELanguageWPF
 
         // v51：网页显示区圆角
         public int WebRadius;
+
+        // v52：绘图板（E03）
+        public int DrawPen;
+        public int DrawWidth;
+        public int DrawMode;
+        public int DrawReadonly;
+
+        // v53：图表（E05）
+        public int ChartType;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4096)]
+        public byte[] ChartData;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] ChartTitle;
+        public int ChartLegend;
+        public int ChartValues;
+        public int ChartGrid;
+        public int ChartColor1;
+        public int ChartColor2;
+        public int ChartColor3;
+
+        // v54：动画控制器（E06）
+        public int AnimTarget;
+        public int AnimProp;
+        public double AnimFrom;
+        public double AnimTo;
+        public int AnimDuration;
+        public int AnimDelay;
+        public int AnimEasing;
+        public int AnimLoop;
+        public int AnimAutoReverse;
+        public int AnimAutoStart;
+
+        // v55：变换控制器（E07）
+        public int TransTarget;
+        public double TransRotate;
+        public double TransScaleX;
+        public double TransScaleY;
+        public double TransTranslateX;
+        public double TransTranslateY;
+        public double TransSkewX;
+        public double TransSkewY;
+        public double TransOriginX;
+        public double TransOriginY;
+        public int TransAutoApply;
+
+        // v56：Flash 浏览器（独立组件）
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 1024)]
+        public byte[] FlashUrl;
+        public int FlashEngine;
+        public int FlashAutoplay;
+        public int FlashLoop;
+        public int FlashScale;
+        public int FlashControls;
+        public int FlashMute;
+        public int FlashFullscreen;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 260)]
+        public byte[] FlashRuffleDir;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] FlashVars;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2048)]
+        public byte[] FlashRedirect;
+        public int FlashMenu;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 1024)]
+        public byte[] FlashMovieData;
+        public int FlashScriptAccess;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] FlashSwRemote;
+        public int FlashEmbedMovie;
+        public int FlashDeviceFont;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
+        public byte[] FlashBase;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] FlashSAlign;
+        public int FlashWMode;
+        public int FlashAlignMode;
+        public int FlashQuality;
+        public int FlashCurrentFrame;
+        public int FlashPlaying;
+        public int FlashTabOrder;
+        public int FlashBgColor;
+        public int SolidTopLine;
+        public int PacketEnabled;
+        public int PacketPort;
+        public int ProxyEnabled;
+        public int ProxyListen;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public byte[] ProxyHost;
+        public int ProxyTargetPort;
+        public int WebWsCapture;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2048)]
+        public byte[] WebWsRules;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -566,6 +666,13 @@ namespace ELanguageWPF
         public const int EV_WEB_RESP = 18;
         public const int EV_WEB_CONSOLE = 19;
         public const int EV_WEB_ERROR = 20;
+        public const int EV_WEB_WS_SEND = 26;
+        public const int EV_WEB_WS_RECV = 27;
+        public const int EV_DRAW_CHANGED = 21;
+        public const int EV_CHART_CLICK = 22;
+        public const int EV_ANIM_DONE = 23;
+        public const int EV_FLASH_LOAD = 24;
+        public const int EV_FLASH_ERROR = 25;
 
         public const int K_WINDOW = 0;
         public const int K_PANEL = 1;
@@ -615,6 +722,12 @@ namespace ELanguageWPF
         public const int K_SHAPE = 46;
         public const int K_MEDIA = 47;
         public const int K_WEB = 48;
+        public const int K_DRAW = 49;
+        public const int K_CHART = 50;
+        public const int K_ANIM = 51;
+        public const int K_TRANS = 52;
+        public const int K_FLASH = 53;
+        public const int K_FLASH_PLAYER = 54;
 
         public const int P_TITLE = 1;
         public const int P_BG = 2;
@@ -850,10 +963,73 @@ namespace ELanguageWPF
         public const int P_WEB_CAPTURE = 237;
         public const int P_WEB_FILTER = 238;
         public const int P_WEB_REDIRECT = 239;
+        public const int P_DRAW_PEN = 244;
+        public const int P_DRAW_WIDTH = 245;
+        public const int P_DRAW_MODE = 246;
+        public const int P_DRAW_READONLY = 247;
+        public const int P_CHART_TYPE = 248;
+        public const int P_CHART_DATA = 249;
+        public const int P_CHART_TITLE = 250;
+        public const int P_CHART_LEGEND = 251;
+        public const int P_CHART_VALUES = 252;
+        public const int P_CHART_GRID = 253;
+        public const int P_CHART_COLOR1 = 254;
+        public const int P_CHART_COLOR2 = 255;
+        public const int P_CHART_COLOR3 = 256;
+        public const int P_ANIM_TARGET = 257;
+        public const int P_ANIM_PROP = 258;
+        public const int P_ANIM_FROM = 259;
+        public const int P_ANIM_TO = 260;
+        public const int P_ANIM_DURATION = 261;
+        public const int P_ANIM_DELAY = 262;
+        public const int P_ANIM_EASING = 263;
+        public const int P_ANIM_LOOP = 264;
+        public const int P_ANIM_AUTOREVERSE = 265;
+        public const int P_ANIM_AUTOSTART = 266;
+        public const int P_TRANS_TARGET = 267;
+        public const int P_TRANS_ROTATE = 268;
+        public const int P_TRANS_SCALEX = 269;
+        public const int P_TRANS_SCALEY = 270;
+        public const int P_TRANS_TRANSLATEX = 271;
+        public const int P_TRANS_TRANSLATEY = 272;
+        public const int P_TRANS_SKEWX = 273;
+        public const int P_TRANS_SKEWY = 274;
+        public const int P_TRANS_ORIGINX = 275;
+        public const int P_TRANS_ORIGINY = 276;
+        public const int P_TRANS_AUTOAPPLY = 277;
+        public const int P_FLASH_URL = 278;
+        public const int P_FLASH_ENGINE = 279;
+        public const int P_FLASH_AUTOPLAY = 280;
+        public const int P_FLASH_LOOP = 281;
+        public const int P_FLASH_SCALE = 282;
+        public const int P_FLASH_CONTROLS = 283;
+        public const int P_FLASH_MUTE = 284;
+        public const int P_FLASH_FULLSCREEN = 285;
+        public const int P_FLASH_RUFFLE_DIR = 286;
+        public const int P_FLASH_VARS = 287;
+        public const int P_FLASH_REDIRECT = 288;
+        public const int P_FLASH_MENU = 289;
+        public const int P_FLASH_MOVIE_DATA = 290;
+        public const int P_FLASH_SCRIPT_ACCESS = 291;
+        public const int P_FLASH_SW_REMOTE = 292;
+        public const int P_FLASH_EMBED_MOVIE = 293;
+        public const int P_FLASH_DEVICE_FONT = 294;
+        public const int P_FLASH_BASE = 295;
+        public const int P_FLASH_SALIGN = 296;
+        public const int P_FLASH_WMODE = 297;
+        public const int P_FLASH_ALIGN_MODE = 298;
+        public const int P_FLASH_QUALITY = 299;
+        public const int P_FLASH_CURRENT_FRAME = 300;
+        public const int P_FLASH_PLAYING = 301;
+        public const int P_FLASH_TAB_ORDER = 302;
+        public const int P_FLASH_BGCOLOR = 303;
+        public const int P_SOLID_TOPLINE = 304;
         public const int P_WEB_INTERCEPT = 240;
         public const int P_WEB_INJECT = 241;
         public const int P_WIN_TRANSPARENT = 242;
         public const int P_WEB_RADIUS = 243;
+        public const int P_WEB_WS_CAPTURE = 311;
+        public const int P_WEB_WS_RULES = 312;
 
         public const int EF_NONE = 0;
         public const int EF_SHADOW = 1;

@@ -160,6 +160,16 @@ namespace ELanguageWPF
                 count = status;
                 break;
             }
+            case 6:
+            {
+                Encoding enc = Encoding.GetEncoding(req.Utf8 != 0 ? 65001 : 936);
+                string url = DecodeText(enc, req.InPtr, req.InSize);
+                int bridgeId = req.PatPtr != IntPtr.Zero ? Marshal.ReadInt32(req.PatPtr) : 0;
+                output = Flash.ReadResourceBytes(bridgeId, url);
+                if (output == null)
+                    error = "资源未缓存（先加载/替换该 URL）";
+                break;
+            }
             default:
                 error = "未知操作: " + req.Op;
                 break;

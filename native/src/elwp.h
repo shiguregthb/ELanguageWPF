@@ -21,10 +21,10 @@
 
 // 属性数据块。旧工程按长度兼容读取（v1-v11），新字段取默认值。
 #define ELWP_MAGIC        0x50574C45u   // 'ELWP'
-#define ELWP_BLOB_VERSION 51
+#define ELWP_BLOB_VERSION 62
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        209
+#define ELWP_BUILD        243
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -80,7 +80,16 @@ enum ELWP_KIND
     K_TOOLBAR = 45,
     K_SHAPE = 46,
     K_MEDIA = 47,
-    K_WEB = 48
+    K_WEB = 48,
+    K_DRAW = 49,
+    K_CHART = 50,
+    K_ANIM = 51,
+    K_TRANS = 52,
+    K_FLASH = 53,
+    K_FLASH_PLAYER = 54,
+    K_RECV = 55,
+    K_SEND = 56,
+    K_PROXY = 57
 };
 
 // 跨层属性号（与托管侧一致，已发布不再改动）
@@ -350,7 +359,82 @@ enum ELWP_PROP
     P_WEB_INTERCEPT     = 240,
     P_WEB_INJECT        = 241,
     P_WIN_TRANSPARENT   = 242,   // 窗口透明（圆角/阴影/磨砂需要开）
-    P_WEB_RADIUS        = 243    // 网页显示区圆角（像素，0 = 直角）
+    P_WEB_RADIUS        = 243,   // 网页显示区圆角（像素，0 = 直角）
+    // v52：绘图板（E03）
+    P_DRAW_PEN          = 244,   // 画笔颜色
+    P_DRAW_WIDTH        = 245,   // 画笔粗细
+    P_DRAW_MODE         = 246,   // 0 画笔 / 1 橡皮 / 2 选择
+    P_DRAW_READONLY     = 247,   // 只读
+    // v53：图表（E05）
+    P_CHART_TYPE        = 248,   // 0 折线 / 1 柱状 / 2 饼图
+    P_CHART_DATA        = 249,   // 数据文本：一行一个“标签,数值”
+    P_CHART_TITLE       = 250,   // 图表标题
+    P_CHART_LEGEND      = 251,   // 显示图例
+    P_CHART_VALUES      = 252,   // 显示数值
+    P_CHART_GRID        = 253,   // 显示网格
+    P_CHART_COLOR1      = 254,   // 主色
+    P_CHART_COLOR2      = 255,   // 次色
+    P_CHART_COLOR3      = 256,   // 第三色
+    // v54：动画控制器（E06）
+    P_ANIM_TARGET       = 257,   // 目标组件句柄
+    P_ANIM_PROP         = 258,   // 0 透明度 / 1 左边 / 2 顶边 / 3 宽度 / 4 高度 / 5 旋转 / 6 缩放X / 7 缩放Y
+    P_ANIM_FROM         = 259,   // 起始值
+    P_ANIM_TO           = 260,   // 结束值
+    P_ANIM_DURATION     = 261,   // 时长 ms
+    P_ANIM_DELAY        = 262,   // 延迟 ms
+    P_ANIM_EASING       = 263,   // 0 线性 / 1 缓入 / 2 缓出 / 3 缓入缓出 / 4 回弹
+    P_ANIM_LOOP         = 264,   // 循环
+    P_ANIM_AUTOREVERSE  = 265,   // 自动反向
+    P_ANIM_AUTOSTART    = 266,   // 自动开始
+    // v55：变换控制器（E07）
+    P_TRANS_TARGET      = 267,   // 目标组件句柄
+    P_TRANS_ROTATE      = 268,   // 旋转角度
+    P_TRANS_SCALEX      = 269,   // 缩放 X
+    P_TRANS_SCALEY      = 270,   // 缩放 Y
+    P_TRANS_TRANSLATEX  = 271,   // 平移 X
+    P_TRANS_TRANSLATEY  = 272,   // 平移 Y
+    P_TRANS_SKEWX       = 273,   // 倾斜 X
+    P_TRANS_SKEWY       = 274,   // 倾斜 Y
+    P_TRANS_ORIGINX     = 275,   // 中心 X（0-1）
+    P_TRANS_ORIGINY     = 276,   // 中心 Y（0-1）
+    P_TRANS_AUTOAPPLY   = 277,   // 自动应用
+    // v56：Flash 浏览器（独立于 WPF网页）
+    P_FLASH_URL         = 278,   // SWF / 网页地址
+    P_FLASH_ENGINE      = 279,   // 0 自动 / 1 Ruffle / 2 IE Flash
+    P_FLASH_AUTOPLAY    = 280,
+    P_FLASH_LOOP        = 281,
+    P_FLASH_SCALE       = 282,   // 0 显示全部 / 1 无边框 / 2 精确 / 3 原始
+    P_FLASH_CONTROLS    = 283,
+    P_FLASH_MUTE        = 284,
+    P_FLASH_FULLSCREEN  = 285,
+    P_FLASH_RUFFLE_DIR  = 286,   // 空=Core.dll 同目录 ruffle
+    P_FLASH_VARS        = 287,   // FlashVars，a=1&b=2
+    P_FLASH_REDIRECT    = 288,   // 重定向规则：原URL|新URL，一行一个
+    P_FLASH_MENU        = 289,   // 允许右键/Flash 菜单
+    // v58：WPF_Flash 的 Adobe Flash 属性
+    P_FLASH_MOVIE_DATA  = 290,   // 影片数据（MovieData）
+    P_FLASH_SCRIPT_ACCESS = 291, // 脚本访问（AllowScriptAccess）
+    P_FLASH_SW_REMOTE   = 292,   // 远程数据（SWRemote）
+    P_FLASH_EMBED_MOVIE = 293,   // 嵌入影片（EmbedMovie）
+    P_FLASH_DEVICE_FONT = 294,   // 设备字体（DeviceFont）
+    P_FLASH_BASE        = 295,   // 基础路径（Base）
+    P_FLASH_SALIGN      = 296,   // 舞台对齐（SAlign）
+    P_FLASH_WMODE       = 297,   // 窗口模式（WMode）
+    P_FLASH_ALIGN_MODE  = 298,   // 对齐模式（AlignMode）
+    P_FLASH_QUALITY     = 299,   // 播放质量（Quality）
+    P_FLASH_CURRENT_FRAME = 300, // 当前帧（CurrentFrame）
+    P_FLASH_PLAYING     = 301,   // 播放状态（Playing）
+    P_FLASH_TAB_ORDER   = 302,   // 停用顺序
+    P_FLASH_BGCOLOR     = 303,   // Flash 背景色（BackgroundColor）
+    P_SOLID_TOPLINE     = 304,   // 实体区域顶线是否显示
+    P_PACKET_ENABLED    = 305,   // 封包组件：启用
+    P_PACKET_PORT       = 306,   // 封包组件：端口过滤（0=全部）
+    P_PROXY_ENABLED     = 307,   // 本地代理：启用
+    P_PROXY_LISTEN      = 308,   // 本地代理：监听端口
+    P_PROXY_HOST        = 309,   // 本地代理：目标主机
+    P_PROXY_TARGET_PORT = 310,   // 本地代理：目标端口
+    P_WEB_WS_CAPTURE    = 311,   // WPF网页：WebSocket 抓包/改写
+    P_WEB_WS_RULES      = 312    // WPF网页：WebSocket 规则（一行一条）
 };
 
 enum ELWP_EFFECT
@@ -678,6 +762,95 @@ struct UnitBlob
 
     // ---- v51：网页显示区圆角 ----
     INT      webRadius;         // 像素；0 = 直角
+
+    // ---- v52：绘图板（E03） ----
+    INT      drawPen;           // 画笔颜色 COLORREF
+    INT      drawWidth;         // 画笔粗细
+    INT      drawMode;          // 0 画笔 / 1 橡皮 / 2 选择
+    INT      drawReadonly;      // 只读
+
+    // ---- v53：图表（E05） ----
+    INT      chartType;         // 0 折线 / 1 柱状 / 2 饼图
+    char     chartData[4096];   // 标签,数值（一行一个）
+    char     chartTitle[256];   // 标题
+    INT      chartLegend;       // 显示图例
+    INT      chartValues;       // 显示数值
+    INT      chartGrid;         // 显示网格
+    COLORREF chartColor1;
+    COLORREF chartColor2;
+    COLORREF chartColor3;
+
+    // ---- v54：动画控制器（E06） ----
+    INT      animTarget;        // 目标组件句柄（运行期）
+    INT      animProp;          // 0-7
+    DOUBLE   animFrom;
+    DOUBLE   animTo;
+    INT      animDuration;      // ms
+    INT      animDelay;         // ms
+    INT      animEasing;        // 0-4
+    INT      animLoop;
+    INT      animAutoReverse;
+    INT      animAutoStart;
+
+    // ---- v55：变换控制器（E07） ----
+    INT      transTarget;
+    DOUBLE   transRotate;
+    DOUBLE   transScaleX;
+    DOUBLE   transScaleY;
+    DOUBLE   transTranslateX;
+    DOUBLE   transTranslateY;
+    DOUBLE   transSkewX;
+    DOUBLE   transSkewY;
+    DOUBLE   transOriginX;
+    DOUBLE   transOriginY;
+    INT      transAutoApply;
+
+    // ---- v56：Flash 浏览器（E08） ----
+    char     flashUrl[1024];
+    INT      flashEngine;       // 0 自动 / 1 Ruffle / 2 IE
+    INT      flashAutoplay;
+    INT      flashLoop;
+    INT      flashScale;        // 0-3
+    INT      flashControls;
+    INT      flashMute;
+    INT      flashFullscreen;
+    char     flashRuffleDir[260];
+    char     flashVars[512];
+    char     flashRedirect[2048];
+    INT      flashMenu;
+
+    // ---- v58：Adobe Flash ActiveX 属性 ----
+    char     flashMovieData[1024];
+    INT      flashScriptAccess;
+    char     flashSwRemote[512];
+    INT      flashEmbedMovie;
+    INT      flashDeviceFont;
+    char     flashBase[512];
+    char     flashSAlign[32];
+    INT      flashWMode;
+    INT      flashAlignMode;
+    INT      flashQuality;
+    INT      flashCurrentFrame;
+    INT      flashPlaying;
+    INT      flashTabOrder;
+    COLORREF flashBgColor;
+
+    // ---- v59 ----
+    INT      solidTopLine;   // 实体区域磨砂时是否显示顶部 1px 线
+
+    // ---- v60 ----
+    INT      packetEnabled;  // Recv/Send 封包组件启用
+    INT      packetPort;     // 0=全部端口
+
+    // ---- v61：本地 TCP 代理 ----
+    INT      proxyEnabled;
+    INT      proxyListen;
+    char     proxyHost[256];
+    INT      proxyTargetPort;
+
+    // ---- v62：WebView2 WebSocket CDP/JS ----
+    INT      webWsCapture;
+    char     webWsRules[2048];
 };
 #pragma pack(pop)
 
@@ -739,6 +912,7 @@ struct CUnit
     HBRUSH    editBrush;
     BOOL      suppressEditEvent;
     DWORD     bornTick;
+    void*     proxyState;   // 本地代理运行状态
 };
 
 // ---------------------------------------------------------------------------
@@ -748,6 +922,11 @@ extern HINSTANCE       g_hInst;
 extern PFN_NOTIFY_SYS  g_notifySys;
 
 INT   WINAPI NotifySys(INT nMsg, DWORD dwParam1 = 0, DWORD dwParam2 = 0);
+void  PacketEnsureHook();
+void  ProxyApply(CUnit* u);
+void  ProxyStop(CUnit* u);
+BOOL  PacketProxyCapture(CUnit* u, INT eventIndex, const BYTE* data, INT size,
+                         BYTE** repl, INT* replSize, BOOL* drop);
 void* SysAlloc(size_t n);
 void  SysFree(void* p);
 char* CloneGbkText(const char* text);
@@ -839,7 +1018,14 @@ enum ELWP_EVENT_ID
     EV_WEB_REQ    = 17, // 网络请求（文本=JSON）
     EV_WEB_RESP   = 18, // 网络响应（文本=JSON）
     EV_WEB_CONSOLE= 19, // 控制台（文本）
-    EV_WEB_ERROR  = 20  // 错误（文本）
+    EV_WEB_ERROR  = 20, // 错误（文本）
+    EV_WEB_WS_SEND = 26, // WebSocket 发送（JSON）
+    EV_WEB_WS_RECV = 27, // WebSocket 接收（JSON）
+    EV_DRAW_CHANGED = 21, // 绘图板内容变化（arg=笔画数）
+    EV_CHART_CLICK  = 22, // 图表数据点被单击（arg=索引，文本=标签）
+    EV_ANIM_DONE    = 23, // 动画完成
+    EV_FLASH_LOAD   = 24, // Flash/页面加载完成（文本=地址）
+    EV_FLASH_ERROR  = 25  // Flash/页面加载失败（文本=错误）
 };
 
 #pragma pack(push, 1)
@@ -1017,6 +1203,15 @@ PFN_INTERFACE WINAPI Interface_Notify(INT no);
 PFN_INTERFACE WINAPI Interface_Tray(INT no);
 PFN_INTERFACE WINAPI Interface_Toolbar(INT no);
 PFN_INTERFACE WINAPI Interface_Shape(INT no);
+PFN_INTERFACE WINAPI Interface_Draw(INT no);
+PFN_INTERFACE WINAPI Interface_Chart(INT no);
+PFN_INTERFACE WINAPI Interface_Anim(INT no);
+PFN_INTERFACE WINAPI Interface_Trans(INT no);
+PFN_INTERFACE WINAPI Interface_Flash(INT no);
+PFN_INTERFACE WINAPI Interface_FlashPlayer(INT no);
+PFN_INTERFACE WINAPI Interface_Recv(INT no);
+PFN_INTERFACE WINAPI Interface_Send(INT no);
+PFN_INTERFACE WINAPI Interface_Proxy(INT no);
 PFN_INTERFACE WINAPI Interface_Media(INT no);
 PFN_INTERFACE WINAPI Interface_Web(INT no);
 

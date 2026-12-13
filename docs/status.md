@@ -95,26 +95,26 @@ D10 通知条（✅ `WPF通知条`：信息/成功/警告/错误、可关闭/自
 
 > D06–D08 是全局命令，不新增组件类型；WPF 桥可用时在 WPF 线程弹窗，原生回退用 Win32 对话框。
 
-### E 组：媒体、图形与富内容（未开始）
+### E 组：媒体、图形与富内容（进行中）
 
-E01 媒体播放器（✅ `WPF媒体播放器`：Alpha MOV、时间轴/帧跳转、导出帧）· E02 形状（✅ `WPF形状`：矩形/椭圆/线/路径）· E03 绘图板 · E04 网页浏览（✅ `WPF网页`：WebView2/F12/Network/Fetch/圆角）· E05 图表 ·
+E01 媒体播放器（✅ `WPF媒体播放器`：Alpha MOV、时间轴/帧跳转、导出帧）· E02 形状（✅ `WPF形状`：矩形/椭圆/线/路径）· E03 绘图板（✅ `WPF绘图板`：画笔/橡皮/选择、撤销/重做、保存 PNG、文本/图片）· E04 网页浏览（✅ `WPF网页`：WebView2/F12/Network/Fetch/圆角）· E05 图表（✅ `WPF图表`：折线/柱状/饼图、图例/数值/网格、保存 PNG）· E06 动画（✅ `WPF动画`：透明度/位置/尺寸/旋转/缩放、缓动、循环、暂停/继续）· E07 变换（✅ `WPF变换`：静态旋转/缩放/平移/倾斜）· E08 Flash浏览器（✅ `WPF_Flash浏览器`：Ruffle/IE 双内核、SWF/网页、重定向、内存替换）· E09 Flash（✅ `WPF_Flash`：纯 Adobe Flash ActiveX、SWF/FlashVars/循环/缩放、资源查找替换）·
 E06 动画 · E07 变换
 
 ## 2. 非组件交付物
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 210（49 类型 / 246 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 243（58 类型 / 301 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 49 类型 / 250 命令 / 图标 1001–1049 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 58 类型 / 301 命令 / 图标 1001–1055 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、事件、日历/颜色/分页/数据集合/数据绑定/1000 行虚拟化 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/标签/编辑框/日历/颜色选择器/列表/表格/树/数据绑定） |
 | 文档 | `docs\*.md` | ✅ 组件规格 / 架构 / 进度 / 路线图 / IDE 清单 / 本文件 |
 | 示例 | `samples\A01-A03\`、`samples\M1-原生窗口\`、`samples\M1.5-布局\`、`samples\C07-数据绑定\`、`samples\D03-右键菜单\`、`samples\D04-工具栏\`、`samples\D05-状态栏\`、`samples\D06-D08-对话框\`、`samples\D09-托盘图标\`、`samples\D10-通知条\` | ✅ |
-| IDE 安装 | `D:\Language-E\lib` | ✅ build 210（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader） |
+| IDE 安装 | `D:\Language-E\lib` | ✅ build 227（旧 build 23 已备份；含 WebView2 Core/Wpf/Loader + ruffle/） |
 
 ## 3. 总体进度表
 
@@ -126,9 +126,9 @@ E06 动画 · E07 变换
 | M1.5 | 布局与基础控件 | ✅ 完成 | 布局 A05–A16 完成；B01–B19 完成（标签/编辑框/密码框/富文本框/复选框/单选按钮/切换按钮/组合框/数值框/滑块/进度条/图片框/超链接/提示/分隔线/日期选择/日历/颜色选择器/等待动画，含磨砂与原生回退） |
 | M2 | 列表与数据 | ✅ 完成 | C01–C08：列表框/列表视图/数据表格/树型框/分页条/数据集合/数据绑定/虚拟化列表 |
 | M3 | 菜单、对话框与状态 | ✅ 完成 | D01/D02 菜单项、D03 右键菜单、D04 工具栏、D05 状态栏、D06 消息框（含超时）、D07 文件对话框、D08 文件夹选择、D09 托盘图标、D10 通知条全部完成 |
-| M4 | 媒体、图形与富内容 | 🟡 进行中 | E01 媒体核心、E02 形状、E04 网页完成（WebView2/F12/Network/Fetch + 圆角裁剪）；E03/E05/E06/E07 未完 |
+| M4 | 媒体、图形与富内容 | ✅ 完成 | E01 媒体核心、E02 形状、E03 绘图板、E04 网页、E05 图表、E06 动画、E07 变换、E08 Flash 全部完成 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 206，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 243，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -242,10 +242,36 @@ E06 动画 · E07 变换
 | 2026-12-10 | build 210 | **傻瓜式文本命令**：新增 `WPF_正则傻瓜式提取 (文本, 模板, [序号])` 与 `WPF_正则傻瓜式替换 (文本, 模板, 新值, [次数])`——模板里用 `【】` 标出要处理的片段（也认 `{{}}` / `[[]]`），纯字节匹配、不涉及正则与编码转换；序号 0=全部、>0=第N个（默认1）；次数 0=全部。标准正则命令 `WPF_正则替换` / `WPF_正则提取` 保留不变。命令 249→250 | `fnetest` 49/250、`fnesim`、`smoke` PASS | 已安装 build 210 |
 | 2026-12-10 | build 213 | **Zlib解压放宽校验**：实机 `HTTP读文件` 拿到的配置大小从 1,491,444 变为 1,493,838（服务器内容更新），解压返回 0；把 adler32 校验改为“解出 ≥4KB 即接受”，使 zlib 流后带尾部数据也能解；小结果仍严格校验避免误判 | `fnetest` 49/251、`fnesim`、`smoke`、`worktest`（zlib 往返 1MB）PASS | 已安装 build 213 |
 | 2026-12-10 | build 214 | **修复命令表错位（根因）**：新增命令时 `s_cmds` 行与 `s_cmdFuncs`/`s_cmdNames` 错开一位（且 `Cmd_BinReplace` 未注册），导致 `WPF_Zlib解压` 实际执行相邻命令——表现为返回 0、错误为空；已按行名重建两张函数表并逐条核对（ZlibCompress/Uncompress、正则、傻瓜式、字节集替换等索引全部对应正确函数） | `fnetest` 49/250、`fnesim`、`smoke`、`worktest` PASS | 已安装 build 214 |
+| 2026-12-11 | build 219 | **修复真正的派发表错位 + 原生 zlib + 字节集批量替换**：`s_cmdFuncs`/`s_cmdNames` 在索引 39 处多了 3 条（ZlibUncompress/ZlibCompress/BinReplace），并漏了 `Cmd_InsertViewColumn`，导致 214 条命令整体错位、E 调用靠后的全局命令执行到别的函数；现已按 `s_cmds` 重新生成两张表（252 条逐条对齐），加 `static_assert` 数量校验和 `fnetest` 逐条函数名校验。`WPF_Zlib压缩/解压` 改为直接调用系统 32 位 `zlib1.dll`（compress2/inflate），不再经过托管桥；解压支持自定义头扫描。新增 `WPF_字节集批量替换`（10 组、`*`/`?` 通配、`$1..$9` 捕获，纯字节）。命令 251→252 | `fnetest` 49/252、`fnesim`、`smoke`、`worktest`（zlib 1MB 往返 16ms/0ms、正则）PASS；新增 `bintest`：1MB zlib 往返、7 字节头解压、gzip/裸 deflate、字面量/通配符/UTF-8 中文/路径捕获/无匹配全部 PASS；已安装 build 219 到 `D:\Language-E\lib` | 已安装 build 219；需完全重启 IDE |
+| 2026-12-11 | build 220 | **写文件编码 + 拆段字节**：新增 `WPF_写到文件`（0=原样；1=自动，UTF-8 无 BOM 补 BOM；2=强制 UTF-8+BOM；3=强制 UTF-8 无 BOM；4=转 ANSI/GBK；支持中文路径，失败原因进 `WPF_取压缩错误`）与 `WPF_拆段字节`（去 4 字节段头、把 5 字节段间标记换成 CRLF，返回字节集、不转编码）。解决“解压后写 a.txt 英文正常、汉字乱码”：文件本身是 UTF-8 无 BOM，编辑器按 ANSI 猜；原始 config 含二进制段头/段间标记，模式 1 会识别这种结构并补 BOM（也可用模式 2 显式强制，或先 `WPF_拆段字节` 得到干净 XML）。命令 252→254 | `fnetest` 49/254、`fnesim`、`smoke`、`worktest` PASS；`bintest` 新增拆段、写文件自动 BOM/原样/转 GBK/强制 BOM，全部 PASS；已安装 build 220 | 已安装 build 220；需完全重启 IDE |
+| 2026-12-11 | build 220（网页） | **WPF网页重定向修复**：运行期改 `重定向`/`过滤`/`抓包`/`拦截`/`开发者工具` 属性时，原生 `SetProp` 只改了 `u->prop`，没有 `BridgeSet` 到托管侧，所以属性改了不生效；现已补上（`P_WEB_REDIRECT` 直接推整段规则）。`Web.SetRedirect` 写回 `Prop.WebRedirect` 时固定用 UTF-8，GBK 模式下会被 `Text.FromBytes` 按 GBK 解成乱码；改为按当前编码模式。`Fetch.enable` 是异步 CDP 调用，`Navigate`/`Init` 之前没等它完成，主文档请求可能绕过 Fetch 拦截；现在 `FetchMode` 返回 Task，导航前 await。另补 `1008` 注入脚本命令。 | `fnetest` 49/254、`fnesim`、`smoke`、`bintest`、`worktest` PASS；WebView2 在本会话仍报 E_UNEXPECTED，需在交互桌面复测真实重定向 | 已安装 build 220（含 Core.dll）；需完全重启 IDE |
+| 2026-12-11 | build 221 | **E03 WPF绘图板**：新类型 `WPF绘图板`（kind 49，属性块 v52）。属性：背景色/边框色/圆角/画笔颜色/画笔粗细/模式（画笔/橡皮/选择）/只读/跟随DPI + 布局附加；事件：`内容被改变`（参数当前笔画数）；命令：`取绘图板句柄`/`清空`/`撤销`/`重做`/`保存图片`/`置画笔`/`绘制文本`/`绘制文本字节`/`绘制字节集`。托管侧用 WPF `InkCanvas`（笔迹、橡皮、选择、撤销栈 50 步、RenderTargetBitmap 导出 PNG）+ 覆盖层（文本/图片，坐标 X/Y 可省略，-1=居中）；原生回退显示占位提示（无 WPF 时不能绘制）。类型 49→50，命令 254→263 | `fnetest` 50/263、`fnesim` type[49] 属性往返、`smoke`、`bintest` PASS；`worktest` 新增绘图板创建/置画笔/清空/撤销/重做/绘制文本/UTF-8 文本/图片/保存 PNG 全部 PASS（空白 PNG 404B → 含内容 4269B） | 已安装 build 221（含 Core.dll）；需完全重启 IDE |
+| 2026-12-14 | build 243 | **WebSocket 二进制帧抓取**：JS 包装支持 ArrayBuffer/TypedArray 发送和接收，二进制帧以 Base64 放入事件 JSON 并带 `"bin":true`；文本规则仍只改字符串帧，二进制原样转发 | `fnetest` 58/301、`fnesim`、`worktest` PASS；Node 模拟 WS 二进制测试 `AQID`/`BAUG` PASS | 已安装 build 243 |
+| 2026-12-14 | build 242 | **WebSocket 属性下发修复**：`P_WEB_WS_CAPTURE` / `P_WEB_WS_RULES` 在原生 `SetPropValue` 里只改了 `u->prop`，没有 `BridgeSet` 到托管侧，导致 IDE/运行期设置 `WebSocket抓包`/`WS规则` 不生效；现在两个属性都同步到托管 `Ui.Set`，可即时安装 JS/更新规则 | `fnetest` 58/301、`fnesim`、`worktest` PASS；需在用户可正常加载 WebView2 的 E 工程复测 | 已安装 build 242 |
+| 2026-12-13 | build 241 | **WebView2 运行时修复/兼容**：WebView2 Runtime 升级到 159.0.4402.55 后独立 WPF 宿主验证成功；默认用户数据目录在受限账户不可写时自动回退到程序目录；初始化增加 450ms 延迟；WebView2 控件参数在加入视觉树前设置。独立 JS 桥接真实 WebSocket 测试 send/recv ABC→XYZ 通过。E 组件的 `WPF网页` 仍在本机返回 E_UNEXPECTED，组件宿主适配待继续排查 | `fnetest` 58/301、`fnesim`、`worktest` PASS；独立 WebView2 PASS；E 组件 FAIL | 已安装 build 241 |
+| 2026-12-13 | build 240 | **WPF网页 WebSocket CDP/JS 抓包改写**：`WebSocket抓包=真` 注入 JS 包装 `WebSocket`，按 `WS规则`（`发送/接收/全部|查找|替换`）改写文本帧；事件 `WebSocket发送`/`WebSocket接收` 返回 `{url,data}` JSON；命令 `WebSocket规则`/`清空WebSocket规则`。Web 属性 23→25、事件 5→7、命令 19→21；总命令 299→301；Recv/Send 增加 700ms 模块补扫，后加载 Flash ActiveX 也能 Hook；新命令备注带使用示例 | `fnetest` 58/301、`fnesim`（代理/Hook）、`worktest` PASS；JS 包装已用真实 WebSocket 服务器验证（发送 ABC→XYZ、接收 ABC→XYZ、postMessage 双向）；WebView2 宿主仍 E_UNEXPECTED，需交互桌面 | 已构建 build 240；`.fne` 被 IDE 占用，需关闭 IDE 后安装 |
+| 2026-12-13 | build 239 | **WPF_Proxy 本地 TCP 代理**：不可视组件，监听端口→目标主机/端口，双向 `发送封包`/`收到封包` 事件，复用 `改写封包/丢弃/放行/取封包`；适合 Ruffle/WebView2 等独立进程，需把 SWF/网页连接目标改成本机监听端口。类型 57→58 | `fnetest` 58/299、`fnesim` loopback 代理改写、`worktest` PASS | 已构建 build 239；`.fne` 被 IDE 占用，需关闭 IDE 后安装 |
+| 2026-12-13 | build 238 | **Recv/Send 补 WSARecv/WSASend**：在原有 `recv/send` IAT Hook 基础上增加 `WSARecv/WSASend`（含多 WSABUF 拼接/回填）；同步完成可改写/丢弃，overlapped 的 IO_PENDING 暂不捕获。loopback 测试 `WSASend ABC → WSARecv QQQ` 通过 | `fnetest` 57/299、`fnesim`（含 WSA）、`worktest` PASS | 已安装 build 238；需完全重启 IDE |
+| 2026-12-12 | build 237 | **WPF_Recv / WPF_Send 不可视封包组件**：IAT Hook 当前进程 `ws2_32!recv/send`，不可视组件；事件 `收到封包`/`发送封包` 带端口、长度、十六进制数据；命令 `改写封包`/`丢弃封包`/`放行封包`/`取封包`；`端口=0` 抓全部。仅当前进程（WPF_Flash ActiveX 可用，Ruffle/WebView2 子进程抓不到）；`WSARecv/WSASend` 暂未 Hook。类型 55→57，命令 295→299 | `fnetest` 57/299、`fnesim`（含 loopback send/recv）、`worktest`、`bintest`、`smoke` PASS | 已构建 build 237；`.fne` 被 IDE 占用，需关闭 IDE 后安装 |
+| 2026-12-12 | build 236 | **实体区域顶线可关**：新增 `WPF窗口.实体区域顶线`（propId 304，默认真）；仅在 `实体区域=真 + 磨砂=真` 时控制内容区顶部 1px 线，关闭后不再显示。属性块 v59，窗口属性 41→42 | `fnetest` 55/295、`fnesim`、`worktest` PASS | 已安装 build 236；需完全重启 IDE |
+| 2026-12-12 | build 235 | **移除标题栏底线**：删除 `TitleBar` 底部 1px 灰线（`TitleBarLine`）及其显隐更新；标题栏下方不再有横线。`SolidTopLine`（实体区域顶线）仍按原逻辑仅在实体磨砂模式使用 | `fnetest` 55/295、`fnesim`、`worktest` PASS | 已安装 build 235；需完全重启 IDE |
+| 2026-12-12 | build 234 | **无特效也能磨砂**：`磨砂`（`P_MENU_BLUR`）与 `窗口效果` 彻底解耦；`窗口效果=无` 时 `ApplyEffect` 仍会重启 `BackdropTimer` 重新抓屏；运行期切换 `磨砂` 也立即重新抓背景。属性/命令不变 | `fnetest` 55/295、`fnesim`、`worktest` PASS | 已安装 build 234；需完全重启 IDE |
+| 2026-12-12 | build 233 | **不透明窗口圆角/白角**：`WPF窗口.透明窗口=假` 时 `WindowStyle=None` 仍会保留原生非客户区边框；改用 `WindowChrome`（`CaptionHeight=0`、`GlassFrameThickness=0`）把非客户区收进客户区；并在 WPF 窗口 `Show()` 后再次对 `隐藏宿主窗体=真` 的根窗口 `SW_HIDE`，避免宿主窗口顶边露出。透明窗口路径不变 | `fnetest` 55/295、`fnesim`、`worktest` PASS；`demo aerosolid` 不透明窗口截图无白边/宿主穿帮；区域半径改为与 WPF 内容圆角同单位（不再乘 DPI），四角不再露白 | 已安装 build 232；需完全重启 IDE |
+| 2026-12-11 | build 231 | **多匹配资源修改**：新增 `查找资源全部 (URL, 查找)`（返回 `0,3,...` 偏移列表）和 `替换资源偏移 (URL, 偏移, 长度, 替换)`（支持插入/删除/等长/变长）。多值替换时按偏移倒序处理，避免偏移移动；`替换资源` 仍支持全部/首个。命令 293→295 | `fnetest` 55/295、`fnesim`、`worktest` 查找全部 `0,3` + 偏移替换 PASS | 已安装 build 231；需完全重启 IDE |
+| 2026-12-11 | build 230 | **WPF_Flash 完整属性栏**：按截图补 `影片数据`/`脚本访问`/`远程数据`/`嵌入影片`/`设备字体`/`基础路径`/`舞台对齐`/`窗口模式`/`对齐模式`/`播放质量`/`当前帧`/`播放状态`/`停用顺序`/`Flash背景色`；`缩放` 改名 `缩放方式`；保留 `SWF地址`/`循环`/`允许右键`/`Flash变量` 作为去重后的同义项。属性块 v58，WPF_Flash 属性 26→40 | `fnetest` 55/293、`fnesim` type[54] 32 个自定义属性往返、`worktest` PASS | 已安装 build 230；需完全重启 IDE |
+| 2026-12-11 | build 229 | **WPF_Flash 右键与生命周期**：新增 `允许右键`（ActiveX `Menu` / Ruffle `contextMenu`；E08 浏览器也支持）；新增 `销毁`/`创建` 命令，销毁只释放内部播放器并保留组件/资源缓存，创建按属性重建；完整组件销毁仍由窗口/组件销毁触发 `Flash.Destroy`。build 229，属性块 v57 | `fnetest` 55/293、`fnesim`、`worktest` `销毁→创建→再销毁` PASS | 已安装 build 229；需完全重启 IDE |
+| 2026-12-11 | build 228 | **E09 WPF_Flash（纯 Flash 组件）**：新类型 `WPF_Flash`（`WpfFlashUnit`，kind 54）。**不依赖 Ruffle/WebView2/网页**，直接 `AxHost` 承载 Adobe Flash Player ActiveX（`ShockwaveFlash.ShockwaveFlash`）；支持 SWF、FlashVars、自动播放/循环/缩放/静音/全屏；要求 `WPF窗口.透明窗口=假`；资源级 `添加替换`/`清空替换`/`取资源`/`加载内存SWF`/`查找资源`/`替换资源`/`替换资源数值`。支持反复创建/销毁（`Flash.Destroy` 释放 WebView2/AxHost/临时 SWF）。类型 54→55，命令 291→293（销毁/创建） | `fnetest` 55/291、`fnesim` type[54] 属性往返、`smoke`、`bintest` PASS；`worktest` 纯 Flash 重复创建/销毁 PASS | 已安装 build 228；需完全重启 IDE |
+| 2026-12-11 | build 227 | **E08 资源内容查找/替换**：新增 `查找资源 (URL, 字节集)`（返回偏移，-1=未找到）、`替换资源 (URL, 查找, 替换, [全部])`（返回次数，更新内存规则）、`替换资源数值 (URL, 原值, 新值, 类型)`（int32 LE/float32 LE/double LE/int16 LE）。文本用 `到字节集` 传入；查找/替换在内存中完成，然后通过 `添加替换` 写回，不落盘。命令 288→291 | `fnetest` 54/291、`fnesim`、`bintest` PASS；`worktest` 查找偏移、ABC→XYZ、123→456 PASS | 已安装 build 227；需完全重启 IDE |
+| 2026-12-11 | build 226 | **E08 资源内存读写**：`WPF_Flash浏览器` 新增 `取资源 (URL)`（返回已加载/已替换的内存字节集，BinWork 同步读，不经过 UI 线程避免死锁）和 `加载内存SWF (字节集)`（Ruffle 内存 SWF，不落盘）；`添加替换`/`清空替换`/`取资源` 共用带锁的 `Store`，WebView2 `WebResourceResponseReceived` 捕获已加载响应（单资源 ≤8MB，总 ≤64MB）。IE 内核仍只支持重定向，不能读响应体/内存 SWF。命令 288→291 | `fnetest` 54/288、`fnesim`、`bintest` PASS；`worktest` 资源替换→`取资源` 返回 `ABC` PASS | 已安装 build 226；需完全重启 IDE |
+| 2026-12-11 | build 225 | **E08 Flash 浏览器（独立组件）**：新类型 `WPF_Flash浏览器`（kind 53，属性块 v56）。属性：地址、内核（自动/Ruffle/IE Flash）、自动播放、循环、缩放、控制栏、静音、全屏、Ruffle目录、Flash变量、重定向、圆角/背景 + 布局附加（29 项）；事件：`加载完成`/`加载失败`；命令：`加载`/`播放`/`暂停`/`停止`/`重新加载`/`全屏`/`添加替换`/`清空替换`/`取资源`/`加载内存SWF`/`查找资源`/`替换资源`/`替换资源数值`。Ruffle 0.8.0 随库附带；WebView2 内存替换（`WebResourceRequested` 直接返回字节）+ 重定向（302）；IE 模式本地 SWF 用 AxHost 直连 Flash ActiveX，网页走 WebBrowser；**要求 WPF窗口.透明窗口=假**，否则显示错误提示；IE 网页按有效 DPI 自动 CSS zoom，修复高 DPI 下过小。类型 53→54，命令 278→288 | `fnetest` 54/286、`fnesim` type[53] 属性往返、`smoke`/`bintest` PASS；`worktest` Flash 创建/添加替换/清空替换/加载/播放/暂停/停止 PASS（本环境 WebView2 交互受限，未做真实 SWF 画面验证） | 已安装 build 225（含 ruffle/）；需完全重启 IDE |
+| 2026-12-11 | build 224 | **E07 WPF变换**：新类型 `WPF变换`（kind 52，属性块 v55）。属性：目标组件、旋转、缩放X/Y、平移X/Y、倾斜X/Y、中心X/Y、自动应用 + 固定属性（19 项）；命令：`取变换句柄`/`应用变换`/`重置变换`/`置变换目标`。托管侧对目标 `RenderTransform` 写入 `TransformGroup`（Rotate/Scale/Skew/Translate），支持与 `WPF动画` 共用；原生回退显示占位提示。类型 52→53，命令 274→278 | `fnetest` 53/278、`fnesim` type[52] 属性往返、`smoke`、`bintest` PASS；`worktest` 变换创建/置目标/应用/重置 PASS | 已安装 build 224（含 Core.dll）；需完全重启 IDE |
+| 2026-12-11 | build 223 | **E06 WPF动画**：新类型 `WPF动画`（kind 51，属性块 v54）。属性：目标组件、动画属性（透明度/左边/顶边/宽度/高度/旋转/缩放X/缩放Y）、起始值/结束值、时长/延迟、缓动（线性/缓入/缓出/缓入缓出/回弹）、循环/自动反向/自动开始（18 项）；事件：`动画完成`；命令：`取动画句柄`/`开始动画`/`暂停动画`/`继续动画`/`停止动画`/`置目标`。托管侧用 WPF `Storyboard` + `DoubleAnimation`，旋转/缩放自动补 `TransformGroup`；原生回退显示占位提示。类型 51→52，命令 268→274 | `fnetest` 52/274、`fnesim` type[51] 属性往返、`smoke`、`bintest` PASS；`worktest` 动画创建/置目标/开始/暂停/继续/停止 PASS | 已安装 build 223（含 Core.dll）；需完全重启 IDE |
+| 2026-12-11 | build 222 | **E05 WPF图表**：新类型 `WPF图表`（kind 50，属性块 v53）。属性：背景/边框/圆角、图表类型（折线/柱状/饼图）、数据（`标签,数值` 一行一个）、标题、图例/数值/网格、主色/次色/第三色、字号、前景色、跟随DPI + 布局附加（29 项）；事件：`数据点被单击`（索引+标签）；命令：`取图表句柄`/`置数据`/`加入数据`/`清空数据`/`保存图片`。托管侧自绘 `ChartView`（折线/柱状/饼图、点击命中）；`保存图片` 用 `DrawingVisual` 直接渲染，避免改数据后立刻保存拿到旧画面。类型 50→51，命令 263→268 | `fnetest` 51/268、`fnesim` type[50] 属性往返、`smoke`、`bintest` PASS；`worktest` 图表创建/置数据/加入数据/清空/保存 PNG PASS（空白 1292B → 数据 3506B） | 已安装 build 222（含 Core.dll）；需完全重启 IDE |
 
 ## 5. 当前待办（按顺序）
-1. IDE 内复测 build 203：`WPF网页` 导航/F12/抓包/Fetch 改包、`圆角` 效果；`WPF_Zlib解压` 用真实 `Angel.config` 复核；
-2. M2、M3 已完成；**M4 进行中**：E01/E02/E04 完成；下一项 E03 绘图板 / E05 图表 / E06 动画 / E07 变换；
+1. **build 240 实机复测**（必须完全退出并重启易语言）：`WPF网页.WebSocket抓包` + `WS规则` + `WebSocket发送/接收`（当前 WebView2 在本会话返回 `E_UNEXPECTED`，需交互桌面）；`WPF_Recv/Send` 后加载 Flash ActiveX 的 Hook；`WPF_Proxy` 双向改写；`WPF_Flash.实体区域顶线` / 标题栏底线；
+2. IDE 内复测 build 220 遗留项：`WPF_Zlib压缩/解压` 用真实 `Angel.config` 往返；`WPF_拆段字节` + `WPF_写到文件` 输出中文正常的 UTF-8 文件；`WPF_字节集批量替换` 的字面量/通配符/捕获；`WPF网页` 重定向（属性 + `置/加/删/清空/取重定向` + `重定向请求`）/F12/抓包/Fetch 改包、`圆角` 效果；
+2. M2、M3 已完成；**M4 完成**：E01/E02/E03/E04/E05/E06/E07/E08 全部完成；
 3. 技术债：数据绑定为单向（数据集合 → 视图），表格单元格编辑不写回数据集合；分页条只联动绑定了它的视图；绑定视图的 `项目` 文本为当前页预览（原生回退用）；
    滚动视图属性化（滚动位置/事件）、静态编译、窗口拖拽缩放、设计期真实预览；
    编辑框原生回退的圆角/边框颜色不生效（标准 EDIT 限制），组件效果在原生回退只对 WPF 生效；

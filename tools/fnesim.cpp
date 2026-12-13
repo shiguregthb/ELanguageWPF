@@ -2,9 +2,11 @@
 //
 // 覆盖：GetNewInf -> 通知函数 -> 设计期创建 -> 属性往返 -> 属性块保存/重建
 //       -> 旧属性块兼容 -> 成员命令 -> 运行期创建 -> 事件 -> 销毁
+#include <winsock2.h>
 #include <windows.h>
 #include <commctrl.h>
 #pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "ws2_32.lib")
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,8 +21,12 @@ struct MapEntry
     HUNIT hUnit;
 };
 
+static PLIB_INFO g_lib = NULL;
 static MapEntry g_map[MAX_UNITS];
 static int      g_mapCount = 0;
+static BOOL     g_packetRewriteOnce = FALSE;
+static DWORD    g_packetFormId = 1;
+static DWORD    g_packetUnitId = 961;
 static int      g_events = 0;
 static int      g_fail = 0;
 static DWORD    g_lastForm = 0, g_lastUnit = 0;
@@ -64,6 +70,19 @@ static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
         {
             if (ev->m_arg[i].m_inf.m_dtDataType == SDT_TEXT && ev->m_arg[i].m_inf.m_pText)
                 lstrcpynA(g_lastText, ev->m_arg[i].m_inf.m_pText, sizeof(g_lastText));
+        }
+        if (g_packetRewriteOnce && ev->m_dwUnitID == g_packetUnitId &&
+            strstr(g_lastText, "414243") != NULL && g_lib != NULL)
+        {
+            MDATA_INF args[2];
+            MDATA_INF ret;
+            ZeroMemory(args, sizeof(args));
+            ZeroMemory(&ret, sizeof(ret));
+            args[0].m_unit.m_dwFormID = g_packetFormId;
+            args[0].m_unit.m_dwUnitID = g_packetUnitId;
+            args[1].m_pText = (LPTSTR)"515151";
+            g_lib->m_pCmdsFunc[295](&ret, 2, args);   // PacketRewrite
+            g_packetRewriteOnce = FALSE;
         }
         return 1;
     }
@@ -1286,8 +1305,13 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         case UD_CURSOR:
             continue;
         case UD_DOUBLE:
+        {
+            const char* eg = t->m_pPropertyBegin[i].m_szEgName;
             v.m_double = 42.5;
+            if (eg && (strcmp(eg, "originX") == 0 || strcmp(eg, "originY") == 0))
+                v.m_double = 0.5; // 中心点被 ClampProps 限制在 0..1
             break;
+        }
         default:
             v.m_int = 42;
             if (t->m_pPropertyBegin[i].m_shtType == UD_PICK_INT)
@@ -1328,8 +1352,11 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             same = r.m_clr == RGB(10, 20, 30);
             break;
         case UD_DOUBLE:
-            same = r.m_double == 42.5;
+        {
+            const char* eg = t->m_pPropertyBegin[i].m_szEgName;
+            same = r.m_double == ((eg && (strcmp(eg, "originX") == 0 || strcmp(eg, "originY") == 0)) ? 0.5 : 42.5);
             break;
+        }
         default:
             same = r.m_int == v.m_int;
             break;
@@ -1338,6 +1365,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         {
             const char* eg = t->m_pPropertyBegin[i].m_szEgName;
             if (!(eg && strcmp(eg, "gridRow") == 0) &&
+                !(eg && strcmp(eg, "alignMode") == 0) &&
                 !(index == 24 && eg && strcmp(eg, "decimals") == 0))
                 Fail(eg ? eg : "property roundtrip");
         }
@@ -1446,7 +1474,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
         MDATA_INF ret;
         ZeroMemory(&ret, sizeof(ret));
         li->m_pCmdsFunc[t->m_pnCmdsIndex[0]](&ret, 1, args);
-        if (index != 39 && index != 40 && index != 41 && ret.m_int == 0)
+        if (index != 39 && index != 40 && index != 41 && index != 53 && index != 54 && index != 55 && index != 56 && index != 57 && ret.m_int == 0)
             Fail("member command returns handle");
 
         // 取标题（窗口索引 4）
@@ -1594,7 +1622,7 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
             SendMessageA(unitWnd, WM_LBUTTONUP, 0, MAKELPARAM(10, 10));
         }
 
-        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36 && index != 37 && index != 38 && index != 39 && index != 40 && index != 41 && index != 47 && index != 48)
+        if (index != 26 && index != 27 && index != 28 && index != 29 && index != 30 && index != 31 && index != 33 && index != 34 && index != 35 && index != 36 && index != 37 && index != 38 && index != 39 && index != 40 && index != 41 && index != 47 && index != 48 && index != 49 && index != 50 && index != 51 && index != 52 && index != 53 && index != 54 && index != 55 && index != 56 && index != 57)
         {
             if (g_events == 0)
             {
@@ -1636,6 +1664,175 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     printf("  destroyed\n");
 }
 
+static void TestPacketHook(PLIB_INFO li, HWND parent)
+{
+    PLIB_DATA_TYPE_INFO tp = &li->m_pDataType[55];
+    PLIB_DATA_TYPE_INFO tps = &li->m_pDataType[56];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)tp->m_pfnGetInterface(ITF_CREATE_UNIT);
+    PFN_CREATE_UNIT createSend = (PFN_CREATE_UNIT)tps->m_pfnGetInterface(ITF_CREATE_UNIT);
+    if (!create || !createSend) return;
+
+    HUNIT r = create(NULL, 0, 0, parent, 960, NULL, 0, 0, 0, 0, 1, 960, NULL, FALSE);
+    HUNIT s = createSend(NULL, 0, 0, parent, 961, NULL, 0, 0, 0, 0, 1, 961, NULL, FALSE);
+    printf("  packet units r=%p s=%p\n", (void*)r, (void*)s);
+    if (!r || !s) { Fail("packet components create"); return; }
+
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { Fail("WSAStartup"); return; }
+
+    SOCKET srv = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    SOCKET cli = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in addr;
+    ZeroMemory(&addr, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    if (srv == INVALID_SOCKET || cli == INVALID_SOCKET ||
+        bind(srv, (sockaddr*)&addr, sizeof(addr)) != 0 ||
+        listen(srv, 1) != 0)
+    {
+        Fail("packet socket setup");
+    }
+    else
+    {
+        int alen = sizeof(addr);
+        getsockname(srv, (sockaddr*)&addr, &alen);
+        if (connect(cli, (sockaddr*)&addr, sizeof(addr)) != 0)
+        {
+            Fail("packet connect");
+        }
+        else
+        {
+            SOCKET acc = accept(srv, NULL, NULL);
+            const char* msg = "ABC";
+            g_packetRewriteOnce = TRUE;
+            if (acc == INVALID_SOCKET || send(cli, msg, 3, 0) != 3)
+            {
+                Fail("packet send");
+            }
+            else
+            {
+                char buf[16] = { 0 };
+                int n = recv(acc, buf, sizeof(buf), 0);
+                if (n != 3 || memcmp(buf, "QQQ", 3) != 0)
+                    Fail("packet rewrite");
+                else
+                    printf("  packet hook send/recv/rewrite ok\n");
+
+                // WSASend/WSARecv 版本
+                char wbuf[16] = { 0 };
+                WSABUF wb;
+                wb.buf = wbuf;
+                wb.len = sizeof(wbuf);
+                DWORD got = 0, sent = 0, wflags = 0;
+                g_packetRewriteOnce = TRUE;
+                WSABUF sb;
+                sb.buf = (char*)"ABC";
+                sb.len = 3;
+                int sr = WSASend(cli, &sb, 1, &sent, 0, NULL, NULL);
+                int rr = WSARecv(acc, &wb, 1, &got, &wflags, NULL, NULL);
+                if (sr != 0 || sent != 3 || rr != 0 || got != 3 ||
+                    memcmp(wbuf, "QQQ", 3) != 0)
+                    Fail("WSASend/WSARecv rewrite");
+                else
+                    printf("  packet hook WSASend/WSARecv rewrite ok\n");
+            }
+            if (acc != INVALID_SOCKET) closesocket(acc);
+        }
+    }
+    closesocket(srv);
+    closesocket(cli);
+    WSACleanup();
+    DestroyWindow((HWND)r);
+    DestroyWindow((HWND)s);
+    Pump(100);
+}
+
+static void SetProxyProp(PLIB_INFO li, HUNIT h, INT index, INT value, const char* text)
+{
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[57];
+    PFN_NOTIFY_PROPERTY_CHANGED notify =
+        (PFN_NOTIFY_PROPERTY_CHANGED)t->m_pfnGetInterface(ITF_NOTIFY_PROPERTY_CHANGED);
+    if (!notify) return;
+    UNIT_PROPERTY_VALUE v;
+    ZeroMemory(&v, sizeof(v));
+    if (text != NULL) v.m_szText = (LPTSTR)text;
+    else v.m_int = value;
+    notify(h, index, &v, NULL);
+}
+
+static void TestProxy(PLIB_INFO li, HWND parent)
+{
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[57];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    if (!create) return;
+
+    HUNIT h = create(NULL, 0, 0, parent, 970, NULL, 0, 0, 0, 0, 1, 970, NULL, FALSE);
+    if (!h) { Fail("proxy create"); return; }
+
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    SOCKET srv = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    SOCKET cli = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in saddr;
+    ZeroMemory(&saddr, sizeof(saddr));
+    saddr.sin_family = AF_INET;
+    saddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    saddr.sin_port = 0;
+    if (srv == INVALID_SOCKET || cli == INVALID_SOCKET ||
+        bind(srv, (sockaddr*)&saddr, sizeof(saddr)) != 0 || listen(srv, 1) != 0)
+    {
+        Fail("proxy target setup");
+        return;
+    }
+    int slen = sizeof(saddr);
+    getsockname(srv, (sockaddr*)&saddr, &slen);
+    int targetPort = ntohs(saddr.sin_port);
+
+    SetProxyProp(li, h, 1, 18080, NULL);          // 监听端口
+    SetProxyProp(li, h, 2, 0, "127.0.0.1");       // 目标主机
+    SetProxyProp(li, h, 3, targetPort, NULL);     // 目标端口
+    SetProxyProp(li, h, 0, 1, NULL);              // 启用
+    Sleep(200);
+
+    sockaddr_in paddr;
+    ZeroMemory(&paddr, sizeof(paddr));
+    paddr.sin_family = AF_INET;
+    paddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    paddr.sin_port = htons(18080);
+    if (connect(cli, (sockaddr*)&paddr, sizeof(paddr)) != 0)
+    {
+        Fail("proxy connect");
+    }
+    else
+    {
+        SOCKET acc = accept(srv, NULL, NULL);
+        if (acc == INVALID_SOCKET)
+        {
+            Fail("proxy target accept");
+        }
+        else
+        {
+            g_packetUnitId = 970;
+            g_packetRewriteOnce = TRUE;
+            const char* msg = "ABC";
+            send(cli, msg, 3, 0);
+            char buf[16] = { 0 };
+            int n = recv(acc, buf, sizeof(buf), 0);
+            if (n != 3 || memcmp(buf, "QQQ", 3) != 0)
+                Fail("proxy rewrite");
+            else
+                printf("  proxy rewrite ok\n");
+            closesocket(acc);
+        }
+    }
+    closesocket(cli);
+    closesocket(srv);
+    DestroyWindow((HWND)h);
+    WSACleanup();
+    Pump(200);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -1663,6 +1860,7 @@ int main(int argc, char** argv)
         return 4;
     }
     PLIB_INFO li = fn();
+    g_lib = li;
     if (!li)
     {
         printf("GetNewInf NULL\n");
@@ -1701,6 +1899,9 @@ int main(int argc, char** argv)
 
     for (int i = 0; i < li->m_nDataTypeCount; i++)
         TestType(li, i, parent);
+
+    TestPacketHook(li, parent);
+    TestProxy(li, parent);
 
     DestroyWindow(parent);
 

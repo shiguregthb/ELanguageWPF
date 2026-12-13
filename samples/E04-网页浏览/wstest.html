@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>ws test</title></head>
+<body style="font:20px sans-serif;padding:20px">
+<div id="log">connecting...</div>
+<script>
+var lines = [];
+var ws = new WebSocket("ws://127.0.0.1:19090");
+ws.onopen = function () { lines.push("open"); ws.send("ABC"); refresh(); };
+ws.onmessage = function (e) { lines.push("recv:" + e.data); refresh(); };
+ws.onerror = function () { lines.push("error"); refresh(); };
+function refresh() { document.getElementById("log").textContent = lines.join(" | "); }
+setTimeout(refresh, 1500);
+</script>
+</body></html>

@@ -188,6 +188,27 @@ static INT WebRuleRemove(CUnit* u, const char* from)
     return removed;
 }
 
+extern "C" void __cdecl Cmd_WebSocketRule(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    pRet->m_dtDataType = SDT_BOOL;
+    pRet->m_bool = FALSE;
+    CUnit* u = WebUnit(a);
+    if (u == NULL) return;
+    WebSet(u, 1018, 0, WebArg(n, a, 1));
+    pRet->m_bool = TRUE;
+}
+
+extern "C" void __cdecl Cmd_WebSocketClear(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    (void)n;
+    pRet->m_dtDataType = SDT_BOOL;
+    pRet->m_bool = FALSE;
+    CUnit* u = WebUnit(a);
+    if (u == NULL) return;
+    WebSet(u, 1019, 0, "");
+    pRet->m_bool = TRUE;
+}
+
 extern "C" void __cdecl Cmd_WebSetRedirect(PMDATA_INF pRet, INT n, PMDATA_INF a)
 {
     (void)pRet;

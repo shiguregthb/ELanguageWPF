@@ -843,6 +843,99 @@ static void PaintShape(CUnit* u, HDC dc, const RECT& rc)
     DeleteObject(pen);
 }
 
+static void PaintDraw(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+
+    RECT content = rc;
+    content.left += 8;
+    content.right -= 8;
+    content.top += 8;
+    content.bottom -= 8;
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, u->prop.fg);
+    HFONT font = MakeFont(14, FALSE);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    const char* tip = "WPF 绘图板（需要 WPF 运行时才能绘制）";
+    DrawTextA(dc, tip, -1, &content, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+}
+
+static void PaintFlash(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+    RECT content = rc;
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, u->prop.fg);
+    HFONT font = MakeFont(u->prop.fontSize > 0 ? u->prop.fontSize : 12, FALSE);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    const char* tip = "Flash 浏览器（需要 WPF + WebView2/IE）";
+    DrawTextA(dc, tip, -1, &content, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+}
+
+static void PaintTrans(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+    RECT content = rc;
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, u->prop.fg);
+    HFONT font = MakeFont(u->prop.fontSize > 0 ? u->prop.fontSize : 12, FALSE);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    const char* tip = "变换控制器（需要 WPF 运行时）";
+    DrawTextA(dc, tip, -1, &content, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+}
+
+static void PaintAnim(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+    RECT content = rc;
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, u->prop.fg);
+    HFONT font = MakeFont(u->prop.fontSize > 0 ? u->prop.fontSize : 12, FALSE);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    const char* tip = "动画控制器（需要 WPF 运行时）";
+    DrawTextA(dc, tip, -1, &content, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+}
+
+static void PaintChart(CUnit* u, HDC dc, const RECT& rc)
+{
+    DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
+    RECT content = rc;
+    content.left += 10;
+    content.right -= 10;
+    content.top += 8;
+    content.bottom -= 8;
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, u->prop.fg);
+    HFONT font = MakeFont(u->prop.fontSize > 0 ? u->prop.fontSize : 12, TRUE);
+    HGDIOBJ oldFont = SelectObject(dc, font);
+    RECT titleRc = content;
+    titleRc.bottom = titleRc.top + 24;
+    if (u->prop.chartTitle[0] != 0)
+        DrawTextA(dc, u->prop.chartTitle, -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+    font = MakeFont(13, FALSE);
+    oldFont = SelectObject(dc, font);
+    SetTextColor(dc, RGB(140, 140, 140));
+    RECT tip = content;
+    tip.top += 28;
+    const char* text = "WPF 图表（需要 WPF 运行时才能绘制）";
+    DrawTextA(dc, text, -1, &tip, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, oldFont);
+    DeleteObject(font);
+}
+
 static void PaintStatusBar(CUnit* u, HDC dc, const RECT& rc)
 {
     DrawSkin(dc, rc, u->prop.bg, u->prop.border, u->prop.radius);
@@ -1964,6 +2057,12 @@ void PaintUnit(CUnit* u, HDC dc, const RECT& rc)
     case K_NOTIFY: PaintNotify(u, dc, rc); break;
     case K_TOOLBAR: PaintToolbar(u, dc, rc); break;
     case K_SHAPE: PaintShape(u, dc, rc); break;
+    case K_DRAW: PaintDraw(u, dc, rc); break;
+    case K_CHART: PaintChart(u, dc, rc); break;
+    case K_ANIM: PaintAnim(u, dc, rc); break;
+    case K_TRANS: PaintTrans(u, dc, rc); break;
+    case K_FLASH: PaintFlash(u, dc, rc); break;
+    case K_FLASH_PLAYER: PaintFlash(u, dc, rc); break;
     case K_GRID:
     case K_STACK:
     case K_DOCK:

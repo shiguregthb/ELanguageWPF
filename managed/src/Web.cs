@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -38,12 +39,12 @@ namespace ELanguageWPF
             root.ClipToBounds = true;
 
             WebView2 view = new WebView2();
-            root.Child = view;
             c.WebView = view;
             c.WebLog = new List<string>();
             c.WebReceivers = new List<object>();
             c.WebFilter = Text.FromBytes(c.Prop.WebFilter);
             c.WebRedirect = Text.FromBytes(c.Prop.WebRedirect);
+            c.WebWsRules = Text.FromBytes(c.Prop.WebWsRules);
             c.WebIntercept = c.Prop.WebIntercept != 0;
             c.WebInitStarted = false;
             c.WebInitSeen = false;
@@ -53,9 +54,46 @@ namespace ELanguageWPF
             // 创建参数必须在控件加载前给定，否则 WPF 控件内部会用自己的默认值。
             CoreWebView2CreationProperties props = new CoreWebView2CreationProperties();
             string userData = Text.FromBytes(c.Prop.WebUserData);
+            if (string.IsNullOrEmpty(userData))
+            {
+                string baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                userData = Path.Combine(baseDir, "ELanguageWPF", "WebView2");
+            }
             if (!string.IsNullOrEmpty(userData))
+            {
+                bool ok = false;
+                try
+                {
+                    Directory.CreateDirectory(userData);
+                    ok = Directory.Exists(userData);
+                }
+                catch { }
+                if (!ok)
+                {
+                    // 受限桌面/低权限账户下 LocalAppData 可能不可写；优先用程序目录，
+                    // 再退回临时目录。
+                    string fallback = Path.Combine(Environment.CurrentDirectory, "elwp-webview2");
+                    try
+                    {
+                        Directory.CreateDirectory(fallback);
+                        if (Directory.Exists(fallback)) userData = fallback;
+                    }
+                    catch { }
+                    if (!Directory.Exists(userData))
+                    {
+                        try
+                        {
+                            string cwd = Path.Combine(Environment.CurrentDirectory, "elwp-webview2");
+                            Directory.CreateDirectory(cwd);
+                            if (Directory.Exists(cwd)) userData = cwd;
+                        }
+                        catch { }
+                    }
+                }
                 props.UserDataFolder = userData;
+            }
             view.CreationProperties = props;
+            root.Child = view;
 
             view.CoreWebView2InitializationCompleted += delegate(object s, CoreWebView2InitializationCompletedEventArgs e)
             {
@@ -83,18 +121,57 @@ namespace ELanguageWPF
                 {
                     if (c.WebInitSeen || c.WebView == null)
                         return;
-                    try
+                    // WebView2 控制器在部分运行时/窗口样式下需要等窗口真正完成一次呈现；
+                    // 太早 Ensure 会返回 E_UNEXPECTED。延迟一拍再初始化，避免和 WPF 窗口
+                    // 的首次布局/HwndHost 创建竞争。
+                    DispatcherTimer delay = new DispatcherTimer();
+                    delay.Interval = TimeSpan.FromMilliseconds(450);
+                    delay.Tick += delegate
                     {
-                        Bridge.Log("web ensure id=" + c.Id);
-                        view.EnsureCoreWebView2Async(null);
-                    }
-                    catch (Exception ex)
-                    {
-                        string detail = Describe(ex);
-                        Bridge.Log("web ensure: " + ex);
-                        Raise(c, Const.EV_WEB_ERROR, detail);
-                        ShowError(root, detail);
-                    }
+                        delay.Stop();
+                        if (c.WebInitSeen || c.WebView == null)
+                            return;
+                        try
+                        {
+                            Bridge.Log("web ensure id=" + c.Id);
+                            // 显式创建环境：某些 E 宿主/受限账户下，控件自带的
+                            // EnsureCoreWebView2Async(null) 会拿到不可用的默认环境。
+                            CoreWebView2Environment.CreateAsync(null, userData, null)
+                                .ContinueWith(delegate(Task<CoreWebView2Environment> t)
+                                {
+                                    if (t.IsFaulted)
+                                    {
+                                        string detail = Describe(t.Exception);
+                                        view.Dispatcher.BeginInvoke(new Action(delegate
+                                        {
+                                            Bridge.Log("web env: " + detail);
+                                            Raise(c, Const.EV_WEB_ERROR, detail);
+                                            ShowError(root, detail);
+                                        }));
+                                        return;
+                                    }
+                                    view.Dispatcher.BeginInvoke(new Action(delegate
+                                    {
+                                        try { view.EnsureCoreWebView2Async(t.Result); }
+                                        catch (Exception ex)
+                                        {
+                                            string detail = Describe(ex);
+                                            Bridge.Log("web ensure2: " + ex);
+                                            Raise(c, Const.EV_WEB_ERROR, detail);
+                                            ShowError(root, detail);
+                                        }
+                                    }));
+                                });
+                        }
+                        catch (Exception ex)
+                        {
+                            string detail = Describe(ex);
+                            Bridge.Log("web ensure: " + ex);
+                            Raise(c, Const.EV_WEB_ERROR, detail);
+                            ShowError(root, detail);
+                        }
+                    };
+                    delay.Start();
                 }), DispatcherPriority.Background);
             };
             view.Loaded += delegate
@@ -119,7 +196,7 @@ namespace ELanguageWPF
         // 只能给它的宿主 HWND 设置窗口区域来裁出圆角。
         internal static void ApplyRadius(Ui.Comp c)
         {
-            if (c == null || c.WebView == null)
+            if (c == null || c.WebView == null || !c.WebReady)
                 return;
             try
             {
@@ -231,6 +308,7 @@ namespace ELanguageWPF
                 case 1004: if (core != null) core.Stop(); break;
                 case 1005: if (core != null) core.OpenDevToolsWindow(); break;
                 case 1006: Execute(c, text); break;
+                case 1008: Inject(c, text); break;
                 case 1010: Continue(c, text); break;
                 case 1011: Redirect(c, text); break;
                 case 1012: Fulfill(c, text); break;
@@ -238,6 +316,8 @@ namespace ELanguageWPF
                 case 1014: if (c.WebLog != null) c.WebLog.Clear(); break;
                 case 1015: c.WebFilter = text; c.Prop.WebFilter = ToBytes(text); Apply(c); break;
                 case 1017: SetRedirect(c, text); break;
+                case 1018: AddWebSocketRule(c, text); break;
+                case 1019: ClearWebSocketRules(c); break;
             }
         }
 
@@ -246,22 +326,34 @@ namespace ELanguageWPF
         {
             c.WebRedirect = rules ?? "";
             c.Prop.WebRedirect = ToBytes(c.WebRedirect, 2048);
+            Bridge.Log("web redirect rules=" + c.WebRedirect.Length + " chars");
             FetchMode(c);
         }
 
-        internal static void Navigate(Ui.Comp c, string url)
+        internal static async void Navigate(Ui.Comp c, string url)
         {
             if (string.IsNullOrEmpty(url)) return;
             try
             {
                 CoreWebView2 core = Core(c);
-                if (core != null) core.Navigate(url);
+                if (core != null)
+                {
+                    // Fetch.enable 是异步 CDP 调用；不等它完成就 Navigate，主文档
+                    // 请求可能根本不会被暂停，重定向规则看起来就“不生效”。
+                    if (c.WebFetchTask != null)
+                    {
+                        try { await c.WebFetchTask; } catch { }
+                    }
+                    core = Core(c);
+                    if (core != null)
+                        core.Navigate(url);
+                }
                 else if (c.WebView != null)
                 {
-                    // 设置 Source 会触发 WPF 控件自己的初始化，不要再额外 Ensure。
+                    // 不能在窗口还没呈现时直接设置 Source：控件会立刻自动初始化
+                    // CoreWebView2，部分运行时会在这里返回 E_UNEXPECTED。
+                    // 先记下待导航地址，等 Loaded/窗口稳定后由 Ensure 初始化，再 Navigate。
                     c.WebUrlPending = url;
-                    c.WebInitStarted = true;
-                    c.WebView.Source = new Uri(url);
                 }
             }
             catch (Exception ex) { Raise(c, Const.EV_WEB_ERROR, ex.Message); }
@@ -271,6 +363,7 @@ namespace ELanguageWPF
         {
             c.WebFilter = Text.FromBytes(c.Prop.WebFilter);
             c.WebRedirect = Text.FromBytes(c.Prop.WebRedirect);
+            c.WebWsRules = Text.FromBytes(c.Prop.WebWsRules);
             c.WebIntercept = c.Prop.WebIntercept != 0;
             CoreWebView2 core = Core(c);
             if (core == null) return;
@@ -293,6 +386,123 @@ namespace ELanguageWPF
             try { core.AddScriptToExecuteOnDocumentCreatedAsync(text); } catch { }
         }
 
+        // WebView2 的 WebSocket 帧没有可修改的 CDP API；用页面 JS 包装 WebSocket，
+        // 在 send / message 分发前按规则改写文本帧，并把帧内容通过 postMessage 回传。
+        internal static void InstallWebSocket(Ui.Comp c)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null || c.WebWsInstalled) return;
+            c.WebWsInstalled = true;
+            try
+            {
+                core.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs e)
+                {
+                    try { OnWebSocketMessage(c, e.WebMessageAsJson); }
+                    catch (Exception ex) { Bridge.Log("websocket message: " + ex.Message); }
+                };
+                string script = BuildWebSocketScript(c.WebWsRules);
+                core.AddScriptToExecuteOnDocumentCreatedAsync(script);
+                Bridge.Log("websocket capture enabled id=" + c.Id);
+            }
+            catch (Exception ex)
+            {
+                Bridge.Log("websocket install: " + ex.Message);
+            }
+        }
+
+        internal static void UpdateWebSocketRules(Ui.Comp c)
+        {
+            CoreWebView2 core = Core(c);
+            if (core == null) return;
+            string json = WebSocketRulesJson(c.WebWsRules);
+            try { core.ExecuteScriptAsync("window.__elwpWsSetRules&&window.__elwpWsSetRules(" + json + ")"); }
+            catch { }
+        }
+
+        private static void AddWebSocketRule(Ui.Comp c, string rule)
+        {
+            if (string.IsNullOrEmpty(rule)) return;
+            c.WebWsRules = string.IsNullOrEmpty(c.WebWsRules) ? rule : c.WebWsRules + "\n" + rule;
+            c.Prop.WebWsRules = ToBytes(c.WebWsRules, 2048);
+            UpdateWebSocketRules(c);
+            if (c.Prop.WebWsCapture == 0) InstallWebSocket(c);
+        }
+
+        private static void ClearWebSocketRules(Ui.Comp c)
+        {
+            c.WebWsRules = "";
+            c.Prop.WebWsRules = ToBytes("", 2048);
+            UpdateWebSocketRules(c);
+        }
+
+        private static void OnWebSocketMessage(Ui.Comp c, string json)
+        {
+            string type = Json(json, "type");
+            if (type != "ws") return;
+            string url = Json(json, "url");
+            string data = Json(json, "data");
+            string dir = JsonNumber(json, "dir");
+            bool bin = JsonBool(json, "bin");
+            string payload = "{\"url\":\"" + Esc(url) + "\",\"data\":\"" + Esc(data) + "\"" +
+                             (bin ? ",\"bin\":true" : "") + "}";
+            Raise(c, dir == "0" ? Const.EV_WEB_WS_SEND : Const.EV_WEB_WS_RECV, payload);
+        }
+
+        private static string BuildWebSocketScript(string rules)
+        {
+            return "(function(){" +
+                "if(window.__elwpWsInstalled){if(window.__elwpWsSetRules)window.__elwpWsSetRules(" + WebSocketRulesJson(rules) + ");return;}" +
+                "window.__elwpWsInstalled=true;var rules=" + WebSocketRulesJson(rules) + ";" +
+                "window.__elwpWsSetRules=function(r){rules=r||[];};" +
+                "function ap(d,s){if(typeof s!=='string')return s;for(var i=0;i<rules.length;i++){var r=rules[i];if(r.dir===2||r.dir===d){if(r.find)s=s.split(r.find).join(r.replace||'');}}return s;}" +
+                "function b64(b){try{var a=(b instanceof ArrayBuffer)?new Uint8Array(b):new Uint8Array(b.buffer,b.byteOffset,b.byteLength);var s='';for(var i=0;i<a.length;i++)s+=String.fromCharCode(a[i]);return btoa(s);}catch(e){return '';}}" +
+                "function ib(b){return (b instanceof ArrayBuffer)||(typeof ArrayBuffer!=='undefined'&&ArrayBuffer.isView&&ArrayBuffer.isView(b));}" +
+                "function nt(d,u,s,bn){try{if(window.chrome&&window.chrome.webview)window.chrome.webview.postMessage({type:'ws',dir:d,url:u,data:s,bin:!!bn});}catch(e){}}" +
+                "function mk(ev,d){try{return new MessageEvent('message',{data:d,origin:ev.origin,lastEventId:ev.lastEventId,source:ev.source,ports:ev.ports});}catch(e){return null;}}" +
+                "function wr(ws,u){" +
+                "function rv(ev,f){" +
+                "var d=ev.data;if(typeof d==='string'){var x=ap(1,d);nt(1,u,x,false);if(x!==d){var ne=mk(ev,x);if(ne){f.call(ws,ne);return;}}}" +
+                "else if(ib(d)){nt(1,u,b64(d),true);}" +
+                "else if(typeof Blob!=='undefined'&&d instanceof Blob){try{var fr=new FileReader();fr.onload=function(){var s=String(fr.result||'');var p=s.indexOf(',');nt(1,u,p>=0?s.slice(p+1):'',true);};fr.readAsDataURL(d);}catch(e){}}" +
+                "f.call(ws,ev);}" +
+                "var sd=ws.send;ws.send=function(d){var bn=ib(d);if(bn)nt(0,u,b64(d),true);else{var x=ap(0,d);nt(0,u,x,false);return sd.call(ws,x);}return sd.call(ws,d);};" +
+                "var ad=ws.addEventListener;ws.addEventListener=function(t,f,o){if(t!=='message'||typeof f!=='function')return ad.call(ws,t,f,o);return ad.call(ws,t,function(ev){rv(ev,f);},o);};" +
+                "var om=null;try{Object.defineProperty(ws,'onmessage',{configurable:true,get:function(){return om;},set:function(h){om=h;if(typeof h==='function'){ad.call(ws,'message',function(ev){rv(ev,h);});}}});}catch(e){}" +
+                "}" +
+                "var N=window.WebSocket;function W(u,p){var ws=(p===undefined)?new N(u):new N(u,p);wr(ws,u);return ws;}" +
+                "W.prototype=N.prototype;['CONNECTING','OPEN','CLOSING','CLOSED'].forEach(function(k){try{W[k]=N[k];}catch(e){}});window.WebSocket=W;" +
+                "})();";
+        }
+
+        private static string WebSocketRulesJson(string rules)
+        {
+            StringBuilder sb = new StringBuilder("[");
+            if (!string.IsNullOrEmpty(rules))
+            {
+                string[] lines = rules.Replace("\r", "").Split('\n');
+                bool first = true;
+                foreach (string raw in lines)
+                {
+                    string line = raw.Trim();
+                    if (line.Length == 0) continue;
+                    string[] parts = line.Split(new char[] { '|' }, 3);
+                    if (parts.Length < 2) continue;
+                    string dirText = parts[0].Trim();
+                    int dir = dirText == "接收" || dirText == "1" ? 1 :
+                              dirText == "全部" || dirText == "2" ? 2 : 0;
+                    string find = parts[1];
+                    string repl = parts.Length > 2 ? parts[2] : "";
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append("{\"dir\":").Append(dir)
+                      .Append(",\"find\":\"").Append(Esc(find))
+                      .Append("\",\"replace\":\"").Append(Esc(repl)).Append("\"}");
+                }
+            }
+            sb.Append(']');
+            return sb.ToString();
+        }
+
         internal static void Destroy(Ui.Comp c)
         {
             try { if (c.WebView != null) c.WebView.Dispose(); } catch { }
@@ -300,11 +510,12 @@ namespace ELanguageWPF
             c.WebReady = false;
             c.WebInitStarted = false;
             c.WebInitSeen = false;
+            c.WebWsInstalled = false;
             c.WebUrlPending = null;
             c.WebRgnW = c.WebRgnH = c.WebRgnR = -1;
         }
 
-        private static void Init(Ui.Comp c)
+        private static async void Init(Ui.Comp c)
         {
             CoreWebView2 core = Core(c);
             if (core == null) return;
@@ -334,6 +545,17 @@ namespace ELanguageWPF
             if (!string.IsNullOrEmpty(inject))
                 Inject(c, inject);
 
+            if (c.Prop.WebWsCapture != 0)
+                InstallWebSocket(c);
+
+            // 先让 Fetch.enable 完成，再导航；否则主文档请求可能绕过拦截。
+            if (c.WebFetchTask != null)
+            {
+                try { await c.WebFetchTask; } catch { }
+            }
+            core = Core(c);
+            if (core == null) return;
+
             string pending = c.WebUrlPending;
             if (!string.IsNullOrEmpty(pending))
             {
@@ -341,7 +563,10 @@ namespace ELanguageWPF
                 try { current = core.Source; } catch { }
                 // 设置过 Source 时控件已经自己打开了这个地址，不要重复导航。
                 if (!string.Equals(current, pending, StringComparison.OrdinalIgnoreCase))
-                    core.Navigate(pending);
+                {
+                    try { core.Navigate(pending); }
+                    catch (Exception ex) { Raise(c, Const.EV_WEB_ERROR, ex.Message); }
+                }
                 c.WebUrlPending = null;
             }
             else
@@ -370,17 +595,29 @@ namespace ELanguageWPF
 
         private static void FetchMode(Ui.Comp c)
         {
+            c.WebFetchTask = FetchModeTask(c);
+        }
+
+        private static Task FetchModeTask(Ui.Comp c)
+        {
             CoreWebView2 core = Core(c);
-            if (core == null) return;
+            if (core == null) return Task.CompletedTask;
             bool need = c.WebIntercept || !string.IsNullOrEmpty(c.WebRedirect);
+            Bridge.Log("web fetch " + (need ? "enable" : "disable") +
+                       " intercept=" + c.WebIntercept +
+                       " rules=" + (c.WebRedirect == null ? 0 : c.WebRedirect.Length));
             try
             {
                 if (need)
-                    Call(c, "Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\",\"requestStage\":\"Request\"}]}");
-                else
-                    Call(c, "Fetch.disable", "{}");
+                    return core.CallDevToolsProtocolMethodAsync(
+                        "Fetch.enable",
+                        "{\"patterns\":[{\"urlPattern\":\"*\",\"requestStage\":\"Request\"}]}");
+                return core.CallDevToolsProtocolMethodAsync("Fetch.disable", "{}");
             }
-            catch { }
+            catch
+            {
+                return Task.CompletedTask;
+            }
         }
 
         private static void OnRequest(Ui.Comp c, string json)
@@ -667,6 +904,13 @@ namespace ELanguageWPF
             return m.Success ? m.Groups[1].Value : "";
         }
 
+        private static bool JsonBool(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json)) return false;
+            Match m = Regex.Match(json, "\"" + Regex.Escape(key) + "\"\\s*:\\s*(true|false)");
+            return m.Success && m.Groups[1].Value == "true";
+        }
+
         private static string Esc(string s)
         {
             return (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n");
@@ -680,7 +924,10 @@ namespace ELanguageWPF
         private static byte[] ToBytes(string s, int size)
         {
             byte[] b = new byte[size];
-            byte[] src = Encoding.UTF8.GetBytes(s ?? "");
+            // 属性块里的文本必须跟当前全局编码模式一致，否则 GBK 模式下运行期
+            // 改过滤/重定向规则会被 Text.FromBytes 按 GBK 解成乱码。
+            Encoding enc = Text.Utf8Mode ? new UTF8Encoding(false) : Encoding.GetEncoding(936);
+            byte[] src = enc.GetBytes(s ?? "");
             Array.Copy(src, b, Math.Min(src.Length, b.Length - 1));
             return b;
         }

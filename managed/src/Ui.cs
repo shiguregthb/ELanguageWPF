@@ -9,12 +9,14 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 
 namespace ELanguageWPF
@@ -124,7 +126,6 @@ namespace ELanguageWPF
             public Canvas Canvas;
             public Grid TitleBar;
             public Border TitleBarBg;
-            public Border TitleBarLine;
             public Border SolidTopLine;
             public Grid TitleMenuHost;
             public bool InTitle;
@@ -163,13 +164,49 @@ namespace ELanguageWPF
             public bool WebIntercept;
             public string WebFilter;
             public string WebRedirect;
+            public string WebWsRules;
+            public bool WebWsInstalled;
             public System.Collections.Generic.List<object> WebReceivers;
             public bool WebInitStarted;     // 已经触发初始化（Source 或 Ensure）
             public bool WebInitSeen;        // 初始化回调已到达（成功或失败）
             public string WebUrlPending;    // 初始化期间记下的目标地址
+            public System.Threading.Tasks.Task WebFetchTask; // Fetch.enable/disable 进行中的任务
             public int WebRgnW;             // 已应用的裁剪区域尺寸（物理像素），用于去抖
             public int WebRgnH;
             public int WebRgnR;
+
+            // E03 绘图板
+            public InkCanvas DrawInk;
+            public Border DrawRoot;
+            public Canvas DrawOverlay;
+            public List<List<Stroke>> DrawUndoStack;
+            public ChartView ChartView;
+            public Border ChartRoot;
+
+            // E06 动画
+            public System.Windows.Media.Animation.Storyboard AnimStoryboard;
+            public DependencyObject AnimTargetObj;
+            public bool AnimPlaying;
+
+            // E08 Flash 浏览器（独立于 WPF网页）
+            public Microsoft.Web.WebView2.Wpf.WebView2 FlashWeb;
+            public System.Windows.Controls.WebBrowser FlashIe;
+            public System.Windows.Forms.Integration.WindowsFormsHost FlashAxHost;
+            public FlashAx FlashAx;
+            public Border FlashRoot;
+            public bool FlashIsIe;
+            public bool FlashInitStarted;
+            public bool FlashInitSeen;
+            public bool FlashLoadRaised;
+            public string FlashPendingUrl;
+            public string FlashRuffleDirResolved;
+            public string FlashIeHtmlPath;
+            public Dictionary<string, byte[]> FlashReplace;
+            public Dictionary<string, byte[]> FlashReadCache;
+            public List<KeyValuePair<string, string>> FlashRedirectRules;
+            public List<List<Stroke>> DrawRedoStack;
+            public List<Stroke> DrawLastSnapshot;
+            public bool DrawRestoring;
         }
 
         // 磨砂快照的一小块（物理像素）。仅边框/实体区域模式只需要模糊四条边，
@@ -190,6 +227,22 @@ namespace ELanguageWPF
         }
 
         private static readonly Dictionary<int, Comp> s_comps = new Dictionary<int, Comp>();
+
+        internal static Comp FindById(int id)
+        {
+            Comp c;
+            return s_comps.TryGetValue(id, out c) ? c : null;
+        }
+
+        internal static Comp FindByHwnd(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return null;
+            foreach (Comp c in s_comps.Values)
+            {
+                if (c.Hwnd == hwnd) return c;
+            }
+            return null;
+        }
         private static readonly List<Comp> s_orphans = new List<Comp>();
         private static Action<int, int, int, string> s_raise;
         private static int s_lastBackdropTick;
@@ -277,6 +330,21 @@ namespace ELanguageWPF
                 : new SolidColorBrush(ColorOf(c.Prop.Bg));
             w.ShowInTaskbar = c.Prop.HideHost != 0;
             w.ResizeMode = c.Prop.BtnMax != 0 ? ResizeMode.CanResize : ResizeMode.NoResize;
+            if (!w.AllowsTransparency)
+            {
+                // 不透明窗口 + WindowStyle=None 时，Windows 仍会加一圈非客户区边框，
+                // 高 DPI 下表现为窗口顶部/四周露出原生白边或宿主窗口。
+                // WindowChrome 把非客户区收进客户区，彻底去掉这圈穿帮。
+                WindowChrome chrome = new WindowChrome();
+                chrome.CaptionHeight = 0;
+                // 无特效时不保留 WindowChrome 的 6px 透明/白色调整边框，
+                // 否则四角会在圆角区域里露出一圈白角。
+                chrome.ResizeBorderThickness = new Thickness(c.Prop.Effect == 0 ? 0 : 6);
+                chrome.GlassFrameThickness = new Thickness(0);
+                chrome.CornerRadius = new CornerRadius(0);
+                chrome.UseAeroCaptionButtons = false;
+                WindowChrome.SetWindowChrome(w, chrome);
+            }
             w.WindowStartupLocation = WindowStartupLocation.Manual;
             w.UseLayoutRounding = true;
             w.SnapsToDevicePixels = true;
@@ -428,7 +496,25 @@ namespace ELanguageWPF
                 }
             }
 
+            w.SourceInitialized += delegate { ApplyOpaqueWindowRegion(c); };
+            w.SizeChanged += delegate { ApplyOpaqueWindowRegion(c); };
+            w.ContentRendered += delegate
+            {
+                ApplyOpaqueWindowRegion(c);
+                w.Dispatcher.BeginInvoke(new Action(delegate { ApplyOpaqueWindowRegion(c); }),
+                                         DispatcherPriority.Loaded);
+            };
             w.Show();
+            if (c.Prop.HideHost != 0)
+            {
+                try
+                {
+                    IntPtr hostRoot = NativeMethods.GetAncestor(c.Hwnd, 2 /* GA_ROOT */);
+                    if (hostRoot != IntPtr.Zero)
+                        NativeMethods.ShowWindow(hostRoot, 0 /* SW_HIDE */);
+                }
+                catch { }
+            }
             ScheduleWindowEffect(c);
             SchedulePaletteSnapshot(c);
             try { w.Activate(); }
@@ -597,14 +683,6 @@ namespace ELanguageWPF
                 }
             };
 
-            Border line = new Border();
-            line.Height = 1;
-            line.VerticalAlignment = VerticalAlignment.Bottom;
-            line.Background = new SolidColorBrush(Color.FromRgb(232, 232, 232));
-            Grid.SetColumnSpan(line, 3);
-            bar.Children.Add(line);
-            c.TitleBarLine = line;
-
             ApplyChromeState(c);
             ApplyTitleClip(c);
         }
@@ -763,6 +841,12 @@ namespace ELanguageWPF
                 case Const.K_SHAPE: el = WithEffect(BuildShape(c), c); break;
                 case Const.K_MEDIA: el = Media.Build(c); break;
                 case Const.K_WEB: el = Web.Build(c); break;
+                case Const.K_DRAW: el = WithEffect(Draw.Build(c), c); break;
+                case Const.K_CHART: el = WithEffect(Chart.Build(c), c); break;
+                case Const.K_ANIM: el = Animation.Build(c); break;
+                case Const.K_TRANS: el = Trans.Build(c); break;
+                case Const.K_FLASH:
+                case Const.K_FLASH_PLAYER: el = Flash.Build(c); break;
                 default:             el = new Border(); break;
             }
             return WithFrost(el, c);
@@ -6313,6 +6397,31 @@ namespace ELanguageWPF
                 Web.Command(c, cmd.PropId, cmd.IntValue, text);
                 return;
             }
+            if (c.Kind == Const.K_DRAW && cmd.PropId >= 1100)
+            {
+                Draw.Command(c, cmd.PropId, text);
+                return;
+            }
+            if (c.Kind == Const.K_CHART && cmd.PropId >= 1200)
+            {
+                Chart.Command(c, cmd.PropId, text);
+                return;
+            }
+            if (c.Kind == Const.K_ANIM && cmd.PropId >= 1300)
+            {
+                Animation.Command(c, cmd.PropId);
+                return;
+            }
+            if (c.Kind == Const.K_TRANS && cmd.PropId >= 1400)
+            {
+                Trans.Command(c, cmd.PropId);
+                return;
+            }
+            if ((c.Kind == Const.K_FLASH || c.Kind == Const.K_FLASH_PLAYER) && cmd.PropId >= 1500)
+            {
+                Flash.Command(c, cmd.PropId, text);
+                return;
+            }
             switch (cmd.PropId)
             {
                 case Const.P_TITLE:          CopyString(ref c.Prop.Title, text); break;
@@ -6353,19 +6462,113 @@ namespace ELanguageWPF
                 case Const.P_WEB_FILTER:     CopyString(ref c.Prop.WebFilter, text); Web.Apply(c); return;
                 case Const.P_WEB_REDIRECT:   CopyString(ref c.Prop.WebRedirect, text); Web.Apply(c); return;
                 case Const.P_WEB_INTERCEPT:  c.Prop.WebIntercept = cmd.IntValue; Web.Apply(c); return;
+                case Const.P_WEB_WS_CAPTURE:
+                    c.Prop.WebWsCapture = cmd.IntValue;
+                    if (cmd.IntValue != 0) Web.InstallWebSocket(c);
+                    return;
+                case Const.P_WEB_WS_RULES:
+                    CopyString(ref c.Prop.WebWsRules, text);
+                    c.WebWsRules = text;
+                    Web.UpdateWebSocketRules(c);
+                    return;
                 case Const.P_WEB_INJECT:     CopyString(ref c.Prop.WebInject, text); Web.Inject(c, text); return;
                 case Const.P_WEB_RADIUS:     c.Prop.WebRadius = cmd.IntValue; Web.ApplyRadius(c); return;
+                case Const.P_DRAW_PEN:       c.Prop.DrawPen = cmd.IntValue; Draw.Apply(c); return;
+                case Const.P_DRAW_WIDTH:     c.Prop.DrawWidth = cmd.IntValue; Draw.Apply(c); return;
+                case Const.P_DRAW_MODE:      c.Prop.DrawMode = cmd.IntValue; Draw.Apply(c); return;
+                case Const.P_DRAW_READONLY:  c.Prop.DrawReadonly = cmd.IntValue; Draw.Apply(c); return;
+                case Const.P_CHART_TYPE:     c.Prop.ChartType = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_CHART_DATA:     CopyString(ref c.Prop.ChartData, text); Chart.Apply(c); return;
+                case Const.P_CHART_TITLE:    CopyString(ref c.Prop.ChartTitle, text); Chart.Apply(c); return;
+                case Const.P_CHART_LEGEND:   c.Prop.ChartLegend = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_CHART_VALUES:   c.Prop.ChartValues = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_CHART_GRID:     c.Prop.ChartGrid = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_CHART_COLOR1:   c.Prop.ChartColor1 = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_CHART_COLOR2:   c.Prop.ChartColor2 = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_CHART_COLOR3:   c.Prop.ChartColor3 = cmd.IntValue; Chart.Apply(c); return;
+                case Const.P_ANIM_TARGET:    c.Prop.AnimTarget = cmd.IntValue; Animation.Stop(c); return;
+                case Const.P_ANIM_PROP:      c.Prop.AnimProp = cmd.IntValue; return;
+                case Const.P_ANIM_FROM:      c.Prop.AnimFrom = cmd.DoubleValue; return;
+                case Const.P_ANIM_TO:        c.Prop.AnimTo = cmd.DoubleValue; return;
+                case Const.P_ANIM_DURATION:  c.Prop.AnimDuration = cmd.IntValue; return;
+                case Const.P_ANIM_DELAY:     c.Prop.AnimDelay = cmd.IntValue; return;
+                case Const.P_ANIM_EASING:    c.Prop.AnimEasing = cmd.IntValue; return;
+                case Const.P_ANIM_LOOP:      c.Prop.AnimLoop = cmd.IntValue; return;
+                case Const.P_ANIM_AUTOREVERSE: c.Prop.AnimAutoReverse = cmd.IntValue; return;
+                case Const.P_ANIM_AUTOSTART: c.Prop.AnimAutoStart = cmd.IntValue; return;
+                case Const.P_TRANS_TARGET:   c.Prop.TransTarget = cmd.IntValue; Trans.Apply(c); return;
+                case Const.P_TRANS_ROTATE:   c.Prop.TransRotate = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_SCALEX:   c.Prop.TransScaleX = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_SCALEY:   c.Prop.TransScaleY = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_TRANSLATEX: c.Prop.TransTranslateX = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_TRANSLATEY: c.Prop.TransTranslateY = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_SKEWX:    c.Prop.TransSkewX = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_SKEWY:    c.Prop.TransSkewY = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_ORIGINX:  c.Prop.TransOriginX = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_ORIGINY:  c.Prop.TransOriginY = cmd.DoubleValue; Trans.Apply(c); return;
+                case Const.P_TRANS_AUTOAPPLY: c.Prop.TransAutoApply = cmd.IntValue; return;
+                case Const.P_FLASH_URL:       CopyString(ref c.Prop.FlashUrl, text); Flash.Load(c, text); return;
+                case Const.P_FLASH_ENGINE:    c.Prop.FlashEngine = cmd.IntValue; return;
+                case Const.P_FLASH_AUTOPLAY:  c.Prop.FlashAutoplay = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_LOOP:      c.Prop.FlashLoop = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_SCALE:     c.Prop.FlashScale = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_CONTROLS:  c.Prop.FlashControls = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_MUTE:      c.Prop.FlashMute = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_FULLSCREEN: c.Prop.FlashFullscreen = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_RUFFLE_DIR: CopyString(ref c.Prop.FlashRuffleDir, text); Flash.Reload(c); return;
+                case Const.P_FLASH_VARS:      CopyString(ref c.Prop.FlashVars, text); Flash.Reload(c); return;
+                case Const.P_FLASH_REDIRECT:  CopyString(ref c.Prop.FlashRedirect, text); Flash.SetRedirect(c, text); return;
+                case Const.P_FLASH_MENU:      c.Prop.FlashMenu = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_MOVIE_DATA: CopyString(ref c.Prop.FlashMovieData, text); Flash.Reload(c); return;
+                case Const.P_FLASH_SCRIPT_ACCESS: c.Prop.FlashScriptAccess = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_SW_REMOTE: CopyString(ref c.Prop.FlashSwRemote, text); Flash.Reload(c); return;
+                case Const.P_FLASH_EMBED_MOVIE: c.Prop.FlashEmbedMovie = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_DEVICE_FONT: c.Prop.FlashDeviceFont = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_BASE:      CopyString(ref c.Prop.FlashBase, text); Flash.Reload(c); return;
+                case Const.P_FLASH_SALIGN:    CopyString(ref c.Prop.FlashSAlign, text); Flash.Reload(c); return;
+                case Const.P_FLASH_WMODE:     c.Prop.FlashWMode = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_ALIGN_MODE: c.Prop.FlashAlignMode = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_QUALITY:   c.Prop.FlashQuality = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_CURRENT_FRAME: c.Prop.FlashCurrentFrame = cmd.IntValue; Flash.GotoFrame(c, cmd.IntValue); return;
+                case Const.P_FLASH_PLAYING:   c.Prop.FlashPlaying = cmd.IntValue; Flash.SetPlaying(c, cmd.IntValue != 0); return;
+                case Const.P_FLASH_TAB_ORDER: c.Prop.FlashTabOrder = cmd.IntValue; Flash.Reload(c); return;
+                case Const.P_FLASH_BGCOLOR:   c.Prop.FlashBgColor = cmd.IntValue; Flash.Reload(c); return;
                 case Const.P_WIN_TRANSPARENT: c.Prop.WinTransparent = cmd.IntValue; break;
+                case Const.P_SOLID_TOPLINE:
+                    c.Prop.SolidTopLine = cmd.IntValue;
+                    ApplyChromeState(c);
+                    break;
                 case Const.P_MENU_ITEMS:     CopyString(ref c.Prop.MenuItems, text); break;
-                case Const.P_BG:             c.Prop.Bg = (uint)cmd.IntValue; break;
-                case Const.P_FG:             c.Prop.Fg = (uint)cmd.IntValue; break;
-                case Const.P_BORDER:         c.Prop.Border = (uint)cmd.IntValue; break;
+                case Const.P_BG:
+                    c.Prop.Bg = (uint)cmd.IntValue;
+                    if (c.Kind == Const.K_DRAW) Draw.Apply(c);
+                    if (c.Kind == Const.K_CHART) Chart.Apply(c);
+                    if (c.Kind == Const.K_FLASH || c.Kind == Const.K_FLASH_PLAYER) Flash.ApplySkin(c);
+                    break;
+                case Const.P_FG:
+                    c.Prop.Fg = (uint)cmd.IntValue;
+                    if (c.Kind == Const.K_CHART) Chart.Apply(c);
+                    break;
+                case Const.P_BORDER:
+                    c.Prop.Border = (uint)cmd.IntValue;
+                    if (c.Kind == Const.K_DRAW) Draw.Apply(c);
+                    if (c.Kind == Const.K_CHART) Chart.Apply(c);
+                    if (c.Kind == Const.K_FLASH || c.Kind == Const.K_FLASH_PLAYER) Flash.ApplySkin(c);
+                    break;
                 case Const.P_MENU_BG:        c.Prop.MenuBg = (uint)cmd.IntValue; break;
                 case Const.P_MENU_FG:        c.Prop.MenuFg = (uint)cmd.IntValue; break;
                 case Const.P_EFFECT_COLOR:   c.Prop.EffectColor = (uint)cmd.IntValue; c.Prop.EffectAlpha = 255; break;
-                case Const.P_RADIUS:         c.Prop.Radius = cmd.IntValue; break;
+                case Const.P_RADIUS:
+                    c.Prop.Radius = cmd.IntValue;
+                    if (c.Kind == Const.K_DRAW) Draw.Apply(c);
+                    if (c.Kind == Const.K_CHART) Chart.Apply(c);
+                    if (c.Kind == Const.K_FLASH || c.Kind == Const.K_FLASH_PLAYER) Flash.ApplySkin(c);
+                    break;
                 case Const.P_PADDING:        c.Prop.Padding = cmd.IntValue; break;
-                case Const.P_FONTSIZE:       c.Prop.FontSize = cmd.IntValue; break;
+                case Const.P_FONTSIZE:
+                    c.Prop.FontSize = cmd.IntValue;
+                    if (c.Kind == Const.K_CHART) Chart.Apply(c);
+                    break;
                 case Const.P_MENU_FONT:      c.Prop.MenuFontSize = cmd.IntValue; break;
                 case Const.P_MENU_RADIUS:    c.Prop.MenuRadius = cmd.IntValue; break;
                 case Const.P_EFFECT:         c.Prop.Effect = cmd.IntValue; break;
@@ -6384,12 +6587,24 @@ namespace ELanguageWPF
                 case Const.P_BTN_MIN:        c.Prop.BtnMin = cmd.IntValue; break;
                 case Const.P_BTN_MAX:        c.Prop.BtnMax = cmd.IntValue; break;
                 case Const.P_BTN_CLOSE:      c.Prop.BtnClose = cmd.IntValue; break;
-                case Const.P_DPI_SCALE:      c.Prop.DpiScale = cmd.IntValue; break;
+                case Const.P_DPI_SCALE:
+                    c.Prop.DpiScale = cmd.IntValue;
+                    if (c.Kind == Const.K_DRAW) Draw.Apply(c);
+                    if (c.Kind == Const.K_CHART) Chart.Apply(c);
+                    if (c.Kind == Const.K_FLASH || c.Kind == Const.K_FLASH_PLAYER) Flash.ApplySkin(c);
+                    break;
                 case Const.P_MENU_ORIENT:    c.Prop.MenuOrient = cmd.IntValue; break;
                 case Const.P_MENU_IMAGE:     CopyString(ref c.Prop.MenuImage, text); break;
                 case Const.P_MENU_IMAGE_MODE:c.Prop.MenuImageMode = cmd.IntValue; break;
                 case Const.P_MENU_OPACITY:   c.Prop.MenuOpacity = cmd.IntValue; break;
-                case Const.P_MENU_BLUR:      c.Prop.MenuBlur = cmd.IntValue; break;
+                case Const.P_MENU_BLUR:
+                    c.Prop.MenuBlur = cmd.IntValue;
+                    if (c.Kind == Const.K_WINDOW)
+                    {
+                        ApplyEffect(c);
+                        RestartBackdropTimer(c);
+                    }
+                    break;
                 case Const.P_MENU_IN_TITLE:
                     c.Prop.MenuOrient = (c.Prop.MenuOrient & 1) | (cmd.IntValue != 0 ? 2 : 0);
                     break;
@@ -8133,13 +8348,12 @@ namespace ELanguageWPF
 
             // 实体区域模式：标题栏的分隔线不再画（否则会横穿磨砂标题栏），
             // 改由内容区最上方的「实体区域顶线」承担，只出现在实体区域内。
-            if (c.TitleBarLine != null)
-                c.TitleBarLine.Visibility = borderFrost ? Visibility.Collapsed : Visibility.Visible;
             if (c.SolidTopLine != null)
             {
                 c.SolidTopLine.Height = Math.Max(1, U(c, 1));
                 c.SolidTopLine.Margin = new Thickness(innerRadius, topBand, innerRadius, 0);
-                c.SolidTopLine.Visibility = borderFrost ? Visibility.Visible : Visibility.Collapsed;
+                c.SolidTopLine.Visibility = (borderFrost && c.Prop.SolidTopLine != 0)
+                    ? Visibility.Visible : Visibility.Collapsed;
             }
 
             // 旧的四条边 Grid 不再参与绘制，但保留尺寸同步（隐藏状态），
@@ -8291,6 +8505,7 @@ namespace ELanguageWPF
             }
             ApplyChromeState(c);
             ApplyTitleClip(c);
+            ApplyOpaqueWindowRegion(c);
         }
 
         private static void ApplyEffect(Comp c)
@@ -8313,6 +8528,8 @@ namespace ELanguageWPF
                     c.Backdrop.Margin = new Thickness(0);
                 if (c.Tint != null)
                     c.Tint.Margin = new Thickness(0);
+                if (c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0)
+                    RestartBackdropTimer(c);
                 return;
             }
 
@@ -8355,6 +8572,10 @@ namespace ELanguageWPF
                 c.Backdrop.Margin = margin;
             if (c.Tint != null)
                 c.Tint.Margin = margin;
+
+            // 磨砂与窗口效果独立：即使 窗口效果=无，也要重新抓背景。
+            if (c.Kind == Const.K_WINDOW && c.Prop.MenuBlur != 0)
+                RestartBackdropTimer(c);
         }
 
         // 合并短时间内的多次几何/属性变化，只生成一次特效图。
@@ -9010,6 +9231,53 @@ namespace ELanguageWPF
             bmp.UnlockBits(data);
         }
 
+        // 不透明窗口没有逐像素透明，WPF 的圆角只能把内容画圆，窗口四角仍是底色。
+        // 用窗口区域把四个角真正裁掉，否则会留下四个白角。
+        private static void ApplyOpaqueWindowRegion(Comp c)
+        {
+            if (c == null || c.Win == null) return;
+            try
+            {
+                WindowInteropHelper helper = new WindowInteropHelper(c.Win);
+                IntPtr hwnd = helper.Handle;
+                if (hwnd == IntPtr.Zero) return;
+
+                if (c.Prop.WinTransparent != 0)
+                {
+                    NativeMethods.SetWindowRgn(hwnd, IntPtr.Zero, true);
+                    return;
+                }
+
+                RECT rc;
+                bool gotRect = NativeMethods.GetWindowRect(hwnd, out rc);
+                int w = rc.Right - rc.Left;
+                int h = rc.Bottom - rc.Top;
+                if (!gotRect || w <= 0 || h <= 0) return;
+
+                // WPF 的 Backdrop.CornerRadius 是 U(c, radius)=radius/DPI DIP，
+                // 换算回窗口物理像素正好是 radius；这里不能再乘一次 DPI，
+                // 否则窗口区域比内容圆角更大，中间会露出四个白角。
+                int radius = (int)Math.Round((double)Math.Max(0, c.Prop.Radius));
+                if (radius <= 0)
+                {
+                    NativeMethods.SetWindowRgn(hwnd, IntPtr.Zero, true);
+                    return;
+                }
+                int limit = Math.Min(w, h) / 2;
+                if (radius > limit) radius = limit;
+
+                IntPtr rgn = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
+                if (rgn == IntPtr.Zero) return;
+                int ret = NativeMethods.SetWindowRgn(hwnd, rgn, true);
+                if (ret == 0)
+                    NativeMethods.DeleteObject(rgn);   // 失败时系统没接管
+                // Win11 额外告诉 DWM 走圆角，避免 WindowChrome 又把窗口拉成直角。
+                int pref = radius > 0 ? 2 : 1;          // DWMWCP_ROUND / DWMWCP_DONOTROUND
+                try { NativeMethods.DwmSetWindowAttribute(hwnd, 33, ref pref, sizeof(int)); } catch { }
+            }
+            catch { }
+        }
+
         private static void ApplyWindowGeometry(Comp c)
         {
             if (c.Win == null)
@@ -9031,6 +9299,7 @@ namespace ELanguageWPF
             c.Win.Width = Math.Max(1, w / s + 2 * c.Margin);
             c.Win.Height = Math.Max(1, h / s + 2 * c.Margin);
             ApplyFrostGeometry(c);
+            ApplyOpaqueWindowRegion(c);
             ScheduleWindowEffect(c);
 
             foreach (Comp child in s_comps.Values)
@@ -9167,6 +9436,8 @@ namespace ELanguageWPF
                 Media.Destroy(c);
             if (c.Kind == Const.K_WEB)
                 Web.Destroy(c);
+            if (c.Kind == Const.K_FLASH || c.Kind == Const.K_FLASH_PLAYER)
+                Flash.Destroy(c);
             s_comps.Remove(bridgeId);
             s_orphans.Remove(c);
             Bridge.Log("destroy id=" + bridgeId + " kind=" + c.Kind);

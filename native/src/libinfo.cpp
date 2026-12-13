@@ -171,6 +171,53 @@ extern "C" void __cdecl Cmd_ShapeFill(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShapeSetFill(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShapeStroke(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ShapeSetStroke(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawClear(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawUndo(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawRedo(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawSaveImage(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawSetPen(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawText(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawTextBytes(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DrawImageBytes(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ChartHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ChartSetData(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ChartAddPoint(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ChartClear(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_ChartSaveImage(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AnimHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AnimStart(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AnimPause(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AnimResume(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AnimStop(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_AnimSetTarget(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TransHandle(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TransApply(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TransReset(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TransSetTarget(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashLoad(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashPlay(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashPause(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashStop(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashReload(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashFullscreen(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashAddReplace(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashClearReplace(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashGetResource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashLoadMemory(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashFindResource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashReplaceResource(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashReplaceNumber(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashDestroy(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashCreate(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashFindResourceAll(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_FlashReplaceResourceAt(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PacketRewrite(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PacketDrop(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PacketAllow(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PacketGet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebSocketRule(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebSocketClear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaHandle(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaOpen(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaPlay(PMDATA_INF, INT, PMDATA_INF);
@@ -210,7 +257,10 @@ extern "C" void __cdecl Cmd_RegexExtract(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ContentGet(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_ContentReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_BinReplace(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_BinReplaceBatch(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_SplitConfigBytes(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WriteFileBytes(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
@@ -356,6 +406,7 @@ static UNIT_PROPERTY s_winProps[] =
     { _WT("下划线"),       _WT("fontUnderline"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("实体区域"),     _WT("solidRegion"),  _WT("内容区不参与磨砂，只处理标题栏/边框（更省性能）"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("实体区域圆角"), _WT("solidRadius"),  _WT("-1=跟随窗口圆角，0=直角，1-64=指定像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("实体区域顶线"), _WT("solidTopLine"), _WT("实体区域磨砂时显示内容区顶部 1px 线"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("图标"),         _WT("iconFile"),     _WT("标题栏左侧图标（PNG/ICO/BMP）"), UD_FILE_NAME, _PROP_OS(OS_ALL), s_iconPick },
     { _WT("透明窗口"),     _WT("transparent"),  _WT("开=窗口圆角/阴影/磨砂（默认开）；WebView2 两种模式都可用"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
 };
@@ -913,6 +964,155 @@ static UNIT_PROPERTY s_webProps[] =
     { _WT("拦截"),       _WT("intercept"), _WT("暂停请求，等事件回调再放行/改包"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
     { _WT("注入脚本"),   _WT("inject"),    _WT("页面创建时执行"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
     { _WT("圆角"),       _WT("radius"),    _WT("像素；网页显示区按圆角裁剪，0 = 直角"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("WebSocket抓包"), _WT("wsCapture"), _WT("注入 JS 包装 WebSocket，抓取/改写文本帧"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("WS规则"),     _WT("wsRules"),   _WT("一行一条：发送|查找|替换 或 接收|查找|替换"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
+static char s_drawModePick[] = "画笔\0" "橡皮\0" "选择\0" "\0";
+static UNIT_PROPERTY s_drawProps[] =
+{
+    FIXED_PROPS,
+    { _WT("背景色"),   _WT("canvasBg"),   NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框色"),   _WT("borderColor"),NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),     _WT("radius"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("画笔颜色"), _WT("penColor"),   NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("画笔粗细"), _WT("penWidth"),   _WT("像素，1-64"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("模式"),     _WT("mode"),       _WT("画笔/橡皮/选择"), UD_PICK_INT, _PROP_OS(OS_ALL), s_drawModePick },
+    { _WT("只读"),     _WT("readOnly"),   _WT("禁止绘制/擦除"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"),  _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
+static char s_chartTypePick[] = "折线图\0" "柱状图\0" "饼图\0" "\0";
+static UNIT_PROPERTY s_chartProps[] =
+{
+    FIXED_PROPS,
+    { _WT("背景色"),   _WT("backColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框色"),   _WT("borderColor"),NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),     _WT("radius"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("图表类型"), _WT("chartType"),  _WT("折线图/柱状图/饼图"), UD_PICK_INT, _PROP_OS(OS_ALL), s_chartTypePick },
+    { _WT("数据"),     _WT("data"),       _WT("一行一个“标签,数值”"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("标题"),     _WT("title"),      NULL, UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示图例"), _WT("legend"),     NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示数值"), _WT("showValues"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("显示网格"), _WT("grid"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("主色"),     _WT("color1"),     NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("次色"),     _WT("color2"),     NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("第三色"),   _WT("color3"),     NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("字号"),     _WT("fontSize"),   _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("前景色"),   _WT("foreColor"),  _WT("坐标/文字颜色"), UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"),  _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
+static char s_animPropPick[] = "透明度\0" "左边\0" "顶边\0" "宽度\0" "高度\0" "旋转\0" "缩放X\0" "缩放Y\0" "\0";
+static char s_animEasePick[] = "线性\0" "缓入\0" "缓出\0" "缓入缓出\0" "回弹\0" "\0";
+static UNIT_PROPERTY s_animProps[] =
+{
+    FIXED_PROPS,
+    { _WT("目标组件"), _WT("target"),     _WT("运行期传组件的 取XXX句柄()；也可用 置目标 命令"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("动画属性"), _WT("property"),   _WT("透明度/左边/顶边/宽度/高度/旋转/缩放X/缩放Y"), UD_PICK_INT, _PROP_OS(OS_ALL), s_animPropPick },
+    { _WT("起始值"),   _WT("from"),       _WT("透明度 0-1；位置/尺寸/角度按像素/度"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("结束值"),   _WT("to"),         NULL, UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("时长"),     _WT("duration"),   _WT("毫秒"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("延迟"),     _WT("delay"),      _WT("毫秒"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("缓动"),     _WT("easing"),     _WT("线性/缓入/缓出/缓入缓出/回弹"), UD_PICK_INT, _PROP_OS(OS_ALL), s_animEasePick },
+    { _WT("循环"),     _WT("loop"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动反向"), _WT("autoReverse"),NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动开始"), _WT("autoStart"),  _WT("创建后自动播放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+};
+
+static UNIT_PROPERTY s_transProps[] =
+{
+    FIXED_PROPS,
+    { _WT("目标组件"), _WT("target"),     _WT("运行期传组件的 取XXX句柄()；也可用 置目标 命令"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("旋转"),     _WT("rotate"),     _WT("角度，顺时针"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("缩放X"),    _WT("scaleX"),     _WT("1=原始大小"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("缩放Y"),    _WT("scaleY"),     _WT("1=原始大小"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("平移X"),    _WT("translateX"), _WT("像素"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("平移Y"),    _WT("translateY"), _WT("像素"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("倾斜X"),    _WT("skewX"),      _WT("角度"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("倾斜Y"),    _WT("skewY"),      _WT("角度"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("中心X"),    _WT("originX"),    _WT("0-1，0.5=中心"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("中心Y"),    _WT("originY"),    _WT("0-1，0.5=中心"), UD_DOUBLE, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动应用"), _WT("autoApply"),  _WT("创建后自动应用"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+};
+
+static char s_flashEnginePick[] = "自动\0" "Ruffle（内置）\0" "IE / Flash ActiveX\0" "\0";
+static char s_flashScalePick[] = "显示全部\0" "无边框\0" "精确\0" "原始\0" "\0";
+static char s_flashScriptPick[] = "同域\0" "始终\0" "从不\0" "\0";
+static char s_flashWModePick[] = "Window\0" "不透明\0" "透明\0" "\0";
+static char s_flashQualityPick[] = "低\0" "中\0" "高\0" "最高\0" "\0";
+static UNIT_PROPERTY s_flashProps[] =
+{
+    FIXED_PROPS,
+    { _WT("背景色"),   _WT("backColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框色"),   _WT("borderColor"),NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),     _WT("radius"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("地址"),     _WT("url"),        _WT("SWF/网页；本地路径或 http(s)"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("内核"),     _WT("engine"),     _WT("自动优先 Ruffle；IE 需要 Flash ActiveX"), UD_PICK_INT, _PROP_OS(OS_ALL), s_flashEnginePick },
+    { _WT("自动播放"), _WT("autoplay"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("循环"),     _WT("loop"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("缩放"),     _WT("scale"),      _WT("显示全部/无边框/精确/原始"), UD_PICK_INT, _PROP_OS(OS_ALL), s_flashScalePick },
+    { _WT("显示控制栏"), _WT("controls"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("静音"),     _WT("mute"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("允许全屏"), _WT("allowFullscreen"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("Ruffle目录"), _WT("ruffleDir"), _WT("空=Core.dll 同目录\\ruffle"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("Flash变量"), _WT("flashVars"), _WT("a=1&b=2"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("重定向"),   _WT("redirect"),   _WT("原URL|新URL，一行一个，支持 * 通配"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("允许右键"), _WT("allowMenu"),  _WT("显示 Flash 右键菜单"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"),  _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
+static UNIT_PROPERTY s_flashPlayerProps[] =
+{
+    FIXED_PROPS,
+    { _WT("背景色"),   _WT("backColor"),  NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("边框色"),   _WT("borderColor"),NULL, UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("圆角"),     _WT("radius"),     _WT("像素"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("SWF地址"),  _WT("url"),        _WT("本地 .swf 或 http(s) SWF"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("自动播放"), _WT("autoplay"),   NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("循环"),     _WT("loop"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("缩放方式"), _WT("scale"),      _WT("显示全部/无边框/精确/原始"), UD_PICK_INT, _PROP_OS(OS_ALL), s_flashScalePick },
+    { _WT("静音"),     _WT("mute"),       NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("允许全屏"), _WT("allowFullscreen"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("Flash变量"), _WT("flashVars"), _WT("a=1&b=2"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("允许右键"), _WT("allowMenu"),  _WT("显示 Flash 右键菜单"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("影片数据"), _WT("movieData"),  _WT("MovieData，通常留空"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("脚本访问"), _WT("allowScriptAccess"), _WT("同域/始终/从不"), UD_PICK_INT, _PROP_OS(OS_ALL), s_flashScriptPick },
+    { _WT("远程数据"), _WT("swRemote"),   _WT("SWRemote"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("嵌入影片"), _WT("embedMovie"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("设备字体"), _WT("deviceFont"), NULL, UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("基础路径"), _WT("base"),       _WT("Base URL"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("舞台对齐"), _WT("sAlign"),     _WT("SAlign，如 L/T/R/B/TL/BR"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("窗口模式"), _WT("wMode"),      _WT("Window/不透明/透明"), UD_PICK_INT, _PROP_OS(OS_ALL), s_flashWModePick },
+    { _WT("对齐模式"), _WT("alignMode"),  NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("播放质量"), _WT("quality"),    _WT("低/中/高/最高"), UD_PICK_INT, _PROP_OS(OS_ALL), s_flashQualityPick },
+    { _WT("当前帧"),   _WT("currentFrame"), _WT("只读；运行期当前帧"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("播放状态"), _WT("playing"),    _WT("真=播放，假=暂停"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("停用顺序"), _WT("tabOrder"),   NULL, UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("Flash背景色"), _WT("flashBgColor"), _WT("-1=透明/默认"), UD_COLOR, _PROP_OS(OS_ALL), NULL },
+    { _WT("跟随DPI"),  _WT("dpiScale"),   _WT("跟随窗口 DPI 缩放"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
+static UNIT_PROPERTY s_packetProps[] =
+{
+    FIXED_PROPS,
+    { _WT("启用"), _WT("enabled"), _WT("启用当前 Recv/Send 的封包处理"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("端口"), _WT("port"),    _WT("0=所有端口；非 0 只处理该远端/本地端口"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    ATTACHED_LAYOUT_PROPS
+};
+
+static UNIT_PROPERTY s_proxyProps[] =
+{
+    FIXED_PROPS,
+    { _WT("启用"),     _WT("enabled"),    _WT("启动本地监听"), UD_BOOL, _PROP_OS(OS_ALL), NULL },
+    { _WT("监听端口"), _WT("listenPort"), _WT("本机监听端口，SWF/网页连接这里"), UD_INT, _PROP_OS(OS_ALL), NULL },
+    { _WT("目标主机"), _WT("targetHost"), _WT("代理转发到的服务器主机或 IP"), UD_TEXT, _PROP_OS(OS_ALL), NULL },
+    { _WT("目标端口"), _WT("targetPort"), _WT("代理转发到的服务器端口"), UD_INT, _PROP_OS(OS_ALL), NULL },
     ATTACHED_LAYOUT_PROPS
 };
 
@@ -1362,6 +1562,86 @@ static EVENT_INFO2 s_shapeEvents[] =
 {
     { _WT("被单击"), _WT("形状被单击时触发"), EV_IS_VER2, 0, NULL, _SDT_NULL },
 };
+static EVENT_ARG_INFO2 s_drawCountArgs[] =
+{
+    { _WT("笔画数"), _WT("当前笔画数"), 0, SDT_INT },
+};
+static EVENT_INFO2 s_drawEvents[] =
+{
+    { _WT("内容被改变"), _WT("绘制、擦除、清空、撤销、重做后触发，参数为当前笔画数"), EV_IS_VER2, 1, s_drawCountArgs, _SDT_NULL },
+};
+static EVENT_INFO2 s_chartEvents[] =
+{
+    { _WT("数据点被单击"), _WT("单击数据点/柱子/扇区时触发，参数为索引和标签"), EV_IS_VER2, 2, s_listArgs, _SDT_NULL },
+};
+static EVENT_INFO2 s_animEvents[] =
+{
+    { _WT("动画完成"), _WT("动画正常播放完成时触发（循环动画不会触发）"), EV_IS_VER2, 0, NULL, _SDT_NULL },
+};
+static ARG_INFO s_flashReplaceArgs[] =
+{
+    { _WT("URL"), _WT("要替换的 URL，支持 * 通配"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("内容"), _WT("替换后的字节集（留在内存）"), 0, 0, SDT_BIN, 0, 0 },
+};
+static ARG_INFO s_flashFindArgs[] =
+{
+    { _WT("URL"), _WT("资源 URL（与取资源一致）"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("查找"), _WT("要查找的字节集"), 0, 0, SDT_BIN, 0, 0 },
+};
+static ARG_INFO s_packetHexArgs[] =
+{
+    { _WT("十六进制"), _WT("新封包字节的十六进制文本，如 0A0B0C"), 0, 0, SDT_TEXT, 0, 0 },
+};
+static ARG_INFO s_flashReplaceAtArgs[] =
+{
+    { _WT("URL"), _WT("资源 URL"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("偏移"), _WT("0-based 字节偏移"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("长度"), _WT("要删除的原字节数，可 0=插入"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("替换"), _WT("替换后的字节集"), 0, 0, SDT_BIN, 0, 0 },
+};
+static ARG_INFO s_flashReplaceContentArgs[] =
+{
+    { _WT("URL"), _WT("资源 URL"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("查找"), _WT("要查找的字节集"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("替换"), _WT("替换后的字节集"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("全部"), _WT("真=全部，假=只替换第一个"), 0, 0, SDT_BOOL, 1, AS_HAS_DEFAULT_VALUE },
+};
+static char s_flashNumPick[] = "int32 LE\0" "float32 LE\0" "double LE\0" "int16 LE\0" "\0";
+static ARG_INFO s_flashNumArgs[] =
+{
+    { _WT("URL"), _WT("资源 URL"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("原值"), _WT("要查找的数值"), 0, 0, SDT_DOUBLE, 0, 0 },
+    { _WT("新值"), _WT("替换后的数值"), 0, 0, SDT_DOUBLE, 0, 0 },
+    { _WT("类型"), _WT("int32 LE / float32 LE / double LE / int16 LE"), 0, 0, SDT_INT, 0, 0 },
+};
+static EVENT_ARG_INFO2 s_flashTextArgs[] =
+{
+    { _WT("文本"), _WT("地址或错误信息"), 0, SDT_TEXT },
+};
+static EVENT_INFO2 s_flashEvents[] =
+{
+    { _WT("加载完成"), _WT("SWF/网页加载完成，参数为地址"), EV_IS_VER2, 1, s_flashTextArgs, _SDT_NULL },
+    { _WT("加载失败"), _WT("SWF/网页加载失败，参数为错误信息"), EV_IS_VER2, 1, s_flashTextArgs, _SDT_NULL },
+};
+static EVENT_ARG_INFO2 s_packetEventArgs[] =
+{
+    { _WT("端口"), _WT("远端端口（取不到为 0）"), 0, SDT_INT },
+    { _WT("长度"), _WT("封包字节数"), 0, SDT_INT },
+    { _WT("数据"), _WT("十六进制文本，如 0A0B0C"), 0, SDT_TEXT },
+};
+static EVENT_INFO2 s_recvEvents[] =
+{
+    { _WT("收到封包"), _WT("recv 收到数据；可在事件里 改写封包/丢弃封包"), EV_IS_VER2, 3, s_packetEventArgs, _SDT_NULL },
+};
+static EVENT_INFO2 s_sendEvents[] =
+{
+    { _WT("发送封包"), _WT("send 发送前触发；可在事件里 改写封包/丢弃封包"), EV_IS_VER2, 3, s_packetEventArgs, _SDT_NULL },
+};
+static EVENT_INFO2 s_proxyEvents[] =
+{
+    { _WT("发送封包"), _WT("客户端->服务器方向；可在事件里 改写封包/丢弃封包"), EV_IS_VER2, 3, s_packetEventArgs, _SDT_NULL },
+    { _WT("收到封包"), _WT("服务器->客户端方向；可在事件里 改写封包/丢弃封包"), EV_IS_VER2, 3, s_packetEventArgs, _SDT_NULL },
+};
 static EVENT_ARG_INFO2 s_mediaPosArgs[] =
 {
     { _WT("时间"), _WT("当前毫秒"), 0, SDT_INT },
@@ -1382,6 +1662,8 @@ static EVENT_INFO2 s_webEvents[] =
     { _WT("网络响应"), _WT("参数为响应 JSON（含 id/status/headers）"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
     { _WT("控制台"),   _WT("参数为控制台文本"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
     { _WT("错误"),     _WT("参数为错误文本"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+    { _WT("WebSocket发送"), _WT("参数 JSON：url/data"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
+    { _WT("WebSocket接收"), _WT("参数 JSON：url/data"), EV_IS_VER2, 1, s_webTextArgs, _SDT_NULL },
 };
 static EVENT_INFO2 s_mediaEvents[] =
 {
@@ -1549,6 +1831,43 @@ static ARG_INFO s_textIntArg[] =
     { _WT("文本"), _WT("文件路径/文本"), 0, 0, SDT_TEXT, 0, 0 },
     { _WT("整数"), _WT("帧号/数值"), 0, 0, SDT_INT, 0, 0 },
 };
+static ARG_INFO s_drawPenArgs[] =
+{
+    { _WT("颜色"), _WT("COLORREF 颜色"), 0, 0, SDT_INT, 0, 0 },
+    { _WT("粗细"), _WT("像素，1-64"), 0, 0, SDT_INT, 0, 0 },
+};
+static ARG_INFO s_chartAddArgs[] =
+{
+    { _WT("标签"), _WT("数据点标签"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("数值"), _WT("数据点数值"), 0, 0, SDT_DOUBLE, 0, 0 },
+};
+static ARG_INFO s_drawTextArgs[] =
+{
+    { _WT("文本"), _WT("要绘制的文本，按当前编码模式解释"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("X"), _WT("左上角 X，省略=0；-1=水平居中"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("Y"), _WT("左上角 Y，省略=0；-1=垂直居中"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("字体"), _WT("字体名，省略=微软雅黑"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("字号"), _WT("像素，省略=14"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("颜色"), _WT("COLORREF，省略或 -1 = 画笔颜色"), 0, 0, SDT_INT, -1, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_drawTextBytesArgs[] =
+{
+    { _WT("UTF8字节集"), _WT("UTF-8 文本字节集，不经过当前编码转换"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("X"), _WT("左上角 X，省略=0；-1=水平居中"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("Y"), _WT("左上角 Y，省略=0；-1=垂直居中"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("字体"), _WT("字体名，省略=微软雅黑"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("字号"), _WT("像素，省略=14"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("颜色"), _WT("COLORREF，省略或 -1 = 画笔颜色"), 0, 0, SDT_INT, -1, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_drawImageArgs[] =
+{
+    { _WT("图片字节集"), _WT("PNG/JPG/BMP/GIF/ICO 字节集"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("X"), _WT("左上角 X，省略=0；-1=水平居中"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("Y"), _WT("左上角 Y，省略=0；-1=垂直居中"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("宽度"), _WT("像素，0=原始宽度"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("高度"), _WT("像素，0=原始高度"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+    { _WT("拉伸"), _WT("0=适应 1=填充 2=铺满 3=原始"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_webFulfillArgs[] =
 {
     { _WT("请求ID"), _WT("抓包事件返回的 id"), 0, 0, SDT_TEXT, 0, 0 },
@@ -1603,6 +1922,41 @@ static ARG_INFO s_binReplaceArgs[] =
     { _WT("后标签"), _WT("结束标签的字节集，例如 到字节集(”“)”)，在“前标签”之后查找"), 0, 0, SDT_BIN, 0, 0 },
     { _WT("新值"), _WT("替换进去的字节集；UTF-8 场景传 转换为UTF8(中文)；空=删除中间内容"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
     { _WT("次数"), _WT("替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+
+// 22 个参数：原字节集 + 10 组（查找、替换）+ 次数。
+// 查找/替换都默认空；只填前 N 组即可，空查找自动跳过。
+static ARG_INFO s_binReplaceBatchArgs[] =
+{
+    { _WT("原字节集"), _WT("要处理的字节集（UTF-8 内容请当字节集传，例如 WPF_Zlib解压 的结果）"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("查找1"), _WT("第1组查找字节；支持 *（任意字节）?（一个字节），\\* \\? 转义；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换1"), _WT("第1组替换字节；$1..$9=第N个*捕获，$0=整段，$$=字面$；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找2"), _WT("第2组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换2"), _WT("第2组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找3"), _WT("第3组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换3"), _WT("第3组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找4"), _WT("第4组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换4"), _WT("第4组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找5"), _WT("第5组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换5"), _WT("第5组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找6"), _WT("第6组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换6"), _WT("第6组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找7"), _WT("第7组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换7"), _WT("第7组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找8"), _WT("第8组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换8"), _WT("第8组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找9"), _WT("第9组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换9"), _WT("第9组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("查找10"), _WT("第10组查找字节；空=跳过"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("替换10"), _WT("第10组替换字节；空=删除"), 0, 0, SDT_BIN, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("次数"), _WT("每组最多替换前几个；0 或省略=全部"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
+
+static ARG_INFO s_writeFileArgs[] =
+{
+    { _WT("路径"), _WT("要写入的文件路径，支持中文路径；目录必须已存在"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("数据"), _WT("要写出的字节集（例如 WPF_拆段字节 的结果）"), 0, 0, SDT_BIN, 0, 0 },
+    { _WT("模式"), _WT("0=原样（二进制安全）；1=自动（默认，UTF-8 无 BOM 时补 BOM）；2=强制 UTF-8+BOM；3=强制 UTF-8 无 BOM；4=转 ANSI/GBK"), 0, 0, SDT_INT, 1, AS_HAS_DEFAULT_VALUE },
 };
 
 static ARG_INFO s_regexExtractArgs[] =
@@ -1935,17 +2289,67 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF_Zlib压缩"), _WT("ZlibCompress"), _WT("字节集 -> zlib 流（0x78 9C）"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
     { _WT("WPF_Zlib解压"), _WT("ZlibUncompress"), _WT("支持 zlib / 裸 deflate / gzip"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
     { _WT("WPF_正则替换"), _WT("RegexReplace"), _WT("文本, 模式, 替换（支持 $1 分组）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_regexArgs },
-    { _WT("WPF_取压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则 调用的错误（原名 取最后错误，避免重名）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-    { _WT("WPF_取正则匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换的匹配次数（原名 取最后匹配数，避免重名）"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_取压缩错误"), _WT("LastError"), _WT("上一次 Zlib/正则/字节集替换/写文件 调用的错误（成功时为空）"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_取正则匹配数"), _WT("LastMatchCount"), _WT("上一次正则替换 / 字节集批量替换 的替换次数"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_取数据头"), _WT("DataHead"), _WT("返回字节集前 N 字节的十六进制与总长度"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_binIntArgs },
     { _WT("WPF_网页访问"), _WT("WpfFetch"), _WT("模拟浏览器 GET，返回原始字节集"), 4, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 3, s_webFetchArgs },
     { _WT("WPF_取网页状态"), _WT("WpfFetchStatus"), _WT("最近一次 WPF_网页访问 的 HTTP 状态码"), 4, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WPF_取网页错误"), _WT("WpfFetchError"), _WT("最近一次 WPF_网页访问 的错误信息"), 4, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
-{ _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_匹配数 取，失败原因用 WPF_压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
-{ _WT("WPF_正则傻瓜式提取"), _WT("SimpleExtract"), _WT("傻瓜式提取：模板里用【】标出要取的部分，例 name=\"【】\"；序号 省略=第1个、>0=第N个、0=全部（每行一个）。不用写正则；结果数量见 WPF_匹配数，失败原因见 WPF_压缩错误。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_contentGetArgs },
-{ _WT("WPF_正则傻瓜式替换"), _WT("SimpleReplace"), _WT("傻瓜式替换：模板里用【】标出要替换的部分，例 catchrate=\"【】\"；把占位处内容换成 新值，次数 0 或省略=全部、>0=前N个。不用写正则；返回替换后的完整文本，替换次数见 WPF_匹配数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_contentReplaceArgs },
-{ _WT("WPF_字节集替换"), _WT("BinaryReplace"), _WT("按“前标签/后标签”两段字节集定位并替换中间内容（纯字节处理，不是正则）。在 前标签 之后找 后标签；找不到就不替换、原样返回。适合改完配置再 WPF_Zlib压缩 写回，段头/段间标记保持不变。UTF-8 场景：标签用 到字节集(ASCII)，新值用 转换为UTF8(中文)。返回替换后的字节集，替换次数见 WPF_匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 5, s_binReplaceArgs },
+{ _WT("WPF_正则提取"), _WT("RegexExtract"), _WT("按 .NET 正则提取所有匹配，返回文本：每处匹配一行（CRLF 分隔）。分组 空=整段、数字=第N组、文本=命名组；选项 i/m/s/x 可组合。匹配数用 WPF_取正则匹配数 取，失败原因用 WPF_取压缩错误 取。文本按当前编码模式自动解码，不会乱码。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_regexExtractArgs },
+{ _WT("WPF_正则傻瓜式提取"), _WT("SimpleExtract"), _WT("傻瓜式提取：模板里用【】标出要取的部分，例 name=\"【】\"；序号 省略=第1个、>0=第N个、0=全部（每行一个）。不用写正则；结果数量见 WPF_取正则匹配数，失败原因见 WPF_取压缩错误。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_contentGetArgs },
+{ _WT("WPF_正则傻瓜式替换"), _WT("SimpleReplace"), _WT("傻瓜式替换：模板里用【】标出要替换的部分，例 catchrate=\"【】\"；把占位处内容换成 新值，次数 0 或省略=全部、>0=前N个。不用写正则；返回替换后的完整文本，替换次数见 WPF_取正则匹配数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 4, s_contentReplaceArgs },
+{ _WT("WPF_字节集替换"), _WT("BinaryReplace"), _WT("按“前标签/后标签”两段字节集定位并替换中间内容（纯字节处理，不是正则）。在 前标签 之后找 后标签；找不到就不替换、原样返回。适合改完配置再 WPF_Zlib压缩 写回，段头/段间标记保持不变。UTF-8 场景：标签用 到字节集(ASCII)，新值用 转换为UTF8(中文)。返回替换后的字节集，替换次数见 WPF_取正则匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 5, s_binReplaceArgs },
 { _WT("WPF_拆段文本"), _WT("SplitConfig"), _WT("去掉 4 字节段头和段间二进制标记，返回纯文本"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+{ _WT("WPF_字节集批量替换"), _WT("BinaryReplaceBatch"), _WT("一次最多 10 组字节集查找/替换（纯字节，不转文本）：查找串支持 * 任意字节、? 一个字节，替换串支持 $1..$9 捕获、$0 整段、$$ 字面 $；规则按 1→10 顺序执行，每条默认替换全部。适合 UTF-8 配置/路径批量替换，替换次数见 WPF_取正则匹配数。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 22, s_binReplaceBatchArgs },
+{ _WT("WPF_拆段字节"), _WT("SplitConfigBytes"), _WT("字节集版拆段：去掉 4 字节段头，把段间 5 字节标记（0B + 4 字节 + <）换成 CRLF，返回字节集，不做编码转换。适合“WPF_Zlib解压 → WPF_拆段字节 → WPF_写到文件”输出干净 UTF-8。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_binDataArg },
+{ _WT("WPF_写到文件"), _WT("WriteFileBytes"), _WT("把字节集写入文件，并按模式处理 BOM/编码：0=原样；1=自动（默认，UTF-8 无 BOM 补 BOM）；2=强制 UTF-8+BOM；3=强制 UTF-8 无 BOM；4=转 ANSI/GBK。成功返回 1，失败返回 0，原因见 WPF_取压缩错误。"), 3, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 3, s_writeFileArgs },
+    { _WT("取绘图板句柄"), _WT("DrawHandle"), _WT("返回绘图板窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("清空"), _WT("DrawClear"), _WT("清空所有笔迹"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("撤销"), _WT("DrawUndo"), _WT("撤销上一步绘制/擦除/清空"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("重做"), _WT("DrawRedo"), _WT("重做被撤销的一步"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("保存图片"), _WT("DrawSaveImage"), _WT("把当前绘图板保存为 PNG 文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("置画笔"), _WT("DrawSetPen"), _WT("设置画笔颜色和粗细"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_drawPenArgs },
+    { _WT("绘制文本"), _WT("DrawText"), _WT("在指定坐标绘制文本；X/Y 省略=0，-1=居中"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 6, s_drawTextArgs },
+    { _WT("绘制文本字节"), _WT("DrawTextBytes"), _WT("用 UTF-8 字节集绘制文本，避免 GBK/UTF-8 转换"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 6, s_drawTextBytesArgs },
+    { _WT("绘制字节集"), _WT("DrawImageBytes"), _WT("在指定坐标绘制图片字节集（PNG/JPG/BMP/GIF/ICO）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 6, s_drawImageArgs },
+    { _WT("取图表句柄"), _WT("ChartHandle"), _WT("返回图表窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置数据"), _WT("ChartSetData"), _WT("整段替换数据：一行一个“标签,数值”"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("加入数据"), _WT("ChartAddPoint"), _WT("追加一个数据点；成功返回 1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 2, s_chartAddArgs },
+    { _WT("清空数据"), _WT("ChartClear"), _WT("清空所有数据点；成功返回 1"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("保存图片"), _WT("ChartSaveImage"), _WT("把当前图表保存为 PNG 文件"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("取动画句柄"), _WT("AnimHandle"), _WT("返回动画控制器窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("开始动画"), _WT("AnimStart"), _WT("从头开始播放"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("暂停动画"), _WT("AnimPause"), _WT("暂停在当前进度"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("继续动画"), _WT("AnimResume"), _WT("从暂停处继续"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("停止动画"), _WT("AnimStop"), _WT("停止并回到起始值"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置目标"), _WT("AnimSetTarget"), _WT("设置目标组件句柄"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("取变换句柄"), _WT("TransHandle"), _WT("返回变换控制器窗口句柄"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("应用变换"), _WT("TransApply"), _WT("把当前旋转/缩放/平移/倾斜应用到目标"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("重置变换"), _WT("TransReset"), _WT("把目标的变换恢复为原始状态"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("置变换目标"), _WT("TransSetTarget"), _WT("设置变换目标组件句柄"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_handleArg },
+    { _WT("加载"), _WT("FlashLoad"), _WT("加载 SWF 或网页"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("播放"), _WT("FlashPlay"), _WT("播放当前 SWF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("暂停"), _WT("FlashPause"), _WT("暂停当前 SWF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("停止"), _WT("FlashStop"), _WT("停止当前 SWF"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("重新加载"), _WT("FlashReload"), _WT("重新加载当前地址"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("全屏"), _WT("FlashFullscreen"), _WT("请求 Flash/播放器全屏"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("添加替换"), _WT("FlashAddReplace"), _WT("按 URL 通配符替换资源内容（内存中，支持 SWF/XML/图片）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_flashReplaceArgs },
+    { _WT("清空替换"), _WT("FlashClearReplace"), _WT("清空所有内存替换规则和读缓存"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取资源"), _WT("FlashGetResource"), _WT("读取已加载/已替换 URL 的内存字节集"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("加载内存SWF"), _WT("FlashLoadMemory"), _WT("直接用字节集加载 SWF（Ruffle，不落盘）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 1, s_binArg },
+    { _WT("查找资源"), _WT("FlashFindResource"), _WT("在资源内存中查找字节集，返回偏移；-1=未找到"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 2, s_flashFindArgs },
+    { _WT("替换资源"), _WT("FlashReplaceResource"), _WT("在资源内存中查找并替换字节集，返回替换次数"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 4, s_flashReplaceContentArgs },
+    { _WT("替换资源数值"), _WT("FlashReplaceNumber"), _WT("按 int32/float32/double/int16 小端查找并替换数值"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 4, s_flashNumArgs },
+    { _WT("销毁"), _WT("FlashDestroy"), _WT("只释放内部播放器（ActiveX/WebView2），保留 E 组件、替换规则和资源缓存；随后可 创建 重建，再 加载。真正删除组件/关窗时由 Flash.Destroy 释放。"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("创建"), _WT("FlashCreate"), _WT("按当前属性重建 销毁 后的内部播放器；创建后通常再调用 加载(SWF地址)。未销毁时调用会重建为新实例。"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("查找资源全部"), _WT("FlashFindResourceAll"), _WT("返回当前资源内全部匹配偏移，逗号分隔，如 0,3,8；偏移 0 基，无匹配返回空文本。先取资源/加载后再查。"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_flashFindArgs },
+    { _WT("替换资源偏移"), _WT("FlashReplaceResourceAt"), _WT("在指定 0 基偏移替换：长度=删除的原字节数，0=插入；支持变长。多匹配不同值请从后往前替换，否则前面变长会移动后面偏移。例：替换资源偏移(URL, 8, 4, 到字节集(\"ABCD\"))。"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 4, s_flashReplaceAtArgs },
+    { _WT("改写封包"), _WT("PacketRewrite"), _WT("仅在 收到封包/发送封包 事件内有效。参数为十六进制文本：414243=ABC，515151=QQQ。send/WSASend 可改长；recv/WSARecv 不能超过原缓冲区，超出截断。例：改写封包(\"515151\")。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_packetHexArgs },
+    { _WT("丢弃封包"), _WT("PacketDrop"), _WT("在封包事件内丢弃当前封包：send/WSASend 假装发送成功，recv/WSARecv 返回断线。例：如果真(数据=\"...\") 丢弃封包()。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("放行封包"), _WT("PacketAllow"), _WT("在封包事件内取消当前封包的改写/丢弃，按原字节放行；用于同一事件里先判断再反悔。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("取封包"), _WT("PacketGet"), _WT("取当前事件封包的十六进制文本（未改写前的原包），用于日志/匹配；仅事件内有效。"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WebSocket规则"), _WT("WebSocketRule"), _WT("添加文本帧替换规则：方向|查找|替换；方向=发送/接收/全部，也可写 0/1/2。例：WebSocket规则(\"发送|ABC|XYZ\")。自动启用 WebSocket抓包；只处理字符串帧。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("清空WebSocket规则"), _WT("WebSocketClear"), _WT("清空 WPF网页 的全部 WebSocket 文本帧替换规则；当前页面立即生效，已注入的抓包包装保留。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 
 };
 
@@ -1990,9 +2394,6 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TextToUtf8,
     Cmd_Utf8ToText,
     Cmd_TextToUtf8Bin,
-    Cmd_ZlibUncompress,
-    Cmd_ZlibCompress,
-    Cmd_BinReplace,
     Cmd_GetUtf8TextBin,
     Cmd_SetUtf8TextBin,
     Cmd_GetUtf8TitleBin,
@@ -2073,6 +2474,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_GetListItem,
     Cmd_SetListItem,
     Cmd_GetViewColumnCount,
+    Cmd_InsertViewColumn,
     Cmd_SetViewColumnTitle,
     Cmd_RemoveViewColumn,
     Cmd_GetViewColumnTitle,
@@ -2204,6 +2606,56 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_ContentReplace,
     Cmd_BinReplace,
     Cmd_SplitConfig,
+    Cmd_BinReplaceBatch,
+    Cmd_SplitConfigBytes,
+    Cmd_WriteFileBytes,
+    Cmd_DrawHandle,
+    Cmd_DrawClear,
+    Cmd_DrawUndo,
+    Cmd_DrawRedo,
+    Cmd_DrawSaveImage,
+    Cmd_DrawSetPen,
+    Cmd_DrawText,
+    Cmd_DrawTextBytes,
+    Cmd_DrawImageBytes,
+    Cmd_ChartHandle,
+    Cmd_ChartSetData,
+    Cmd_ChartAddPoint,
+    Cmd_ChartClear,
+    Cmd_ChartSaveImage,
+    Cmd_AnimHandle,
+    Cmd_AnimStart,
+    Cmd_AnimPause,
+    Cmd_AnimResume,
+    Cmd_AnimStop,
+    Cmd_AnimSetTarget,
+    Cmd_TransHandle,
+    Cmd_TransApply,
+    Cmd_TransReset,
+    Cmd_TransSetTarget,
+    Cmd_FlashLoad,
+    Cmd_FlashPlay,
+    Cmd_FlashPause,
+    Cmd_FlashStop,
+    Cmd_FlashReload,
+    Cmd_FlashFullscreen,
+    Cmd_FlashAddReplace,
+    Cmd_FlashClearReplace,
+    Cmd_FlashGetResource,
+    Cmd_FlashLoadMemory,
+    Cmd_FlashFindResource,
+    Cmd_FlashReplaceResource,
+    Cmd_FlashReplaceNumber,
+    Cmd_FlashDestroy,
+    Cmd_FlashCreate,
+    Cmd_FlashFindResourceAll,
+    Cmd_FlashReplaceResourceAt,
+    Cmd_PacketRewrite,
+    Cmd_PacketDrop,
+    Cmd_PacketAllow,
+    Cmd_PacketGet,
+    Cmd_WebSocketRule,
+    Cmd_WebSocketClear,
 };
 
 static const char* const s_cmdNames[] =
@@ -2247,9 +2699,6 @@ static const char* const s_cmdNames[] =
     "Cmd_TextToUtf8",
     "Cmd_Utf8ToText",
     "Cmd_TextToUtf8Bin",
-    "Cmd_ZlibUncompress",
-    "Cmd_ZlibCompress",
-    "Cmd_BinReplace",
     "Cmd_GetUtf8TextBin",
     "Cmd_SetUtf8TextBin",
     "Cmd_GetUtf8TitleBin",
@@ -2330,6 +2779,7 @@ static const char* const s_cmdNames[] =
     "Cmd_GetListItem",
     "Cmd_SetListItem",
     "Cmd_GetViewColumnCount",
+    "Cmd_InsertViewColumn",
     "Cmd_SetViewColumnTitle",
     "Cmd_RemoveViewColumn",
     "Cmd_GetViewColumnTitle",
@@ -2461,7 +2911,62 @@ static const char* const s_cmdNames[] =
     "Cmd_ContentReplace",
     "Cmd_BinReplace",
     "Cmd_SplitConfig",
+    "Cmd_BinReplaceBatch",
+    "Cmd_SplitConfigBytes",
+    "Cmd_WriteFileBytes",
+    "Cmd_DrawHandle",
+    "Cmd_DrawClear",
+    "Cmd_DrawUndo",
+    "Cmd_DrawRedo",
+    "Cmd_DrawSaveImage",
+    "Cmd_DrawSetPen",
+    "Cmd_DrawText",
+    "Cmd_DrawTextBytes",
+    "Cmd_DrawImageBytes",
+    "Cmd_ChartHandle",
+    "Cmd_ChartSetData",
+    "Cmd_ChartAddPoint",
+    "Cmd_ChartClear",
+    "Cmd_ChartSaveImage",
+    "Cmd_AnimHandle",
+    "Cmd_AnimStart",
+    "Cmd_AnimPause",
+    "Cmd_AnimResume",
+    "Cmd_AnimStop",
+    "Cmd_AnimSetTarget",
+    "Cmd_TransHandle",
+    "Cmd_TransApply",
+    "Cmd_TransReset",
+    "Cmd_TransSetTarget",
+    "Cmd_FlashLoad",
+    "Cmd_FlashPlay",
+    "Cmd_FlashPause",
+    "Cmd_FlashStop",
+    "Cmd_FlashReload",
+    "Cmd_FlashFullscreen",
+    "Cmd_FlashAddReplace",
+    "Cmd_FlashClearReplace",
+    "Cmd_FlashGetResource",
+    "Cmd_FlashLoadMemory",
+    "Cmd_FlashFindResource",
+    "Cmd_FlashReplaceResource",
+    "Cmd_FlashReplaceNumber",
+    "Cmd_FlashDestroy",
+    "Cmd_FlashCreate",
+    "Cmd_FlashFindResourceAll",
+    "Cmd_FlashReplaceResourceAt",
+    "Cmd_PacketRewrite",
+    "Cmd_PacketDrop",
+    "Cmd_PacketAllow",
+    "Cmd_PacketGet",
+    "Cmd_WebSocketRule",
+    "Cmd_WebSocketClear",
 };
+static_assert(sizeof(s_cmdFuncs) / sizeof(s_cmdFuncs[0]) == sizeof(s_cmds) / sizeof(s_cmds[0]),
+              "s_cmdFuncs must align with s_cmds");
+static_assert(sizeof(s_cmdNames) / sizeof(s_cmdNames[0]) == sizeof(s_cmds) / sizeof(s_cmds[0]),
+              "s_cmdNames must align with s_cmds");
+
 
 static INT s_winCmdIdx[]    = { 0, 10 };
 static INT s_panelCmdIdx[]  = { 1 };
@@ -2473,7 +2978,13 @@ static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
 static INT s_shapeCmdIdx[] = { 199, 200, 201, 202, 203 };
 static INT s_mediaCmdIdx[] = { 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
-static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236 };
+static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 299, 300 };
+static INT s_drawCmdIdx[] = { 254, 255, 256, 257, 258, 259, 260, 261, 262 };
+static INT s_chartCmdIdx[] = { 263, 264, 265, 266, 267 };
+static INT s_animCmdIdx[] = { 268, 269, 270, 271, 272, 273 };
+static INT s_transCmdIdx[] = { 274, 275, 276, 277 };
+static INT s_flashCmdIdx[] = { 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294 };
+static INT s_packetCmdIdx[] = { 295, 296, 297, 298 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -2522,7 +3033,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
         _WT("WPF窗口"), _WT("WpfWindow"), _WT("原生 WPF 窗口：菜单/容器/按钮的真正宿主"),
         2, s_winCmdIdx, LDT_WIN_UNIT, 1001,
         1, s_winEvents,
-        41, s_winProps,
+        42, s_winProps,
         Interface_Window,
         0, NULL,
     },
@@ -2904,10 +3415,82 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF网页"), _WT("WpfWeb"), _WT("WebView2 浏览器：F12、抓包/过滤/改包/重定向"),
-        19, s_webCmdIdx, LDT_WIN_UNIT, 1049,
-        5, s_webEvents,
-        23, s_webProps,
+        21, s_webCmdIdx, LDT_WIN_UNIT, 1049,
+        7, s_webEvents,
+        25, s_webProps,
         Interface_Web,
+        0, NULL,
+    },
+    {
+        _WT("WPF绘图板"), _WT("WpfDraw"), _WT("自由笔迹绘制：画笔/橡皮/选择、撤销/重做、保存 PNG、文本/图片绘制"),
+        9, s_drawCmdIdx, LDT_WIN_UNIT, 1050,
+        1, s_drawEvents,
+        22, s_drawProps,
+        Interface_Draw,
+        0, NULL,
+    },
+    {
+        _WT("WPF图表"), _WT("WpfChart"), _WT("折线图/柱状图/饼图：数据、图例、数值、网格、保存 PNG"),
+        5, s_chartCmdIdx, LDT_WIN_UNIT, 1051,
+        1, s_chartEvents,
+        29, s_chartProps,
+        Interface_Chart,
+        0, NULL,
+    },
+    {
+        _WT("WPF动画"), _WT("WpfAnim"), _WT("动画控制器：把目标的透明度/位置/尺寸/旋转/缩放从起始值动到结束值"),
+        6, s_animCmdIdx, LDT_WIN_UNIT, 1052,
+        1, s_animEvents,
+        18, s_animProps,
+        Interface_Anim,
+        0, NULL,
+    },
+    {
+        _WT("WPF变换"), _WT("WpfTrans"), _WT("变换控制器：静态旋转/缩放/平移/倾斜目标组件"),
+        4, s_transCmdIdx, LDT_WIN_UNIT, 1053,
+        0, NULL,
+        19, s_transProps,
+        Interface_Trans,
+        0, NULL,
+    },
+    {
+        _WT("WPF_Flash浏览器"), _WT("WpfFlash"), _WT("Flash 浏览器：Ruffle（WebView2）或 IE/Flash ActiveX，支持 SWF/网页"),
+        13, s_flashCmdIdx, LDT_WIN_UNIT, 1054,
+        2, s_flashEvents,
+        30, s_flashProps,
+        Interface_Flash,
+        0, NULL,
+    },
+    {
+        _WT("WPF_Flash"), _WT("WpfFlashUnit"), _WT("纯 Flash 动画组件：SWF、FlashVars、循环/缩放/静音、内存资源修改"),
+        17, s_flashCmdIdx, LDT_WIN_UNIT, 1055,
+        2, s_flashEvents,
+        40, s_flashPlayerProps,
+        Interface_FlashPlayer,
+        0, NULL,
+    },
+    {
+        _WT("WPF_Recv"), _WT("WpfRecv"), _WT("不可视封包接收：Hook 当前进程 recv，事件里可改写/丢弃封包"),
+        4, s_packetCmdIdx, LDT_WIN_UNIT, 1054,
+        1, s_recvEvents,
+        16, s_packetProps,
+        Interface_Recv,
+        0, NULL,
+    },
+    {
+        _WT("WPF_Send"), _WT("WpfSend"), _WT("不可视封包发送：Hook 当前进程 send，事件里可改写/丢弃封包"),
+        4, s_packetCmdIdx, LDT_WIN_UNIT, 1055,
+        1, s_sendEvents,
+        16, s_packetProps,
+        Interface_Send,
+        0, NULL,
+    },
+    {
+        _WT("WPF_Proxy"), _WT("WpfProxy"), _WT("不可视本地 TCP 代理：监听本机端口，转发到目标主机/端口，双向可改写封包"),
+        4, s_packetCmdIdx, LDT_WIN_UNIT, 1054,
+        2, s_proxyEvents,
+        18, s_proxyProps,
+        Interface_Proxy,
         0, NULL,
     },
 };

@@ -720,6 +720,74 @@ static void ClampProps(CUnit* u)
     ClampText(u->prop.webRedirect, sizeof(u->prop.webRedirect));
     ClampText(u->prop.webInject, sizeof(u->prop.webInject));
     u->prop.winTransparent = u->prop.winTransparent ? 1 : 0;
+    u->prop.solidTopLine = u->prop.solidTopLine ? 1 : 0;
+    u->prop.packetEnabled = u->prop.packetEnabled ? 1 : 0;
+    if (u->prop.packetPort < 0) u->prop.packetPort = 0;
+    if (u->prop.packetPort > 65535) u->prop.packetPort = 65535;
+    u->prop.proxyEnabled = u->prop.proxyEnabled ? 1 : 0;
+    if (u->prop.proxyListen < 1) u->prop.proxyListen = 1;
+    if (u->prop.proxyListen > 65535) u->prop.proxyListen = 65535;
+    if (u->prop.proxyTargetPort < 1) u->prop.proxyTargetPort = 1;
+    if (u->prop.proxyTargetPort > 65535) u->prop.proxyTargetPort = 65535;
+    ClampText(u->prop.proxyHost, sizeof(u->prop.proxyHost));
+    u->prop.webWsCapture = u->prop.webWsCapture ? 1 : 0;
+    ClampText(u->prop.webWsRules, sizeof(u->prop.webWsRules));
+    u->prop.drawReadonly = u->prop.drawReadonly ? 1 : 0;
+    if (u->prop.drawWidth < 1) u->prop.drawWidth = 1;
+    if (u->prop.drawWidth > 64) u->prop.drawWidth = 64;
+    if (u->prop.drawMode < 0) u->prop.drawMode = 0;
+    if (u->prop.drawMode > 2) u->prop.drawMode = 2;
+    if (u->prop.chartType < 0) u->prop.chartType = 0;
+    if (u->prop.chartType > 2) u->prop.chartType = 2;
+    u->prop.chartLegend = u->prop.chartLegend ? 1 : 0;
+    u->prop.chartValues = u->prop.chartValues ? 1 : 0;
+    u->prop.chartGrid = u->prop.chartGrid ? 1 : 0;
+    ClampText(u->prop.chartData, sizeof(u->prop.chartData));
+    ClampText(u->prop.chartTitle, sizeof(u->prop.chartTitle));
+    if (u->prop.animProp < 0) u->prop.animProp = 0;
+    if (u->prop.animProp > 7) u->prop.animProp = 7;
+    if (u->prop.animDuration < 1) u->prop.animDuration = 300;
+    if (u->prop.animDelay < 0) u->prop.animDelay = 0;
+    if (u->prop.animEasing < 0) u->prop.animEasing = 0;
+    if (u->prop.animEasing > 4) u->prop.animEasing = 4;
+    u->prop.animLoop = u->prop.animLoop ? 1 : 0;
+    u->prop.animAutoReverse = u->prop.animAutoReverse ? 1 : 0;
+    u->prop.animAutoStart = u->prop.animAutoStart ? 1 : 0;
+    if (u->prop.transOriginX < 0) u->prop.transOriginX = 0;
+    if (u->prop.transOriginX > 1) u->prop.transOriginX = 1;
+    if (u->prop.transOriginY < 0) u->prop.transOriginY = 0;
+    if (u->prop.transOriginY > 1) u->prop.transOriginY = 1;
+    u->prop.transAutoApply = u->prop.transAutoApply ? 1 : 0;
+    if (u->prop.flashEngine < 0) u->prop.flashEngine = 0;
+    if (u->prop.flashEngine > 2) u->prop.flashEngine = 2;
+    u->prop.flashAutoplay = u->prop.flashAutoplay ? 1 : 0;
+    u->prop.flashLoop = u->prop.flashLoop ? 1 : 0;
+    if (u->prop.flashScale < 0) u->prop.flashScale = 0;
+    if (u->prop.flashScale > 3) u->prop.flashScale = 3;
+    u->prop.flashControls = u->prop.flashControls ? 1 : 0;
+    u->prop.flashMute = u->prop.flashMute ? 1 : 0;
+    u->prop.flashFullscreen = u->prop.flashFullscreen ? 1 : 0;
+    ClampText(u->prop.flashUrl, sizeof(u->prop.flashUrl));
+    ClampText(u->prop.flashRuffleDir, sizeof(u->prop.flashRuffleDir));
+    ClampText(u->prop.flashVars, sizeof(u->prop.flashVars));
+    ClampText(u->prop.flashRedirect, sizeof(u->prop.flashRedirect));
+    u->prop.flashMenu = u->prop.flashMenu ? 1 : 0;
+    ClampText(u->prop.flashMovieData, sizeof(u->prop.flashMovieData));
+    ClampText(u->prop.flashSwRemote, sizeof(u->prop.flashSwRemote));
+    ClampText(u->prop.flashBase, sizeof(u->prop.flashBase));
+    ClampText(u->prop.flashSAlign, sizeof(u->prop.flashSAlign));
+    if (u->prop.flashScriptAccess < 0) u->prop.flashScriptAccess = 0;
+    if (u->prop.flashScriptAccess > 2) u->prop.flashScriptAccess = 2;
+    if (u->prop.flashWMode < 0) u->prop.flashWMode = 0;
+    if (u->prop.flashWMode > 2) u->prop.flashWMode = 2;
+    if (u->prop.flashAlignMode < 0) u->prop.flashAlignMode = 0;
+    if (u->prop.flashAlignMode > 3) u->prop.flashAlignMode = 3;
+    if (u->prop.flashQuality < 0) u->prop.flashQuality = 0;
+    if (u->prop.flashQuality > 3) u->prop.flashQuality = 3;
+    if (u->prop.flashTabOrder < 0) u->prop.flashTabOrder = 0;
+    u->prop.flashEmbedMovie = u->prop.flashEmbedMovie ? 1 : 0;
+    u->prop.flashDeviceFont = u->prop.flashDeviceFont ? 1 : 0;
+    u->prop.flashPlaying = u->prop.flashPlaying ? 1 : 0;
     ClampText(u->prop.listItems, sizeof(u->prop.listItems));
     ClampText(u->prop.viewColumns, sizeof(u->prop.viewColumns));
     if (u->prop.viewMode < 0) u->prop.viewMode = 0;
@@ -791,6 +859,14 @@ static void SetDefaults(CUnit* u, INT kind)
     u->prop.pageIndex = 0;
     CopyGbk(u->prop.menuItems, sizeof(u->prop.menuItems),
             "文件\n  新建\n  打开\n编辑\n  复制\n  粘贴\n帮助\n  关于");
+    u->prop.packetEnabled = 1;
+    u->prop.packetPort = 0;
+    u->prop.proxyEnabled = 0;
+    u->prop.proxyListen = 8080;
+    CopyGbk(u->prop.proxyHost, sizeof(u->prop.proxyHost), "127.0.0.1");
+    u->prop.proxyTargetPort = 80;
+    u->prop.webWsCapture = 0;
+    u->prop.webWsRules[0] = 0;
 
     switch (kind)
     {
@@ -802,6 +878,7 @@ static void SetDefaults(CUnit* u, INT kind)
         u->prop.padding = 12;   // 磨砂边宽（仅边框 / 实体区域模式的边框厚度）
         u->prop.hideHost = 1;
         u->prop.winTransparent = 1;
+        u->prop.solidTopLine = 1;
         u->prop.effect = EF_SHADOW;
         CopyGbk(u->prop.title, sizeof(u->prop.title), "WPF 窗口");
         break;
@@ -1313,6 +1390,100 @@ static void SetDefaults(CUnit* u, INT kind)
         CopyGbk(u->prop.webInject, sizeof(u->prop.webInject), "");
         u->prop.bg = RGB(255, 255, 255);
         break;
+    case K_DRAW:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.border = RGB(210, 210, 210);
+        u->prop.radius = 0;
+        u->prop.drawPen = RGB(30, 30, 30);
+        u->prop.drawWidth = 3;
+        u->prop.drawMode = 0;
+        u->prop.drawReadonly = 0;
+        u->prop.fg = RGB(120, 120, 120);
+        break;
+    case K_CHART:
+        u->prop.bg = RGB(255, 255, 255);
+        u->prop.fg = RGB(70, 70, 70);
+        u->prop.border = RGB(220, 220, 220);
+        u->prop.radius = 0;
+        u->prop.fontSize = 12;
+        u->prop.chartType = 0;
+        u->prop.chartLegend = 1;
+        u->prop.chartValues = 0;
+        u->prop.chartGrid = 1;
+        u->prop.chartColor1 = RGB(58, 110, 165);
+        u->prop.chartColor2 = RGB(230, 126, 34);
+        u->prop.chartColor3 = RGB(39, 174, 96);
+        CopyGbk(u->prop.chartTitle, sizeof(u->prop.chartTitle), "");
+        CopyGbk(u->prop.chartData, sizeof(u->prop.chartData),
+                "一月,120\n二月,200\n三月,150\n四月,260");
+        break;
+    case K_ANIM:
+        u->prop.animTarget = 0;
+        u->prop.animProp = 0;
+        u->prop.animFrom = 0.0;
+        u->prop.animTo = 1.0;
+        u->prop.animDuration = 300;
+        u->prop.animDelay = 0;
+        u->prop.animEasing = 3;
+        u->prop.animLoop = 0;
+        u->prop.animAutoReverse = 0;
+        u->prop.animAutoStart = 0;
+        u->prop.bg = RGB(245, 245, 245);
+        u->prop.border = RGB(200, 200, 200);
+        u->prop.fg = RGB(100, 100, 100);
+        u->prop.fontSize = 12;
+        break;
+    case K_TRANS:
+        u->prop.transTarget = 0;
+        u->prop.transRotate = 0.0;
+        u->prop.transScaleX = 1.0;
+        u->prop.transScaleY = 1.0;
+        u->prop.transTranslateX = 0.0;
+        u->prop.transTranslateY = 0.0;
+        u->prop.transSkewX = 0.0;
+        u->prop.transSkewY = 0.0;
+        u->prop.transOriginX = 0.5;
+        u->prop.transOriginY = 0.5;
+        u->prop.transAutoApply = 1;
+        u->prop.bg = RGB(245, 245, 245);
+        u->prop.border = RGB(200, 200, 200);
+        u->prop.fg = RGB(100, 100, 100);
+        u->prop.fontSize = 12;
+        break;
+    case K_FLASH:
+    case K_FLASH_PLAYER:
+        u->prop.bg = RGB(0, 0, 0);
+        u->prop.border = RGB(60, 60, 60);
+        u->prop.fg = RGB(240, 240, 240);
+        u->prop.radius = 0;
+        u->prop.fontSize = 12;
+        u->prop.flashEngine = 0;
+        u->prop.flashAutoplay = 1;
+        u->prop.flashLoop = 0;
+        u->prop.flashScale = 0;
+        u->prop.flashControls = 0;
+        u->prop.flashMute = 0;
+        u->prop.flashFullscreen = 1;
+        CopyGbk(u->prop.flashUrl, sizeof(u->prop.flashUrl), "");
+        CopyGbk(u->prop.flashRuffleDir, sizeof(u->prop.flashRuffleDir), "");
+        CopyGbk(u->prop.flashVars, sizeof(u->prop.flashVars), "");
+        CopyGbk(u->prop.flashRedirect, sizeof(u->prop.flashRedirect), "");
+        u->prop.flashMenu = 1;
+        CopyGbk(u->prop.flashMovieData, sizeof(u->prop.flashMovieData), "");
+        u->prop.flashScriptAccess = 0;
+        CopyGbk(u->prop.flashSwRemote, sizeof(u->prop.flashSwRemote), "");
+        u->prop.flashEmbedMovie = 0;
+        u->prop.flashDeviceFont = 0;
+        CopyGbk(u->prop.flashBase, sizeof(u->prop.flashBase), "");
+        CopyGbk(u->prop.flashSAlign, sizeof(u->prop.flashSAlign), "");
+        u->prop.flashWMode = 0;
+        u->prop.flashAlignMode = 0;
+        u->prop.flashQuality = 2;
+        u->prop.flashCurrentFrame = -1;
+        u->prop.flashPlaying = 1;
+        u->prop.flashTabOrder = 0;
+        u->prop.flashBgColor = (COLORREF)-1;
+        break;
     }
     ClampProps(u);
 }
@@ -1356,8 +1527,9 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 28: return P_FONT_UNDERLINE;
         case 29: return P_SOLID_REGION;
         case 30: return P_SOLID_RADIUS;
-        case 31: return P_ICON;
-        case 32: return P_WIN_TRANSPARENT;
+        case 31: return P_SOLID_TOPLINE;
+        case 32: return P_ICON;
+        case 33: return P_WIN_TRANSPARENT;
         }
         break;
     case K_PANEL:
@@ -2497,12 +2669,183 @@ static INT PropIdForIndex(INT kind, INT idx)
         case 6: return P_WEB_INTERCEPT;
         case 7: return P_WEB_INJECT;
         case 8: return P_WEB_RADIUS;
-        case 9: return P_GRID_ROW;
-        case 10: return P_GRID_COL;
-        case 11: return P_GRID_ROWSPAN;
-        case 12: return P_GRID_COLSPAN;
-        case 13: return P_DOCK_EDGE;
-        case 14: return P_PAGE;
+        case 9: return P_WEB_WS_CAPTURE;
+        case 10: return P_WEB_WS_RULES;
+        case 11: return P_GRID_ROW;
+        case 12: return P_GRID_COL;
+        case 13: return P_GRID_ROWSPAN;
+        case 14: return P_GRID_COLSPAN;
+        case 15: return P_DOCK_EDGE;
+        case 16: return P_PAGE;
+        }
+        break;
+    case K_DRAW:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_DRAW_PEN;
+        case 4: return P_DRAW_WIDTH;
+        case 5: return P_DRAW_MODE;
+        case 6: return P_DRAW_READONLY;
+        case 7: return P_DPI_SCALE;
+        case 8: return P_GRID_ROW;
+        case 9: return P_GRID_COL;
+        case 10: return P_GRID_ROWSPAN;
+        case 11: return P_GRID_COLSPAN;
+        case 12: return P_DOCK_EDGE;
+        case 13: return P_PAGE;
+        }
+        break;
+    case K_CHART:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_CHART_TYPE;
+        case 4: return P_CHART_DATA;
+        case 5: return P_CHART_TITLE;
+        case 6: return P_CHART_LEGEND;
+        case 7: return P_CHART_VALUES;
+        case 8: return P_CHART_GRID;
+        case 9: return P_CHART_COLOR1;
+        case 10: return P_CHART_COLOR2;
+        case 11: return P_CHART_COLOR3;
+        case 12: return P_FONTSIZE;
+        case 13: return P_FG;
+        case 14: return P_DPI_SCALE;
+        case 15: return P_GRID_ROW;
+        case 16: return P_GRID_COL;
+        case 17: return P_GRID_ROWSPAN;
+        case 18: return P_GRID_COLSPAN;
+        case 19: return P_DOCK_EDGE;
+        case 20: return P_PAGE;
+        }
+        break;
+    case K_ANIM:
+        switch (idx)
+        {
+        case 0: return P_ANIM_TARGET;
+        case 1: return P_ANIM_PROP;
+        case 2: return P_ANIM_FROM;
+        case 3: return P_ANIM_TO;
+        case 4: return P_ANIM_DURATION;
+        case 5: return P_ANIM_DELAY;
+        case 6: return P_ANIM_EASING;
+        case 7: return P_ANIM_LOOP;
+        case 8: return P_ANIM_AUTOREVERSE;
+        case 9: return P_ANIM_AUTOSTART;
+        }
+        break;
+    case K_TRANS:
+        switch (idx)
+        {
+        case 0: return P_TRANS_TARGET;
+        case 1: return P_TRANS_ROTATE;
+        case 2: return P_TRANS_SCALEX;
+        case 3: return P_TRANS_SCALEY;
+        case 4: return P_TRANS_TRANSLATEX;
+        case 5: return P_TRANS_TRANSLATEY;
+        case 6: return P_TRANS_SKEWX;
+        case 7: return P_TRANS_SKEWY;
+        case 8: return P_TRANS_ORIGINX;
+        case 9: return P_TRANS_ORIGINY;
+        case 10: return P_TRANS_AUTOAPPLY;
+        }
+        break;
+    case K_RECV:
+    case K_SEND:
+        switch (idx)
+        {
+        case 0: return P_PACKET_ENABLED;
+        case 1: return P_PACKET_PORT;
+        case 2: return P_GRID_ROW;
+        case 3: return P_GRID_COL;
+        case 4: return P_GRID_ROWSPAN;
+        case 5: return P_GRID_COLSPAN;
+        case 6: return P_DOCK_EDGE;
+        case 7: return P_PAGE;
+        }
+        break;
+    case K_PROXY:
+        switch (idx)
+        {
+        case 0: return P_PROXY_ENABLED;
+        case 1: return P_PROXY_LISTEN;
+        case 2: return P_PROXY_HOST;
+        case 3: return P_PROXY_TARGET_PORT;
+        case 4: return P_GRID_ROW;
+        case 5: return P_GRID_COL;
+        case 6: return P_GRID_ROWSPAN;
+        case 7: return P_GRID_COLSPAN;
+        case 8: return P_DOCK_EDGE;
+        case 9: return P_PAGE;
+        }
+        break;
+    case K_FLASH:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_FLASH_URL;
+        case 4: return P_FLASH_ENGINE;
+        case 5: return P_FLASH_AUTOPLAY;
+        case 6: return P_FLASH_LOOP;
+        case 7: return P_FLASH_SCALE;
+        case 8: return P_FLASH_CONTROLS;
+        case 9: return P_FLASH_MUTE;
+        case 10: return P_FLASH_FULLSCREEN;
+        case 11: return P_FLASH_RUFFLE_DIR;
+        case 12: return P_FLASH_VARS;
+        case 13: return P_FLASH_REDIRECT;
+        case 14: return P_FLASH_MENU;
+        case 15: return P_DPI_SCALE;
+        case 16: return P_GRID_ROW;
+        case 17: return P_GRID_COL;
+        case 18: return P_GRID_ROWSPAN;
+        case 19: return P_GRID_COLSPAN;
+        case 20: return P_DOCK_EDGE;
+        case 21: return P_PAGE;
+        }
+        break;
+    case K_FLASH_PLAYER:
+        switch (idx)
+        {
+        case 0: return P_BG;
+        case 1: return P_BORDER;
+        case 2: return P_RADIUS;
+        case 3: return P_FLASH_URL;
+        case 4: return P_FLASH_AUTOPLAY;
+        case 5: return P_FLASH_LOOP;
+        case 6: return P_FLASH_SCALE;
+        case 7: return P_FLASH_MUTE;
+        case 8: return P_FLASH_FULLSCREEN;
+        case 9: return P_FLASH_VARS;
+        case 10: return P_FLASH_MENU;
+        case 11: return P_FLASH_MOVIE_DATA;
+        case 12: return P_FLASH_SCRIPT_ACCESS;
+        case 13: return P_FLASH_SW_REMOTE;
+        case 14: return P_FLASH_EMBED_MOVIE;
+        case 15: return P_FLASH_DEVICE_FONT;
+        case 16: return P_FLASH_BASE;
+        case 17: return P_FLASH_SALIGN;
+        case 18: return P_FLASH_WMODE;
+        case 19: return P_FLASH_ALIGN_MODE;
+        case 20: return P_FLASH_QUALITY;
+        case 21: return P_FLASH_CURRENT_FRAME;
+        case 22: return P_FLASH_PLAYING;
+        case 23: return P_FLASH_TAB_ORDER;
+        case 24: return P_FLASH_BGCOLOR;
+        case 25: return P_DPI_SCALE;
+        case 26: return P_GRID_ROW;
+        case 27: return P_GRID_COL;
+        case 28: return P_GRID_ROWSPAN;
+        case 29: return P_GRID_COLSPAN;
+        case 30: return P_DOCK_EDGE;
+        case 31: return P_PAGE;
         }
         break;
     case K_POPUP:
@@ -2676,6 +3019,15 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_IN_TITLE:  v->m_bool = (u->prop.menuOrient & 2) ? TRUE : FALSE; return TRUE;
     case P_SOLID_REGION:   v->m_bool = u->prop.solidRegion ? TRUE : FALSE; return TRUE;
     case P_SOLID_RADIUS:   v->m_int = u->prop.solidRadius; return TRUE;
+    case P_SOLID_TOPLINE:  v->m_bool = u->prop.solidTopLine ? TRUE : FALSE; return TRUE;
+    case P_PACKET_ENABLED: v->m_bool = u->prop.packetEnabled ? TRUE : FALSE; return TRUE;
+    case P_PACKET_PORT:    v->m_int = u->prop.packetPort; return TRUE;
+    case P_PROXY_ENABLED:  v->m_bool = u->prop.proxyEnabled ? TRUE : FALSE; return TRUE;
+    case P_PROXY_LISTEN:   v->m_int = u->prop.proxyListen; return TRUE;
+    case P_PROXY_HOST:     v->m_szText = u->prop.proxyHost; return TRUE;
+    case P_PROXY_TARGET_PORT: v->m_int = u->prop.proxyTargetPort; return TRUE;
+    case P_WEB_WS_CAPTURE: v->m_bool = u->prop.webWsCapture ? TRUE : FALSE; return TRUE;
+    case P_WEB_WS_RULES:   v->m_szText = u->prop.webWsRules; return TRUE;
     case P_ICON:           v->m_szText = u->prop.iconFile; return TRUE;
     case P_SPIN_STYLE:     v->m_int = u->prop.spinStyle; return TRUE;
     case P_SPIN_WIDTH:     v->m_int = u->prop.spinWidth; return TRUE;
@@ -2725,6 +3077,66 @@ static BOOL GetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_WEB_INTERCEPT:  v->m_bool = u->prop.webIntercept ? TRUE : FALSE; return TRUE;
     case P_WEB_INJECT:     v->m_szText = u->prop.webInject; return TRUE;
     case P_WEB_RADIUS:     v->m_int = u->prop.webRadius; return TRUE;
+    case P_DRAW_PEN:       v->m_clr = (COLORREF)u->prop.drawPen; return TRUE;
+    case P_DRAW_WIDTH:     v->m_int = u->prop.drawWidth; return TRUE;
+    case P_DRAW_MODE:      v->m_int = u->prop.drawMode; return TRUE;
+    case P_DRAW_READONLY:  v->m_bool = u->prop.drawReadonly ? TRUE : FALSE; return TRUE;
+    case P_CHART_TYPE:     v->m_int = u->prop.chartType; return TRUE;
+    case P_CHART_DATA:     v->m_szText = u->prop.chartData; return TRUE;
+    case P_CHART_TITLE:    v->m_szText = u->prop.chartTitle; return TRUE;
+    case P_CHART_LEGEND:   v->m_bool = u->prop.chartLegend ? TRUE : FALSE; return TRUE;
+    case P_CHART_VALUES:   v->m_bool = u->prop.chartValues ? TRUE : FALSE; return TRUE;
+    case P_CHART_GRID:     v->m_bool = u->prop.chartGrid ? TRUE : FALSE; return TRUE;
+    case P_CHART_COLOR1:   v->m_clr = u->prop.chartColor1; return TRUE;
+    case P_CHART_COLOR2:   v->m_clr = u->prop.chartColor2; return TRUE;
+    case P_CHART_COLOR3:   v->m_clr = u->prop.chartColor3; return TRUE;
+    case P_ANIM_TARGET:    v->m_int = u->prop.animTarget; return TRUE;
+    case P_ANIM_PROP:      v->m_int = u->prop.animProp; return TRUE;
+    case P_ANIM_FROM:      v->m_double = u->prop.animFrom; return TRUE;
+    case P_ANIM_TO:        v->m_double = u->prop.animTo; return TRUE;
+    case P_ANIM_DURATION:  v->m_int = u->prop.animDuration; return TRUE;
+    case P_ANIM_DELAY:     v->m_int = u->prop.animDelay; return TRUE;
+    case P_ANIM_EASING:    v->m_int = u->prop.animEasing; return TRUE;
+    case P_ANIM_LOOP:      v->m_bool = u->prop.animLoop ? TRUE : FALSE; return TRUE;
+    case P_ANIM_AUTOREVERSE: v->m_bool = u->prop.animAutoReverse ? TRUE : FALSE; return TRUE;
+    case P_ANIM_AUTOSTART: v->m_bool = u->prop.animAutoStart ? TRUE : FALSE; return TRUE;
+    case P_TRANS_TARGET:   v->m_int = u->prop.transTarget; return TRUE;
+    case P_TRANS_ROTATE:   v->m_double = u->prop.transRotate; return TRUE;
+    case P_TRANS_SCALEX:   v->m_double = u->prop.transScaleX; return TRUE;
+    case P_TRANS_SCALEY:   v->m_double = u->prop.transScaleY; return TRUE;
+    case P_TRANS_TRANSLATEX: v->m_double = u->prop.transTranslateX; return TRUE;
+    case P_TRANS_TRANSLATEY: v->m_double = u->prop.transTranslateY; return TRUE;
+    case P_TRANS_SKEWX:    v->m_double = u->prop.transSkewX; return TRUE;
+    case P_TRANS_SKEWY:    v->m_double = u->prop.transSkewY; return TRUE;
+    case P_TRANS_ORIGINX:  v->m_double = u->prop.transOriginX; return TRUE;
+    case P_TRANS_ORIGINY:  v->m_double = u->prop.transOriginY; return TRUE;
+    case P_TRANS_AUTOAPPLY:v->m_bool = u->prop.transAutoApply ? TRUE : FALSE; return TRUE;
+    case P_FLASH_URL:      v->m_szText = u->prop.flashUrl; return TRUE;
+    case P_FLASH_ENGINE:   v->m_int = u->prop.flashEngine; return TRUE;
+    case P_FLASH_AUTOPLAY: v->m_bool = u->prop.flashAutoplay ? TRUE : FALSE; return TRUE;
+    case P_FLASH_LOOP:     v->m_bool = u->prop.flashLoop ? TRUE : FALSE; return TRUE;
+    case P_FLASH_SCALE:    v->m_int = u->prop.flashScale; return TRUE;
+    case P_FLASH_CONTROLS: v->m_bool = u->prop.flashControls ? TRUE : FALSE; return TRUE;
+    case P_FLASH_MUTE:     v->m_bool = u->prop.flashMute ? TRUE : FALSE; return TRUE;
+    case P_FLASH_FULLSCREEN: v->m_bool = u->prop.flashFullscreen ? TRUE : FALSE; return TRUE;
+    case P_FLASH_RUFFLE_DIR: v->m_szText = u->prop.flashRuffleDir; return TRUE;
+    case P_FLASH_VARS:     v->m_szText = u->prop.flashVars; return TRUE;
+    case P_FLASH_REDIRECT: v->m_szText = u->prop.flashRedirect; return TRUE;
+    case P_FLASH_MENU:     v->m_bool = u->prop.flashMenu ? TRUE : FALSE; return TRUE;
+    case P_FLASH_MOVIE_DATA: v->m_szText = u->prop.flashMovieData; return TRUE;
+    case P_FLASH_SCRIPT_ACCESS: v->m_int = u->prop.flashScriptAccess; return TRUE;
+    case P_FLASH_SW_REMOTE: v->m_szText = u->prop.flashSwRemote; return TRUE;
+    case P_FLASH_EMBED_MOVIE: v->m_bool = u->prop.flashEmbedMovie ? TRUE : FALSE; return TRUE;
+    case P_FLASH_DEVICE_FONT: v->m_bool = u->prop.flashDeviceFont ? TRUE : FALSE; return TRUE;
+    case P_FLASH_BASE:     v->m_szText = u->prop.flashBase; return TRUE;
+    case P_FLASH_SALIGN:   v->m_szText = u->prop.flashSAlign; return TRUE;
+    case P_FLASH_WMODE:    v->m_int = u->prop.flashWMode; return TRUE;
+    case P_FLASH_ALIGN_MODE: v->m_int = u->prop.flashAlignMode; return TRUE;
+    case P_FLASH_QUALITY:  v->m_int = u->prop.flashQuality; return TRUE;
+    case P_FLASH_CURRENT_FRAME: v->m_int = u->prop.flashCurrentFrame; return TRUE;
+    case P_FLASH_PLAYING:  v->m_bool = u->prop.flashPlaying ? TRUE : FALSE; return TRUE;
+    case P_FLASH_TAB_ORDER: v->m_int = u->prop.flashTabOrder; return TRUE;
+    case P_FLASH_BGCOLOR:  v->m_clr = u->prop.flashBgColor; return TRUE;
     case P_WIN_TRANSPARENT:v->m_bool = u->prop.winTransparent ? TRUE : FALSE; return TRUE;
     case P_LIST_ITEMS:     v->m_szText = u->prop.listItems; return TRUE;
     case P_LIST_SELECTED:  v->m_int = u->prop.listSelected; return TRUE;
@@ -4557,6 +4969,39 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     case P_MENU_IN_TITLE:   u->prop.menuOrient = (u->prop.menuOrient & ~2) | (v->m_bool ? 2 : 0); ival = (u->prop.menuOrient & 2) ? 1 : 0; break;
     case P_SOLID_REGION:    u->prop.solidRegion = v->m_bool ? 1 : 0; ival = u->prop.solidRegion; break;
     case P_SOLID_RADIUS:    u->prop.solidRadius = v->m_int; ival = u->prop.solidRadius; break;
+    case P_SOLID_TOPLINE:   u->prop.solidTopLine = v->m_bool ? 1 : 0; ival = u->prop.solidTopLine; break;
+    case P_PACKET_ENABLED:  u->prop.packetEnabled = v->m_bool ? 1 : 0; ival = u->prop.packetEnabled; break;
+    case P_PACKET_PORT:     u->prop.packetPort = v->m_int; ival = u->prop.packetPort; break;
+    case P_PROXY_ENABLED:
+        u->prop.proxyEnabled = v->m_bool ? 1 : 0;
+        ival = u->prop.proxyEnabled;
+        ProxyApply(u);
+        break;
+    case P_PROXY_LISTEN:
+        u->prop.proxyListen = v->m_int;
+        ival = u->prop.proxyListen;
+        ProxyApply(u);
+        break;
+    case P_PROXY_HOST:
+        text = v->m_szText;
+        CopyApiText(u->prop.proxyHost, sizeof(u->prop.proxyHost), text);
+        ProxyApply(u);
+        break;
+    case P_PROXY_TARGET_PORT:
+        u->prop.proxyTargetPort = v->m_int;
+        ival = u->prop.proxyTargetPort;
+        ProxyApply(u);
+        break;
+    case P_WEB_WS_CAPTURE:
+        u->prop.webWsCapture = v->m_bool ? 1 : 0;
+        ival = u->prop.webWsCapture;
+        if (u->bridgeId) BridgeSet(u, P_WEB_WS_CAPTURE, ival, "");
+        break;
+    case P_WEB_WS_RULES:
+        text = v->m_szText;
+        CopyApiText(u->prop.webWsRules, sizeof(u->prop.webWsRules), text);
+        if (u->bridgeId) BridgeSet(u, P_WEB_WS_RULES, 0, u->prop.webWsRules);
+        break;
     case P_ICON:
         text = v->m_szText;
         CopyApiText(u->prop.iconFile, sizeof(u->prop.iconFile), text);
@@ -4639,21 +5084,35 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         CopyApiText(u->prop.webUrl, sizeof(u->prop.webUrl), text);
         if (u->bridgeId) BridgeSet(u, 1000, 0, u->prop.webUrl);
         break;
-    case P_WEB_DEVTOOLS:  u->prop.webDevTools = v->m_bool ? 1 : 0; ival = u->prop.webDevTools; break;
+    case P_WEB_DEVTOOLS:
+        u->prop.webDevTools = v->m_bool ? 1 : 0;
+        ival = u->prop.webDevTools;
+        if (u->bridgeId) BridgeSet(u, P_WEB_DEVTOOLS, ival, "");
+        break;
     case P_WEB_USERDATA:
         text = v->m_szText;
         CopyApiText(u->prop.webUserData, sizeof(u->prop.webUserData), text);
         break;
-    case P_WEB_CAPTURE:   u->prop.webCapture = v->m_bool ? 1 : 0; ival = u->prop.webCapture; break;
+    case P_WEB_CAPTURE:
+        u->prop.webCapture = v->m_bool ? 1 : 0;
+        ival = u->prop.webCapture;
+        if (u->bridgeId) BridgeSet(u, P_WEB_CAPTURE, ival, "");
+        break;
     case P_WEB_FILTER:
         text = v->m_szText;
         CopyApiText(u->prop.webFilter, sizeof(u->prop.webFilter), text);
+        if (u->bridgeId) BridgeSet(u, P_WEB_FILTER, 0, u->prop.webFilter);
         break;
     case P_WEB_REDIRECT:
         text = v->m_szText;
         CopyApiText(u->prop.webRedirect, sizeof(u->prop.webRedirect), text);
+        if (u->bridgeId) BridgeSet(u, P_WEB_REDIRECT, 0, u->prop.webRedirect);
         break;
-    case P_WEB_INTERCEPT: u->prop.webIntercept = v->m_bool ? 1 : 0; ival = u->prop.webIntercept; break;
+    case P_WEB_INTERCEPT:
+        u->prop.webIntercept = v->m_bool ? 1 : 0;
+        ival = u->prop.webIntercept;
+        if (u->bridgeId) BridgeSet(u, P_WEB_INTERCEPT, ival, "");
+        break;
     case P_WEB_INJECT:
         text = v->m_szText;
         CopyApiText(u->prop.webInject, sizeof(u->prop.webInject), text);
@@ -4668,6 +5127,96 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
         ival = u->prop.webRadius;
         if (u->bridgeId) BridgeSet(u, 1016, u->prop.webRadius, "");
         break;
+    case P_DRAW_PEN:       u->prop.drawPen = (INT)v->m_clr; ival = u->prop.drawPen; break;
+    case P_DRAW_WIDTH:     u->prop.drawWidth = v->m_int;     ival = u->prop.drawWidth; break;
+    case P_DRAW_MODE:      u->prop.drawMode = v->m_int;      ival = u->prop.drawMode; break;
+    case P_DRAW_READONLY:  u->prop.drawReadonly = v->m_bool ? 1 : 0; ival = u->prop.drawReadonly; break;
+    case P_CHART_TYPE:     u->prop.chartType = v->m_int; ival = u->prop.chartType; break;
+    case P_CHART_DATA:
+        text = v->m_szText;
+        CopyApiText(u->prop.chartData, sizeof(u->prop.chartData), text);
+        break;
+    case P_CHART_TITLE:
+        text = v->m_szText;
+        CopyApiText(u->prop.chartTitle, sizeof(u->prop.chartTitle), text);
+        break;
+    case P_CHART_LEGEND:   u->prop.chartLegend = v->m_bool ? 1 : 0; ival = u->prop.chartLegend; break;
+    case P_CHART_VALUES:   u->prop.chartValues = v->m_bool ? 1 : 0; ival = u->prop.chartValues; break;
+    case P_CHART_GRID:     u->prop.chartGrid = v->m_bool ? 1 : 0; ival = u->prop.chartGrid; break;
+    case P_CHART_COLOR1:   u->prop.chartColor1 = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_CHART_COLOR2:   u->prop.chartColor2 = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_CHART_COLOR3:   u->prop.chartColor3 = v->m_clr; ival = (INT)v->m_clr; break;
+    case P_ANIM_TARGET:    u->prop.animTarget = v->m_int; ival = u->prop.animTarget; break;
+    case P_ANIM_PROP:      u->prop.animProp = v->m_int; ival = u->prop.animProp; break;
+    case P_ANIM_FROM:      u->prop.animFrom = v->m_double; break;
+    case P_ANIM_TO:        u->prop.animTo = v->m_double; break;
+    case P_ANIM_DURATION:  u->prop.animDuration = v->m_int; ival = u->prop.animDuration; break;
+    case P_ANIM_DELAY:     u->prop.animDelay = v->m_int; ival = u->prop.animDelay; break;
+    case P_ANIM_EASING:    u->prop.animEasing = v->m_int; ival = u->prop.animEasing; break;
+    case P_ANIM_LOOP:      u->prop.animLoop = v->m_bool ? 1 : 0; ival = u->prop.animLoop; break;
+    case P_ANIM_AUTOREVERSE: u->prop.animAutoReverse = v->m_bool ? 1 : 0; ival = u->prop.animAutoReverse; break;
+    case P_ANIM_AUTOSTART: u->prop.animAutoStart = v->m_bool ? 1 : 0; ival = u->prop.animAutoStart; break;
+    case P_TRANS_TARGET:   u->prop.transTarget = v->m_int; ival = u->prop.transTarget; break;
+    case P_TRANS_ROTATE:   u->prop.transRotate = v->m_double; break;
+    case P_TRANS_SCALEX:   u->prop.transScaleX = v->m_double; break;
+    case P_TRANS_SCALEY:   u->prop.transScaleY = v->m_double; break;
+    case P_TRANS_TRANSLATEX: u->prop.transTranslateX = v->m_double; break;
+    case P_TRANS_TRANSLATEY: u->prop.transTranslateY = v->m_double; break;
+    case P_TRANS_SKEWX:    u->prop.transSkewX = v->m_double; break;
+    case P_TRANS_SKEWY:    u->prop.transSkewY = v->m_double; break;
+    case P_TRANS_ORIGINX:  u->prop.transOriginX = v->m_double; break;
+    case P_TRANS_ORIGINY:  u->prop.transOriginY = v->m_double; break;
+    case P_TRANS_AUTOAPPLY:u->prop.transAutoApply = v->m_bool ? 1 : 0; ival = u->prop.transAutoApply; break;
+    case P_FLASH_URL:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashUrl, sizeof(u->prop.flashUrl), text);
+        break;
+    case P_FLASH_ENGINE:   u->prop.flashEngine = v->m_int; ival = u->prop.flashEngine; break;
+    case P_FLASH_AUTOPLAY: u->prop.flashAutoplay = v->m_bool ? 1 : 0; ival = u->prop.flashAutoplay; break;
+    case P_FLASH_LOOP:     u->prop.flashLoop = v->m_bool ? 1 : 0; ival = u->prop.flashLoop; break;
+    case P_FLASH_SCALE:    u->prop.flashScale = v->m_int; ival = u->prop.flashScale; break;
+    case P_FLASH_CONTROLS: u->prop.flashControls = v->m_bool ? 1 : 0; ival = u->prop.flashControls; break;
+    case P_FLASH_MUTE:     u->prop.flashMute = v->m_bool ? 1 : 0; ival = u->prop.flashMute; break;
+    case P_FLASH_FULLSCREEN: u->prop.flashFullscreen = v->m_bool ? 1 : 0; ival = u->prop.flashFullscreen; break;
+    case P_FLASH_RUFFLE_DIR:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashRuffleDir, sizeof(u->prop.flashRuffleDir), text);
+        break;
+    case P_FLASH_VARS:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashVars, sizeof(u->prop.flashVars), text);
+        break;
+    case P_FLASH_REDIRECT:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashRedirect, sizeof(u->prop.flashRedirect), text);
+        break;
+    case P_FLASH_MENU:     u->prop.flashMenu = v->m_bool ? 1 : 0; ival = u->prop.flashMenu; break;
+    case P_FLASH_MOVIE_DATA:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashMovieData, sizeof(u->prop.flashMovieData), text);
+        break;
+    case P_FLASH_SCRIPT_ACCESS: u->prop.flashScriptAccess = v->m_int; ival = u->prop.flashScriptAccess; break;
+    case P_FLASH_SW_REMOTE:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashSwRemote, sizeof(u->prop.flashSwRemote), text);
+        break;
+    case P_FLASH_EMBED_MOVIE: u->prop.flashEmbedMovie = v->m_bool ? 1 : 0; ival = u->prop.flashEmbedMovie; break;
+    case P_FLASH_DEVICE_FONT: u->prop.flashDeviceFont = v->m_bool ? 1 : 0; ival = u->prop.flashDeviceFont; break;
+    case P_FLASH_BASE:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashBase, sizeof(u->prop.flashBase), text);
+        break;
+    case P_FLASH_SALIGN:
+        text = v->m_szText;
+        CopyApiText(u->prop.flashSAlign, sizeof(u->prop.flashSAlign), text);
+        break;
+    case P_FLASH_WMODE:    u->prop.flashWMode = v->m_int; ival = u->prop.flashWMode; break;
+    case P_FLASH_ALIGN_MODE: u->prop.flashAlignMode = v->m_int; ival = u->prop.flashAlignMode; break;
+    case P_FLASH_QUALITY:  u->prop.flashQuality = v->m_int; ival = u->prop.flashQuality; break;
+    case P_FLASH_CURRENT_FRAME: u->prop.flashCurrentFrame = v->m_int; ival = u->prop.flashCurrentFrame; break;
+    case P_FLASH_PLAYING:  u->prop.flashPlaying = v->m_bool ? 1 : 0; ival = u->prop.flashPlaying; break;
+    case P_FLASH_TAB_ORDER: u->prop.flashTabOrder = v->m_int; ival = u->prop.flashTabOrder; break;
+    case P_FLASH_BGCOLOR:  u->prop.flashBgColor = v->m_clr; ival = (INT)v->m_clr; break;
     case P_LIST_ITEMS:
         if (BindingActive(u))
             BindingUnbind(u);
@@ -4990,7 +5539,9 @@ static BOOL SetPropValue(CUnit* u, INT idx, PUNIT_PROPERTY_VALUE v)
     {
         if ((pid >= P_NUMBER_VALUE && pid <= P_NUMBER_STEP) ||
             (pid >= P_SLIDER_MIN && pid <= P_SLIDER_STEP) ||
-            pid == P_PROGRESS_MIN || pid == P_PROGRESS_MAX || pid == P_PROGRESS_VALUE)
+            pid == P_PROGRESS_MIN || pid == P_PROGRESS_MAX || pid == P_PROGRESS_VALUE ||
+            pid == P_ANIM_FROM || pid == P_ANIM_TO ||
+            (pid >= P_TRANS_ROTATE && pid <= P_TRANS_ORIGINY))
             BridgeSetDouble(u, pid, v->m_double);
         else
             BridgeSet(u, pid, ival, text);
@@ -5324,6 +5875,31 @@ static void HandleBridgeEvent(CUnit* u, EventPacket* p)
         break;
     case EV_WEB_ERROR:
         if (u->kind == K_WEB) FireEvent(u, 4, 0, NULL, p->text);
+        break;
+    case EV_WEB_WS_SEND:
+        if (u->kind == K_WEB) FireEvent(u, 5, 0, NULL, p->text);
+        break;
+    case EV_WEB_WS_RECV:
+        if (u->kind == K_WEB) FireEvent(u, 6, 0, NULL, p->text);
+        break;
+    case EV_DRAW_CHANGED:
+        if (u->kind == K_DRAW) FireEvent(u, 0, 1, &p->arg, NULL);
+        break;
+    case EV_CHART_CLICK:
+        if (u->kind == K_CHART)
+        {
+            INT idx = p->arg;
+            FireEvent(u, 0, 2, &idx, p->text);
+        }
+        break;
+    case EV_ANIM_DONE:
+        if (u->kind == K_ANIM) FireEvent(u, 0, 0, NULL, NULL);
+        break;
+    case EV_FLASH_LOAD:
+        if (u->kind == K_FLASH || u->kind == K_FLASH_PLAYER) FireEvent(u, 0, 0, NULL, p->text);
+        break;
+    case EV_FLASH_ERROR:
+        if (u->kind == K_FLASH || u->kind == K_FLASH_PLAYER) FireEvent(u, 1, 0, NULL, p->text);
         break;
     }
 }
@@ -5997,6 +6573,8 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     break;
                 DestroyWindow(child->hwnd);
             }
+            if (u->kind == K_PROXY)
+                ProxyStop(u);
             UnregisterUnit(u);
             if (u->bridgeId)
                 BridgeDestroy(u);
@@ -6491,6 +7069,12 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
 
     SetWindowTextMode(u->hwnd, kind == K_BUTTON ? u->prop.text
                          : kind == K_WINDOW ? u->prop.title : "");
+    if (kind == K_RECV || kind == K_SEND || kind == K_PROXY)
+    {
+        // 不可视组件：保留 E 组件对象和消息窗口，但不显示、不进入托管 UI。
+        ShowWindow(u->hwnd, SW_HIDE);
+        u->visible = FALSE;
+    }
     // 窗口组件永远垫在同库其它组件下面；菜单/容器/按钮浮在窗口上方。
     SetWindowPos(u->hwnd, kind == K_WINDOW ? HWND_BOTTOM : HWND_TOP,
                  0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -6540,6 +7124,10 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
     }
 
     RegisterUnit(u);
+    if (kind == K_RECV || kind == K_SEND)
+        PacketEnsureHook();
+    if (kind == K_PROXY)
+        ProxyApply(u);
 
     if (IsEditKind(kind) && !blInDesignMode)
         EnsureEditChild(u);
@@ -6587,7 +7175,7 @@ static HUNIT CreateUnitCommon(INT kind, LPBYTE pAllData, INT nAllDataSize, DWORD
             ApplyTabPageChildren(tab);
     }
 
-    if (!blInDesignMode && BridgeStart())
+    if (!blInDesignMode && kind != K_RECV && kind != K_SEND && kind != K_PROXY && BridgeStart())
     {
         CUnit* owner = (kind == K_WINDOW) ? NULL : FindOwnerWindow(u);
         INT ownerBridge = owner ? owner->bridgeId : 0;
@@ -6946,6 +7534,60 @@ static HUNIT WINAPI Create_Web(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle,
     return CreateUnitCommon(K_WEB, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
 }
 
+static HUNIT WINAPI Create_Draw(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_DRAW, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Chart(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_CHART, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Anim(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_ANIM, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Trans(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_TRANS, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Flash(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_FLASH, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_FlashPlayer(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_FLASH_PLAYER, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Recv(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_RECV, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Send(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_SEND, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
+static HUNIT WINAPI Create_Proxy(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
+{
+    (void)hMenu; (void)hDesignWnd;
+    return CreateUnitCommon(K_PROXY, pAllData, nAllDataSize, dwStyle, hParentWnd, uID, x, y, cx, cy, dwWinFormID, dwUnitID, blInDesignMode);
+}
+
 static HUNIT WINAPI Create_Image(LPBYTE pAllData, INT nAllDataSize, DWORD dwStyle, HWND hParentWnd, UINT uID, HMENU hMenu, INT x, INT y, INT cx, INT cy, DWORD dwWinFormID, DWORD dwUnitID, HWND hDesignWnd, BOOL blInDesignMode)
 {
     (void)hMenu; (void)hDesignWnd;
@@ -7178,6 +7820,24 @@ static INT WINAPI Receiver_Media(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 360, 240); }
 static INT WINAPI Receiver_Web(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 640, 480); }
+static INT WINAPI Receiver_Draw(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 360, 240); }
+static INT WINAPI Receiver_Chart(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 420, 260); }
+static INT WINAPI Receiver_Anim(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 40); }
+static INT WINAPI Receiver_Trans(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 160, 40); }
+static INT WINAPI Receiver_Flash(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 640, 480); }
+static INT WINAPI Receiver_FlashPlayer(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 480, 360); }
+static INT WINAPI Receiver_Recv(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 0, 0); }
+static INT WINAPI Receiver_Send(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 0, 0); }
+static INT WINAPI Receiver_Proxy(INT nMsg, DWORD p1, DWORD p2)
+{ return NotifyReceiver(nMsg, p1, p2, 0, 0); }
 static INT WINAPI Receiver_Image(INT nMsg, DWORD p1, DWORD p2)
 { return NotifyReceiver(nMsg, p1, p2, 160, 30); }
 static INT WINAPI Receiver_Link(INT nMsg, DWORD p1, DWORD p2)
@@ -7295,6 +7955,24 @@ PFN_INTERFACE WINAPI Interface_Media(INT no)
 { return MakeInterface(no, Create_Media, (PFN_INTERFACE)Receiver_Media); }
 PFN_INTERFACE WINAPI Interface_Web(INT no)
 { return MakeInterface(no, Create_Web, (PFN_INTERFACE)Receiver_Web); }
+PFN_INTERFACE WINAPI Interface_Draw(INT no)
+{ return MakeInterface(no, Create_Draw, (PFN_INTERFACE)Receiver_Draw); }
+PFN_INTERFACE WINAPI Interface_Chart(INT no)
+{ return MakeInterface(no, Create_Chart, (PFN_INTERFACE)Receiver_Chart); }
+PFN_INTERFACE WINAPI Interface_Anim(INT no)
+{ return MakeInterface(no, Create_Anim, (PFN_INTERFACE)Receiver_Anim); }
+PFN_INTERFACE WINAPI Interface_Trans(INT no)
+{ return MakeInterface(no, Create_Trans, (PFN_INTERFACE)Receiver_Trans); }
+PFN_INTERFACE WINAPI Interface_Flash(INT no)
+{ return MakeInterface(no, Create_Flash, (PFN_INTERFACE)Receiver_Flash); }
+PFN_INTERFACE WINAPI Interface_FlashPlayer(INT no)
+{ return MakeInterface(no, Create_FlashPlayer, (PFN_INTERFACE)Receiver_FlashPlayer); }
+PFN_INTERFACE WINAPI Interface_Recv(INT no)
+{ return MakeInterface(no, Create_Recv, (PFN_INTERFACE)Receiver_Recv); }
+PFN_INTERFACE WINAPI Interface_Send(INT no)
+{ return MakeInterface(no, Create_Send, (PFN_INTERFACE)Receiver_Send); }
+PFN_INTERFACE WINAPI Interface_Proxy(INT no)
+{ return MakeInterface(no, Create_Proxy, (PFN_INTERFACE)Receiver_Proxy); }
 PFN_INTERFACE WINAPI Interface_Image(INT no)
 { return MakeInterface(no, Create_Image, (PFN_INTERFACE)Receiver_Image); }
 PFN_INTERFACE WINAPI Interface_Link(INT no)

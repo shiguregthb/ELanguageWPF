@@ -82,7 +82,8 @@ if (-not $SkipManaged -and $managedFiles.Count -gt 0) {
            '/r:"' + $refs + '\mscorlib.dll" /r:"' + $refs + '\System.dll" /r:"' + $refs + '\System.Core.dll" ' +
            '/r:"' + $refs + '\WindowsBase.dll" /r:"' + $refs + '\PresentationCore.dll" ' +
            '/r:"' + $refs + '\PresentationFramework.dll" /r:"' + $refs + '\System.Xaml.dll" ' +
-          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" /r:"' + $refs + '\System.IO.Compression.dll" ' +
+          '/r:"' + $refs + '\System.Drawing.dll" /r:"' + $refs + '\System.Windows.Forms.dll" ' +
+          '/r:"' + $refs + '\WindowsFormsIntegration.dll" /r:"' + $refs + '\System.IO.Compression.dll" ' +
           '/r:"' + (Join-Path $root 'managed\lib\Microsoft.Web.WebView2.Core.dll') + '" ' +
           '/r:"' + (Join-Path $root 'managed\lib\Microsoft.Web.WebView2.Wpf.dll') + '" ' + $files
     cmd /c $cmd
@@ -91,6 +92,15 @@ if (-not $SkipManaged -and $managedFiles.Count -gt 0) {
     Copy-Item $dll $outFne -Force
     Copy-Item (Join-Path $root 'managed\lib\*.dll') $outFne -Force
     Write-Host "managed -> $dll"
+}
+
+# --- 3b. bundled Ruffle runtime (Flash browser) ----------------------------
+$ruffleSrc = Join-Path $root 'third_party\ruffle'
+if (Test-Path (Join-Path $ruffleSrc 'ruffle.js')) {
+    $ruffleOut = Join-Path $outFne 'ruffle'
+    if (Test-Path $ruffleOut) { Remove-Item $ruffleOut -Recurse -Force }
+    Copy-Item $ruffleSrc $ruffleOut -Recurse -Force
+    Write-Host "ruffle  -> $ruffleOut"
 }
 
 # --- 4. dev tools ----------------------------------------------------------
@@ -123,6 +133,9 @@ if (Test-Path (Join-Path $outFne 'ELanguageWPF.Core.dll')) {
 Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Core.dll') $pkg -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Wpf.dll') $pkg -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $outFne 'WebView2Loader.dll') $pkg -Force -ErrorAction SilentlyContinue
+if (Test-Path (Join-Path $outFne 'ruffle')) {
+    Copy-Item (Join-Path $outFne 'ruffle') (Join-Path $pkg 'ruffle') -Recurse -Force
+}
 
 $zip = Join-Path $dist 'ELanguageWPF-1.0.0.zip'
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -139,6 +152,11 @@ if ($Install) {
     Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Core.dll') $lib -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path $outFne 'Microsoft.Web.WebView2.Wpf.dll') $lib -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path $outFne 'WebView2Loader.dll') $lib -Force -ErrorAction SilentlyContinue
+    if (Test-Path (Join-Path $outFne 'ruffle')) {
+        $libRuffle = Join-Path $lib 'ruffle'
+        if (Test-Path $libRuffle) { Remove-Item $libRuffle -Recurse -Force }
+        Copy-Item (Join-Path $outFne 'ruffle') $libRuffle -Recurse -Force
+    }
     Write-Host "installed -> $lib"
 }
 

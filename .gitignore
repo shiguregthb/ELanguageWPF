@@ -1,6 +1,11 @@
 # 本地 SDK 参考副本（由构建脚本从易语言安装目录生成，不分发）
 .sdk-ref/
 
+# WebView2 运行期临时用户数据（测试产生，不入库）
+elwp-webview2/
+wvdata*/
+wvdata-*/
+
 # 构建产物
 build/
 out/
