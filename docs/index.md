@@ -23,6 +23,7 @@
 | [docs/progress.md](progress.md) | 每次构建的详细进度、失败复盘 |
 | [docs/handoff.md](handoff.md) | 新会话交接、构建/安装/测试命令 |
 | [docs/contributing.md](contributing.md) | 二次开发约定 |
+| [docs/release.md](release.md) | 发布包、SHA256、安装步骤 |
 
 ## 3. 组件分类
 

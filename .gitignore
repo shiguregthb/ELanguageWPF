@@ -37,3 +37,6 @@ obj/
 # 系统
 Thumbs.db
 desktop.ini
+
+# 发布压缩包（由 release 打包生成）
+release/
