@@ -290,6 +290,14 @@ static int WSAAPI HookWSASend(SOCKET s, LPWSABUF bufs, DWORD count, LPDWORD sent
     }
     if (patched && repl != NULL)
     {
+        if (ov != NULL || done != NULL)
+        {
+            // overlapped WSASend 会在函数返回后继续读取 WSABUF；这里用临时
+            // repl 缓冲会变成 use-after-free，导致 IE/Flash 随后的完成回调崩溃。
+            // 异步发送先保持原缓冲，只让事件记录/改写请求失效，避免崩溃。
+            free(repl);
+            return g_realWSASend ? g_realWSASend(s, bufs, count, sent, flags, ov, done) : SOCKET_ERROR;
+        }
         WSABUF one;
         one.buf = (char*)repl;
         one.len = (ULONG)replSize;
