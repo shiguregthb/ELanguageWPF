@@ -854,6 +854,56 @@ static void TestDialogs(PLIB_INFO li)
     printf("  dialog commands ok\n");
 }
 
+static void TestTimeBase(PLIB_INFO li)
+{
+    MDATA_INF args[3];
+    MDATA_INF ret;
+    ZeroMemory(args, sizeof(args));
+
+    // 303: 取时间戳
+    args[0].m_int = 13;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[303](&ret, 1, args);
+    INT64 nowMs = ret.m_int64;
+    if (nowMs < 1700000000000LL) Fail("timestamp ms");
+    else printf("  timestamp ms ok\n");
+
+    // 304: 时间戳转时间
+    ZeroMemory(args, sizeof(args));
+    ZeroMemory(&ret, sizeof(ret));
+    args[0].m_int64 = 1700000000;
+    args[1].m_pText = (LPTSTR)"yyyy-MM-dd HH:mm:ss";
+    li->m_pCmdsFunc[304](&ret, 2, args);
+    if (ret.m_pText == NULL || ret.m_pText[0] == 0) Fail("timestamp to time");
+    else
+    {
+        printf("  timestamp to time ok: %s\n", ret.m_pText);
+        // 305: 时间转时间戳（往返）
+        MDATA_INF backArgs[2];
+        MDATA_INF backRet;
+        ZeroMemory(backArgs, sizeof(backArgs));
+        ZeroMemory(&backRet, sizeof(backRet));
+        backArgs[0].m_pText = ret.m_pText;
+        backArgs[1].m_int = 10;
+        li->m_pCmdsFunc[305](&backRet, 2, backArgs);
+        if (backRet.m_int64 != 1700000000LL) Fail("time roundtrip");
+        else printf("  time roundtrip ok\n");
+    }
+
+    // 306: 进制转换
+    MDATA_INF bargs[3];
+    MDATA_INF bret;
+    ZeroMemory(bargs, sizeof(bargs));
+    ZeroMemory(&bret, sizeof(bret));
+    bargs[0].m_pText = (LPTSTR)"FF";
+    bargs[1].m_int = 16;
+    bargs[2].m_int = 10;
+    li->m_pCmdsFunc[306](&bret, 3, bargs);
+    if (bret.m_pText == NULL || strcmp(bret.m_pText, "255") != 0)
+        Fail("base 16->10");
+    else printf("  base conversion ok\n");
+}
+
 static void TestContextMenu(PLIB_INFO li, HWND parent)
 {
     printf("== context menu props ==\n");
@@ -1907,6 +1957,7 @@ int main(int argc, char** argv)
                                   100, 100, 700, 500, NULL, NULL, NULL, NULL);
     ShowWindow(parent, SW_SHOW);
 
+    TestTimeBase(li);
     TestDialogs(li);
     TestContextMenu(li, parent);
     TestNotify(li, parent);

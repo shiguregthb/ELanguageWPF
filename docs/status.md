@@ -104,11 +104,11 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 247（58 类型 / 303 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 248（58 类型 / 307 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
-| 结构校验 | `build\tools\fnetest.exe` | ✅ 58 类型 / 303 命令 / 图标 1001–1055 |
+| 结构校验 | `build\tools\fnetest.exe` | ✅ 58 类型 / 307 命令 / 图标 1001–1055 |
 | 协议模拟 | `build\tools\fnesim.exe` | ✅ 含 v4/v5 旧属性块兼容、事件、日历/颜色/分页/数据集合/数据绑定/1000 行虚拟化 |
 | 冒烟 | `build\tools\smoke.exe` | ✅ |
 | 可视化 | `build\tools\demo.exe` | ✅ 多模式（窗口/菜单/磨砂/布局/边框/滚动/标签/编辑框/日历/颜色选择器/列表/表格/树/数据绑定） |
@@ -128,7 +128,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | ✅ 完成 | D01/D02 菜单项、D03 右键菜单、D04 工具栏、D05 状态栏、D06 消息框（含超时）、D07 文件对话框、D08 文件夹选择、D09 托盘图标、D10 通知条全部完成 |
 | M4 | 媒体、图形与富内容 | ✅ 完成 | E01 媒体核心、E02 形状、E03 绘图板、E04 网页、E05 图表、E06 动画、E07 变换、E08 Flash 全部完成 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 247，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 248，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -246,6 +246,7 @@ E06 动画 · E07 变换
 | 2026-12-11 | build 220 | **写文件编码 + 拆段字节**：新增 `WPF_写到文件`（0=原样；1=自动，UTF-8 无 BOM 补 BOM；2=强制 UTF-8+BOM；3=强制 UTF-8 无 BOM；4=转 ANSI/GBK；支持中文路径，失败原因进 `WPF_取压缩错误`）与 `WPF_拆段字节`（去 4 字节段头、把 5 字节段间标记换成 CRLF，返回字节集、不转编码）。解决“解压后写 a.txt 英文正常、汉字乱码”：文件本身是 UTF-8 无 BOM，编辑器按 ANSI 猜；原始 config 含二进制段头/段间标记，模式 1 会识别这种结构并补 BOM（也可用模式 2 显式强制，或先 `WPF_拆段字节` 得到干净 XML）。命令 252→254 | `fnetest` 49/254、`fnesim`、`smoke`、`worktest` PASS；`bintest` 新增拆段、写文件自动 BOM/原样/转 GBK/强制 BOM，全部 PASS；已安装 build 220 | 已安装 build 220；需完全重启 IDE |
 | 2026-12-11 | build 220（网页） | **WPF网页重定向修复**：运行期改 `重定向`/`过滤`/`抓包`/`拦截`/`开发者工具` 属性时，原生 `SetProp` 只改了 `u->prop`，没有 `BridgeSet` 到托管侧，所以属性改了不生效；现已补上（`P_WEB_REDIRECT` 直接推整段规则）。`Web.SetRedirect` 写回 `Prop.WebRedirect` 时固定用 UTF-8，GBK 模式下会被 `Text.FromBytes` 按 GBK 解成乱码；改为按当前编码模式。`Fetch.enable` 是异步 CDP 调用，`Navigate`/`Init` 之前没等它完成，主文档请求可能绕过 Fetch 拦截；现在 `FetchMode` 返回 Task，导航前 await。另补 `1008` 注入脚本命令。 | `fnetest` 49/254、`fnesim`、`smoke`、`bintest`、`worktest` PASS；WebView2 在本会话仍报 E_UNEXPECTED，需在交互桌面复测真实重定向 | 已安装 build 220（含 Core.dll）；需完全重启 IDE |
 | 2026-12-11 | build 221 | **E03 WPF绘图板**：新类型 `WPF绘图板`（kind 49，属性块 v52）。属性：背景色/边框色/圆角/画笔颜色/画笔粗细/模式（画笔/橡皮/选择）/只读/跟随DPI + 布局附加；事件：`内容被改变`（参数当前笔画数）；命令：`取绘图板句柄`/`清空`/`撤销`/`重做`/`保存图片`/`置画笔`/`绘制文本`/`绘制文本字节`/`绘制字节集`。托管侧用 WPF `InkCanvas`（笔迹、橡皮、选择、撤销栈 50 步、RenderTargetBitmap 导出 PNG）+ 覆盖层（文本/图片，坐标 X/Y 可省略，-1=居中）；原生回退显示占位提示（无 WPF 时不能绘制）。类型 49→50，命令 254→263 | `fnetest` 50/263、`fnesim` type[49] 属性往返、`smoke`、`bintest` PASS；`worktest` 新增绘图板创建/置画笔/清空/撤销/重做/绘制文本/UTF-8 文本/图片/保存 PNG 全部 PASS（空白 PNG 404B → 含内容 4269B） | 已安装 build 221（含 Core.dll）；需完全重启 IDE |
+| 2026-12-14 | build 248 | **新增时间戳/时间转换/进制转换全局命令**：`WPF_取时间戳`、`WPF_时间戳转时间`、`WPF_时间转时间戳`、`WPF_进制转换`；命令 303→307 | `fnetest` 58/307、`fnesim`（时间戳往返 + 进制转换）、`worktest` PASS | 已安装 build 248 |
 | 2026-12-14 | build 247 | **封包事件改为原始字节集**：`收到封包`/`发送封包` 的 `数据` 从十六进制文本改为 `SDT_BIN` 原始字节集；新增 `改写封包字节(字节集)` / `取封包字节()`，保留 `改写封包(十六进制)` / `取封包()` 兼容旧代码。命令 301→303 | `fnetest` 58/303、`fnesim`（二进制事件 + 改写）、`worktest` PASS | 已安装 build 247；E 工程需删除并重新拖入组件以刷新事件参数 |
 | 2026-12-14 | build 246 | **封包事件切回 UI 线程**：`FireEvent` 不再在 IE/Flash/代理网络线程直接执行，改为 PostMessage 到组件窗口 UI 线程并等待；封包上下文用 `g_dispatchCs` 串行化，避免多连接并发/跨线程 E 事件导致闪退 | `fnetest` 58/301、`fnesim`（代理 worker 线程+UI 派发）、`worktest` PASS | 已安装 build 246 |
 | 2026-12-14 | build 245 | **修复 IE/Flash 下 WSASend 异步崩溃**：overlapped `WSASend` 的临时替换缓冲会在返回后释放，完成回调访问已释放内存导致页面加载失败/闪退；现在异步发送保留原缓冲，不对 overlapped 发送做替换 | `fnetest` 58/301、`fnesim`、`worktest` PASS | 已安装 build 245 |

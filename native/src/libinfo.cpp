@@ -263,6 +263,10 @@ extern "C" void __cdecl Cmd_BinReplaceBatch(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SplitConfigBytes(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WriteFileBytes(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_NowTimestamp(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TimestampToTime(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_TimeToTimestamp(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_BaseConvert(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_RegexReplace(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastError(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_LastMatchCount(PMDATA_INF, INT, PMDATA_INF);
@@ -1828,6 +1832,22 @@ static ARG_INFO s_timestampArg[] =
     // 默认 10 位（秒）：旧工程/不填参数时也返回秒级时间戳；要毫秒显式写 13。
     { _WT("位数"), _WT("10=秒（默认），13=毫秒；不填按 10 处理"), 0, 0, SDT_INT, 10, AS_HAS_DEFAULT_VALUE },
 };
+static ARG_INFO s_timestampToTimeArgs[] =
+{
+    { _WT("时间戳"), _WT("Unix 时间戳：10 位秒或 13 位毫秒"), 0, 0, SDT_INT64, 0, 0 },
+    { _WT("格式"), _WT("时间格式，空=yyyy-MM-dd HH:mm:ss；支持 yyyy/MM/dd HH:mm:ss.SSS"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+};
+static ARG_INFO s_timeToTimestampArgs[] =
+{
+    { _WT("时间"), _WT("时间文本，如 2026-12-14 21:30:00 或 2026-12-14"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("位数"), _WT("10=秒（默认），13=毫秒；不填按 10 处理"), 0, 0, SDT_INT, 10, AS_HAS_DEFAULT_VALUE },
+};
+static ARG_INFO s_baseConvertArgs[] =
+{
+    { _WT("值"), _WT("要转换的文本，如 FF、11111111、-10"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("源进制"), _WT("2-36，默认 10"), 0, 0, SDT_INT, 10, AS_HAS_DEFAULT_VALUE },
+    { _WT("目标进制"), _WT("2-36，默认 16"), 0, 0, SDT_INT, 16, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_colorArg[] =
 {
     { _WT("颜色"), _WT("COLORREF 整数（可用 十六到十 或系统颜色值）"), 0, 0, SDT_INT, 0, 0 },
@@ -2358,6 +2378,10 @@ static CMD_INFO s_cmds[] =
     { _WT("取封包字节"), _WT("PacketGetBytes"), _WT("取当前事件封包的原始字节集（未改写前的原包），用于日志/字节匹配；仅事件内有效。"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WebSocket规则"), _WT("WebSocketRule"), _WT("添加文本帧替换规则：方向|查找|替换；方向=发送/接收/全部，也可写 0/1/2。例：WebSocket规则(\"发送|ABC|XYZ\")。自动启用 WebSocket抓包；只处理字符串帧。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空WebSocket规则"), _WT("WebSocketClear"), _WT("清空 WPF网页 的全部 WebSocket 文本帧替换规则；当前页面立即生效，已注入的抓包包装保留。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("WPF_取时间戳"), _WT("NowTimestamp"), _WT("返回当前 Unix 时间戳，默认 10 位秒（1700000000）；参数填 13 返回 13 位毫秒。例：WPF_取时间戳()、WPF_取时间戳(13)。"), 3, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 1, s_timestampArg },
+    { _WT("WPF_时间戳转时间"), _WT("TimestampToTime"), _WT("Unix 时间戳转本地时间文本；10 位秒/13 位毫秒均可，格式默认 yyyy-MM-dd HH:mm:ss。例：WPF_时间戳转时间 (WPF_取时间戳(), “yyyy-MM-dd HH:mm:ss”)。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_timestampToTimeArgs },
+    { _WT("WPF_时间转时间戳"), _WT("TimeToTimestamp"), _WT("本地时间文本转 Unix 时间戳；支持 2026-12-14 21:30:00、2026/12/14、ISO 等，默认返回 10 位秒，位数填 13 返回毫秒。解析失败返回 0。"), 3, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 2, s_timeToTimestampArgs },
+    { _WT("WPF_进制转换"), _WT("BaseConvert"), _WT("任意 2-36 进制文本互转，返回大写文本。例：WPF_进制转换(\"FF\", 16, 10) → 255；WPF_进制转换(\"11111111\", 2, 16) → FF；支持负数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_baseConvertArgs },
 
 };
 
@@ -2666,6 +2690,10 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_PacketGetBytes,
     Cmd_WebSocketRule,
     Cmd_WebSocketClear,
+    Cmd_NowTimestamp,
+    Cmd_TimestampToTime,
+    Cmd_TimeToTimestamp,
+    Cmd_BaseConvert,
 };
 
 static const char* const s_cmdNames[] =
@@ -2973,6 +3001,10 @@ static const char* const s_cmdNames[] =
     "Cmd_PacketGetBytes",
     "Cmd_WebSocketRule",
     "Cmd_WebSocketClear",
+    "Cmd_NowTimestamp",
+    "Cmd_TimestampToTime",
+    "Cmd_TimeToTimestamp",
+    "Cmd_BaseConvert",
 };
 static_assert(sizeof(s_cmdFuncs) / sizeof(s_cmdFuncs[0]) == sizeof(s_cmds) / sizeof(s_cmds[0]),
               "s_cmdFuncs must align with s_cmds");
