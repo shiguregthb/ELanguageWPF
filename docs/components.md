@@ -1551,7 +1551,7 @@ WebView2 浏览器；F12 DevTools、Network 抓包、Fetch 拦截/改包/重定�
 
 依赖：`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.Wpf.dll`、x86 `WebView2Loader.dll`（build 已随库安装）。
 宿主：`WPF窗口.透明窗口` 保持默认「真」即可（分层/非分层窗口都能加载）；网页是原生子窗口（HwndHost），
-圆角靠 `SetWindowRgn` 裁宿主 HWND，边缘无抗锯齿。初始化失败时网页区域会显示失败原因并触发「错误」事件。
+build 244 起使用 `WebView2CompositionControl`，圆角由 WPF `Clip` 抗锯齿裁剪（不再是 `SetWindowRgn` 硬切角）。初始化失败时网页区域会显示失败原因并触发「错误」事件。
 
 ### 运行期增删改重定向（build 197 起）
 

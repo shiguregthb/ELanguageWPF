@@ -18,27 +18,13 @@ namespace ELanguageWPF
     // E04 WebView2：F12、Network 抓包、Fetch 拦截/改包/重定向、圆角裁剪。
     internal static class Web
     {
-        [StructLayout(LayoutKind.Sequential)]
-        private struct WRECT { public int Left, Top, Right, Bottom; }
-
-        [DllImport("gdi32.dll")]
-        private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int w, int h);
-        [DllImport("user32.dll")]
-        private static extern bool SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
-        [DllImport("user32.dll")]
-        private static extern bool GetClientRect(IntPtr hwnd, out WRECT rect);
-        [DllImport("user32.dll")]
-        private static extern uint GetDpiForWindow(IntPtr hwnd);
-        [DllImport("gdi32.dll")]
-        private static extern bool DeleteObject(IntPtr obj);
-
         internal static FrameworkElement Build(Ui.Comp c)
         {
             Border root = new Border();
             root.Background = new SolidColorBrush(Color.FromRgb(255, 255, 255));
             root.ClipToBounds = true;
 
-            WebView2 view = new WebView2();
+            WebView2CompositionControl view = new WebView2CompositionControl();
             c.WebView = view;
             c.WebLog = new List<string>();
             c.WebReceivers = new List<object>();
@@ -192,11 +178,11 @@ namespace ELanguageWPF
             return root;
         }
 
-        // WebView2 是原生子窗口（HwndHost），WPF 的 Clip/圆角管不到它；
-        // 只能给它的宿主 HWND 设置窗口区域来裁出圆角。
+        // WPF网页使用 WebView2CompositionControl（不再是原生 HwndHost 子窗口），
+        // 因此可以直接用 WPF 的圆角 Clip 裁剪，边缘由 WPF 抗锯齿，不再出现窗口区域硬切角。
         internal static void ApplyRadius(Ui.Comp c)
         {
-            if (c == null || c.WebView == null || !c.WebReady)
+            if (c == null || c.WebView == null)
                 return;
             try
             {
@@ -207,58 +193,19 @@ namespace ELanguageWPF
 
         private static void ApplyRadiusCore(Ui.Comp c)
         {
-            IntPtr host = HostHandle(c.WebView);
-            if (host == IntPtr.Zero)
+            double w = c.WebView.ActualWidth;
+            double h = c.WebView.ActualHeight;
+            if (w <= 1 || h <= 1)
                 return;
 
-            WRECT rc;
-            if (!GetClientRect(host, out rc))
-                return;
-            int w = rc.Right - rc.Left;
-            int h = rc.Bottom - rc.Top;
-            if (w <= 0 || h <= 0)
-                return;
-
-            uint dpi = 96;
-            try { dpi = GetDpiForWindow(host); } catch { }
-            double scale = dpi > 0 ? dpi / 96.0 : 1.0;
-            int radius = (int)Math.Round(Math.Max(0, c.Prop.WebRadius) * scale);
-            int limit = Math.Min(w, h) / 2;
-            if (radius > limit)
-                radius = limit;
-
-            if (c.WebRgnW == w && c.WebRgnH == h && c.WebRgnR == radius)
-                return;
-            c.WebRgnW = w;
-            c.WebRgnH = h;
-            c.WebRgnR = radius;
-
+            double radius = Math.Max(0, c.Prop.WebRadius) / (c.Scale > 0 ? c.Scale : 1.0);
             if (radius <= 0)
             {
-                SetWindowRgn(host, IntPtr.Zero, true);
+                c.WebView.Clip = null;
                 return;
             }
-            IntPtr rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
-            if (rgn == IntPtr.Zero)
-                return;
-            if (!SetWindowRgn(host, rgn, true))
-                DeleteObject(rgn);   // 失败时系统没接管这个区域，必须自己释放
-        }
-
-        // HwndHost 的句柄：WPF 的 IWin32Window 显式实现最稳，取不到再反射 protected Handle。
-        private static IntPtr HostHandle(WebView2 view)
-        {
-            try { return ((IWin32Window)view).Handle; }
-            catch { }
-            try
-            {
-                System.Reflection.PropertyInfo pi = typeof(HwndHost).GetProperty("Handle",
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                if (pi != null)
-                    return (IntPtr)pi.GetValue(view, null);
-            }
-            catch { }
-            return IntPtr.Zero;
+            radius = Math.Min(radius, Math.Min(w, h) / 2.0);
+            c.WebView.Clip = new RectangleGeometry(new Rect(0, 0, w, h), radius, radius);
         }
 
         private static void ShowError(Border root, string detail)

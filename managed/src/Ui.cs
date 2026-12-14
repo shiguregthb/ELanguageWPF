@@ -158,7 +158,7 @@ namespace ELanguageWPF
             public bool MediaSuppressSlider;
 
             // E04 网页浏览
-            public Microsoft.Web.WebView2.Wpf.WebView2 WebView;
+            public Microsoft.Web.WebView2.Wpf.WebView2CompositionControl WebView;
             public System.Collections.Generic.List<string> WebLog;
             public bool WebReady;
             public bool WebIntercept;

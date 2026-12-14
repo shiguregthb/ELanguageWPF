@@ -2436,7 +2436,7 @@ int main(int argc, char** argv)
                        menuMode ? "demo-menu.bmp" : "demo-wpf.bmp";
     lstrcatA(path, file);
     if (mediaMode) Pump(1800);   // 等 WPF 窗口/首帧就绪
-    if (webMode) Pump(4500);     // 等 WebView2 初始化/导航
+    if (webMode) Pump(12000);     // 等 WebView2 初始化/导航
     if (SaveWindowBmp(host, path))
         printf("screenshot: %s\n", path);
     else
