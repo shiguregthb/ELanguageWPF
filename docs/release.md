@@ -2,9 +2,9 @@
 
 ## 当前版本
 
-- 构建：**build 248**
-- 类型 / 命令：**58 / 307**
-- Git 标签：`v1.0.0-build248`
+- 构建：**build 249**
+- 类型 / 命令：**58 / 308**
+- Git 标签：`v1.0.0-build249`
 
 ## 发布文件
 
@@ -16,7 +16,7 @@ release\SHA256.txt
 SHA256：
 
 ```text
-FF49F46D741654DE09CEA7DD96E79496216C488D255EB0CB39F049F9FB87EDAA
+3C8FDB83CF6FB5BC3177A2494115D2274B769A17C66D314BCD020D6427FAEDC0
 ```
 
 > `release/` 是本地发布产物目录，默认不提交到 git；需要上传到 GitHub Releases 或网盘时直接取这个 zip。

@@ -145,6 +145,44 @@ int main(int argc, char** argv)
     if (!hw) { Fail("window create"); return 1; }
     Pump(2500);
 
+    // 可选：验证 WPF_网页访问Ex 的方法/请求体/Cookie/UA；只有设置环境变量才跑。
+    char fetchUrl[1024] = { 0 };
+    GetEnvironmentVariableA("ELWP_WEBTEST_URL", fetchUrl, sizeof(fetchUrl));
+    if (fetchUrl[0] != 0)
+    {
+        int cmdFetch = FindCmd(li, "WebFetchEx");
+        if (cmdFetch < 0) Fail("WebFetchEx lookup");
+        else
+        {
+            MDATA_INF fa[7];
+            MDATA_INF fr;
+            ZeroMemory(fa, sizeof(fa));
+            ZeroMemory(&fr, sizeof(fr));
+            fa[0].m_pText = fetchUrl;
+            fa[1].m_pText = (LPTSTR)"POST";
+            fa[2].m_pText = (LPTSTR)"X-Test: yes\r\nContent-Type: application/json";
+            fa[3].m_pText = (LPTSTR)"{\"a\":1}";
+            fa[4].m_pText = (LPTSTR)"sid=abc";
+            fa[5].m_pText = (LPTSTR)"MyUA/1.0";
+            fa[6].m_int = 5000;
+            li->m_pCmdsFunc[cmdFetch](&fr, 7, fa);
+            if (!fr.m_pBin)
+                Fail("WebFetchEx response");
+            else
+            {
+                int n2 = BinSize(fr.m_pBin);
+                char* txt = (char*)malloc(n2 + 1);
+                if (txt)
+                {
+                    memcpy(txt, BinData(fr.m_pBin), n2);
+                    txt[n2] = 0;
+                    printf("  webfetch response: %s\n", txt);
+                    free(txt);
+                }
+            }
+        }
+    }
+
     // ---- zlib 往返 ----
     const int n = mb * 1024 * 1024;
     printf("  zlib: building %d MB input\n", mb);

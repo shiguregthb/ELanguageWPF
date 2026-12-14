@@ -263,6 +263,7 @@ extern "C" void __cdecl Cmd_BinReplaceBatch(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SplitConfig(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_SplitConfigBytes(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WriteFileBytes(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_WebFetchEx(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_NowTimestamp(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TimestampToTime(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_TimeToTimestamp(PMDATA_INF, INT, PMDATA_INF);
@@ -1921,6 +1922,16 @@ static ARG_INFO s_webFetchArgs[] =
     { _WT("附加头"), _WT("一行一个 Name: Value，可空"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
     { _WT("超时"), _WT("毫秒；0=默认 30000"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
 };
+static ARG_INFO s_webFetchExArgs[] =
+{
+    { _WT("网址"), _WT("要访问的 URL"), 0, 0, SDT_TEXT, 0, 0 },
+    { _WT("方法"), _WT("GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS；空=GET"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("附加头"), _WT("一行一个 Name: Value，可空；支持 Content-Type、Cookie、User-Agent"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("请求体"), _WT("POST/PUT 等方法的请求体文本（UTF-8 发送），可空"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("Cookie"), _WT("Cookie 字符串，如 a=1; b=2；空=不设置"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("UserAgent"), _WT("User-Agent；空=自动补全 Chrome UA"), 0, 0, SDT_TEXT, 0, AS_HAS_DEFAULT_VALUE | AS_DEFAULT_VALUE_IS_EMPTY },
+    { _WT("超时"), _WT("毫秒；0=默认 30000"), 0, 0, SDT_INT, 0, AS_HAS_DEFAULT_VALUE },
+};
 static ARG_INFO s_binIntArgs[] =
 {
     { _WT("数据"), _WT("字节集"), 0, 0, SDT_BIN, 0, 0 },
@@ -2382,6 +2393,7 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF_时间戳转时间"), _WT("TimestampToTime"), _WT("Unix 时间戳转本地时间文本；10 位秒/13 位毫秒均可，格式默认 yyyy-MM-dd HH:mm:ss。例：WPF_时间戳转时间 (WPF_取时间戳(), “yyyy-MM-dd HH:mm:ss”)。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_timestampToTimeArgs },
     { _WT("WPF_时间转时间戳"), _WT("TimeToTimestamp"), _WT("本地时间文本转 Unix 时间戳；支持 2026-12-14 21:30:00、2026/12/14、ISO 等，默认返回 10 位秒，位数填 13 返回毫秒。解析失败返回 0。"), 3, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 2, s_timeToTimestampArgs },
     { _WT("WPF_进制转换"), _WT("BaseConvert"), _WT("任意 2-36 进制文本互转，返回大写文本。例：WPF_进制转换(\"FF\", 16, 10) → 255；WPF_进制转换(\"11111111\", 2, 16) → FF；支持负数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_baseConvertArgs },
+    { _WT("WPF_网页访问Ex"), _WT("WebFetchEx"), _WT("完整 HTTP 请求：可指定方法、请求体、Cookie、UserAgent。返回原始字节集；状态码/错误用 WPF_取网页状态/WPF_取网页错误。默认自动补 Chrome UA、Accept、Accept-Language，自动跟随跳转/解压 gzip。例：WPF_网页访问Ex (\"https://httpbin.org/post\", \"POST\", \"Content-Type: application/json\", \"{\"\"a\"\":1}\", \"sid=123\", \"MyUA/1.0\", 30000)。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 7, s_webFetchExArgs },
 
 };
 
@@ -2694,6 +2706,7 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TimestampToTime,
     Cmd_TimeToTimestamp,
     Cmd_BaseConvert,
+    Cmd_WebFetchEx,
 };
 
 static const char* const s_cmdNames[] =
@@ -3005,6 +3018,7 @@ static const char* const s_cmdNames[] =
     "Cmd_TimestampToTime",
     "Cmd_TimeToTimestamp",
     "Cmd_BaseConvert",
+    "Cmd_WebFetchEx",
 };
 static_assert(sizeof(s_cmdFuncs) / sizeof(s_cmdFuncs[0]) == sizeof(s_cmds) / sizeof(s_cmds[0]),
               "s_cmdFuncs must align with s_cmds");

@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 62
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        248
+#define ELWP_BUILD        249
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -1110,6 +1110,12 @@ struct BinWorkRequest
     UINT_PTR  done;         // 手工重置事件，托管处理完 SetEvent
     INT       timeoutMs;    // HTTP 超时（毫秒），0=默认 30000
     INT       regexFlags;   // 正则选项：1=忽略大小写 2=多行 4=单行 8=忽略空白
+    UINT_PTR  methodPtr;    // HTTP 方法
+    INT       methodSize;
+    UINT_PTR  cookiePtr;    // Cookie 字符串
+    INT       cookieSize;
+    UINT_PTR  uaPtr;        // User-Agent
+    INT       uaSize;
     char      error[512];   // UTF-8 错误信息
 };
 #pragma pack(pop)

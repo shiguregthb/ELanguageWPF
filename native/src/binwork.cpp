@@ -1141,12 +1141,10 @@ static void SetHttpErrorUtf8(const char* utf8)
     WideCharToMultiByte(936, 0, w, -1, g_lastHttpError, sizeof(g_lastHttpError), NULL, NULL);
 }
 
-extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF pRet, INT n, PMDATA_INF a)
+static void DoWebFetch(PMDATA_INF pRet, const char* url, const char* method,
+                       const char* headers, const char* body, const char* cookie,
+                       const char* ua, INT timeout)
 {
-    const char* url = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
-    const char* headers = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
-    INT timeout = (n > 2 && a[2].m_int > 0) ? a[2].m_int : 0;
-
     g_lastHttpStatus = 0;
     g_lastHttpError[0] = 0;
 
@@ -1165,6 +1163,14 @@ extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF pRet, INT n, PMDATA_INF a)
     req.inSize = (INT)strlen(url);
     req.patPtr = (UINT_PTR)headers;
     req.patSize = (INT)strlen(headers);
+    req.repPtr = (UINT_PTR)body;
+    req.repSize = (INT)strlen(body);
+    req.methodPtr = (UINT_PTR)method;
+    req.methodSize = (INT)strlen(method);
+    req.cookiePtr = (UINT_PTR)cookie;
+    req.cookieSize = (INT)strlen(cookie);
+    req.uaPtr = (UINT_PTR)ua;
+    req.uaSize = (INT)strlen(ua);
     req.timeoutMs = timeout;
 
     if (!BridgeWork(&req))
@@ -1191,6 +1197,26 @@ extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF pRet, INT n, PMDATA_INF a)
     if (req.outPtr != 0)
         LocalFree((HLOCAL)req.outPtr);
     req.outPtr = 0;
+}
+
+extern "C" void __cdecl Cmd_WebFetch(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* url = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
+    const char* headers = (n > 1 && a[1].m_pText != NULL) ? a[1].m_pText : "";
+    INT timeout = (n > 2 && a[2].m_int > 0) ? a[2].m_int : 0;
+    DoWebFetch(pRet, url, "GET", headers, "", "", "", timeout);
+}
+
+extern "C" void __cdecl Cmd_WebFetchEx(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    const char* url = (n > 0 && a[0].m_pText != NULL) ? a[0].m_pText : NULL;
+    const char* method = (n > 1 && a[1].m_pText != NULL && a[1].m_pText[0]) ? a[1].m_pText : "GET";
+    const char* headers = (n > 2 && a[2].m_pText != NULL) ? a[2].m_pText : "";
+    const char* body = (n > 3 && a[3].m_pText != NULL) ? a[3].m_pText : "";
+    const char* cookie = (n > 4 && a[4].m_pText != NULL) ? a[4].m_pText : "";
+    const char* ua = (n > 5 && a[5].m_pText != NULL) ? a[5].m_pText : "";
+    INT timeout = (n > 6 && a[6].m_int > 0) ? a[6].m_int : 0;
+    DoWebFetch(pRet, url, method, headers, body, cookie, ua, timeout);
 }
 
 extern "C" void __cdecl Cmd_WebStatus(PMDATA_INF pRet, INT n, PMDATA_INF a)

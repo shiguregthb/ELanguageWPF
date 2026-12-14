@@ -32,6 +32,12 @@ namespace ELanguageWPF
             public IntPtr Done;
             public int TimeoutMs;
             public int RegexFlags;
+            public IntPtr MethodPtr;
+            public int MethodSize;
+            public IntPtr CookiePtr;
+            public int CookieSize;
+            public IntPtr UaPtr;
+            public int UaSize;
             [MarshalAs(UnmanagedType.ByValArray, SizeConst = 512)]
             public byte[] Error;
         }
@@ -155,8 +161,12 @@ namespace ELanguageWPF
                 Encoding enc = Encoding.GetEncoding(req.Utf8 != 0 ? 65001 : 936);
                 string url = DecodeText(enc, req.InPtr, req.InSize);
                 string headers = DecodeText(enc, req.PatPtr, req.PatSize);
+                string method = DecodeText(enc, req.MethodPtr, req.MethodSize);
+                string body = DecodeText(enc, req.RepPtr, req.RepSize);
+                string cookie = DecodeText(enc, req.CookiePtr, req.CookieSize);
+                string ua = DecodeText(enc, req.UaPtr, req.UaSize);
                 int status = 0;
-                output = HttpGet(url, headers, req.TimeoutMs, out status);
+                output = HttpRequest(url, method, headers, body, cookie, ua, req.TimeoutMs, out status);
                 count = status;
                 break;
             }
@@ -361,20 +371,28 @@ namespace ELanguageWPF
             return sb.ToString();
         }
 
-        private static byte[] HttpGet(string url, string headers, int timeoutMs, out int status)
+        private static byte[] HttpRequest(string url, string method, string headers, string body,
+                                          string cookie, string userAgent, int timeoutMs, out int status)
         {
             status = 0;
             if (string.IsNullOrEmpty(url))
                 throw new InvalidOperationException("网址为空");
             if (timeoutMs <= 0)
                 timeoutMs = 30000;
+            if (string.IsNullOrEmpty(method))
+                method = "GET";
+            method = method.Trim().ToUpperInvariant();
+            if (method.Length == 0 || method.IndexOf(' ') >= 0)
+                throw new InvalidOperationException("方法无效");
 
             try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; }
             catch { }
 
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-            req.Method = "GET";
-            req.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+            req.Method = method;
+            req.UserAgent = string.IsNullOrEmpty(userAgent)
+                ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                : userAgent;
             req.Accept = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8";
             req.Headers["Accept-Language"] = "zh-CN,zh;q=0.9,en;q=0.8";
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
@@ -382,6 +400,10 @@ namespace ELanguageWPF
             req.KeepAlive = true;
             req.Timeout = timeoutMs;
             req.ReadWriteTimeout = timeoutMs;
+
+            byte[] bodyBytes = string.IsNullOrEmpty(body) ? null : Encoding.UTF8.GetBytes(body);
+            string contentType = null;
+            string cookieHeader = null;
 
             if (!string.IsNullOrEmpty(headers))
             {
@@ -398,12 +420,46 @@ namespace ELanguageWPF
                     if (name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)) { req.UserAgent = value; continue; }
                     if (name.Equals("Accept", StringComparison.OrdinalIgnoreCase)) { req.Accept = value; continue; }
                     if (name.Equals("Referer", StringComparison.OrdinalIgnoreCase)) { req.Referer = value; continue; }
+                    if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) { contentType = value; continue; }
+                    if (name.Equals("Cookie", StringComparison.OrdinalIgnoreCase)) { cookieHeader = value; continue; }
                     if (name.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
                         name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-                        name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                        name.Equals("Connection", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase))
                         continue;
                     try { req.Headers[name] = value; } catch { }
                 }
+            }
+
+            // Cookie 参数优先于请求头里的 Cookie；两者都走 CookieContainer，
+            // 这样 302 跳转时也能继续带上。
+            if (!string.IsNullOrEmpty(cookie))
+                cookieHeader = cookie;
+            if (!string.IsNullOrEmpty(cookieHeader))
+            {
+                if (cookieHeader.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase))
+                    cookieHeader = cookieHeader.Substring(7).Trim();
+                try
+                {
+                    req.CookieContainer = new CookieContainer();
+                    req.CookieContainer.SetCookies(new Uri(url), cookieHeader);
+                }
+                catch { }
+            }
+
+            if (bodyBytes != null)
+            {
+                req.ContentLength = bodyBytes.Length;
+                if (string.IsNullOrEmpty(contentType))
+                    contentType = "application/x-www-form-urlencoded; charset=UTF-8";
+            }
+            if (!string.IsNullOrEmpty(contentType))
+                req.ContentType = contentType;
+
+            if (bodyBytes != null)
+            {
+                using (Stream rs = req.GetRequestStream())
+                    rs.Write(bodyBytes, 0, bodyBytes.Length);
             }
 
             try

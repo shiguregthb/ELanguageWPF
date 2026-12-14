@@ -2187,7 +2187,8 @@ WPF：`Border` + 双栏 `Grid`，右侧文本前置竖线；原生回退用 GDI 
 | `WPF_正则替换` | 文本, 模式, 替换, 选项 | 文本 | .NET 正则；替换支持 `$0`/`$1`/`${name}`；选项 i/m/s/x 可组合；按当前编码模式自动解码/回写；匹配数用 `WPF_取正则匹配数` |
 | `WPF_取压缩错误` | — | 文本 | 上一次失败的原因（成功时为空；GBK/UTF-8 两种来源都能正确显示） |
 | `WPF_正则提取` | 文本, 模式, 分组, 选项 | 文本 | 提取所有匹配，每处一行（CRLF）；分组 空=整段、数字=第N组、文本=命名组 |
-| `WPF_网页访问` | 网址, 附加头, 超时 | 字节集 | 模拟浏览器 GET（Chrome UA / Accept-Language / gzip / 跟随跳转），返回**原始字节集**；4xx/5xx 也返回错误页 |
+| `WPF_网页访问` | 网址, 附加头, 超时 | 字节集 | 兼容版 GET（Chrome UA / Accept-Language / gzip / 跟随跳转），返回**原始字节集**；4xx/5xx 也返回错误页 |
+| `WPF_网页访问Ex` | 网址, 方法, 附加头, 请求体, Cookie, UserAgent, 超时 | 字节集 | 完整 HTTP：GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS；请求体 UTF-8；可传 Cookie 和 UA；空 UA 自动补 Chrome UA；空方法=GET |
 | `WPF_取网页状态` | — | 整数 | 最近一次 `WPF_网页访问` 的 HTTP 状态码 |
 | `WPF_取网页错误` | — | 文本 | 最近一次 `WPF_网页访问` 的传输错误（取不到页面时看这里） |
 | `WPF_取数据头` | 字节集, 字节数 | 文本 | 前 N 字节十六进制 + 总长度，用来判断资源真实格式 |
@@ -2202,6 +2203,11 @@ WPF：`Border` + 双栏 `Grid`，右侧文本前置竖线；原生回退用 GDI 
 .局部变量 结果, 文本型
 结果 ＝ WPF_正则替换 (大文本, “<(\w+)>”, “[$1]”)
 调试输出 (WPF_取正则匹配数 (), WPF_取压缩错误 ())
+
+' POST JSON + Cookie + 自定义 UA
+.局部变量 响应, 字节集
+响应 ＝ WPF_网页访问Ex (“https://httpbin.org/post”, “POST”, “Content-Type: application/x-www-form-urlencoded”, “a=1”, “sid=123”, “MyUA/1.0”, 30000)
+调试输出 (WPF_取网页状态 (), WPF_取网页错误 ())
 ```
 
 字节集批量替换示例（UTF-8 配置/路径，不经过文本，不会乱码）：
