@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 62
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        246
+#define ELWP_BUILD        247
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -973,6 +973,7 @@ void   RefreshNativeListChild(CUnit* u);
 // 事件
 
 void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const char* gbkText);
+void FireEventBin(CUnit* u, INT eventIndex, INT argCount, const INT* args, const BYTE* data, INT size);
 
 // ---------------------------------------------------------------------------
 // 托管桥
@@ -990,7 +991,8 @@ struct PacketEventPacket
     INT    eventIndex;
     INT    argCount;
     INT    args[2];
-    char*  text;
+    const BYTE* data;
+    INT    size;
     HANDLE done;
 };
 

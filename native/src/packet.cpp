@@ -64,54 +64,44 @@ static void EnsureDispatchLock()
 // 封包 Hook 在 IE/Flash/代理的网络线程上运行，但 E 组件事件必须在组件窗口
 // 所在的 UI 线程上派发。直接 FireEvent 会让 E 事件处理在任意线程执行，
 // 页面加载期间容易崩溃；这里 PostMessage 到组件窗口并等待处理完成。
-static void FirePacketOnUi(CUnit* u, INT eventIndex, INT argCount, const INT* args, char* hex)
+static void FirePacketOnUi(CUnit* u, INT eventIndex, INT argCount, const INT* args,
+                           const BYTE* data, INT size)
 {
-    if (u == NULL || hex == NULL)
-    {
-        free(hex);
+    if (u == NULL || u->hwnd == NULL)
         return;
-    }
-    if (u->hwnd == NULL)
-    {
-        free(hex);
-        return;
-    }
     DWORD uiThread = GetWindowThreadProcessId(u->hwnd, NULL);
     if (uiThread == GetCurrentThreadId())
     {
-        FireEvent(u, eventIndex, argCount, args, hex);
-        free(hex);
+        FireEventBin(u, eventIndex, argCount, args, data, size);
         return;
     }
 
     PacketEventPacket* req = (PacketEventPacket*)calloc(1, sizeof(PacketEventPacket));
-    if (req == NULL) { free(hex); return; }
+    if (req == NULL) return;
     req->unit = u;
     req->eventIndex = eventIndex;
     req->argCount = argCount;
     for (INT i = 0; i < argCount && i < 2; i++) req->args[i] = args ? args[i] : 0;
-    req->text = hex;
+    req->data = data;
+    req->size = size;
     req->done = CreateEventA(NULL, FALSE, FALSE, NULL);
     if (req->done == NULL)
     {
         free(req);
-        free(hex);
         return;
     }
     if (!PostMessageA(u->hwnd, ELWP_MSG_PACKET_EVENT, 0, (LPARAM)req))
     {
         CloseHandle(req->done);
         free(req);
-        free(hex);
         return;
     }
-    // 给 UI 线程一个有限时间；超时不能释放 req/text（消息可能已排队），
+    // 给 UI 线程一个有限时间；超时不能释放 req（消息可能已排队），
     // 优先避免 use-after-free，宁可泄漏极小请求。
     if (WaitForSingleObject(req->done, 5000) == WAIT_OBJECT_0)
     {
         CloseHandle(req->done);
         free(req);
-        free(hex);
     }
 }
 
@@ -209,9 +199,6 @@ static BOOL Capture(INT kind, SOCKET s, const BYTE* data, INT size,
         if (u->prop.packetEnabled == 0) continue;
         if (u->prop.packetPort != 0 && (WORD)u->prop.packetPort != port) continue;
 
-        char* hex = ToHex(data, size);
-        if (hex == NULL) return FALSE;
-
         Lock();
         g_pktActive = TRUE;
         g_pktFormId = u->formId;
@@ -226,7 +213,7 @@ static BOOL Capture(INT kind, SOCKET s, const BYTE* data, INT size,
         INT args[2];
         args[0] = (INT)port;
         args[1] = size;
-        FirePacketOnUi(u, 0, 2, args, hex);
+        FirePacketOnUi(u, 0, 2, args, data, size);
 
         Lock();
         *repl = g_pktRepl;
@@ -563,9 +550,6 @@ BOOL PacketProxyCapture(CUnit* u, INT eventIndex, const BYTE* data, INT size,
     if (u == NULL || data == NULL || size <= 0) return FALSE;
     DispatchGuard dispatchGuard;
 
-    char* hex = ToHex(data, size);
-    if (hex == NULL) return FALSE;
-
     Lock();
     g_pktActive = TRUE;
     g_pktFormId = u->formId;
@@ -580,7 +564,7 @@ BOOL PacketProxyCapture(CUnit* u, INT eventIndex, const BYTE* data, INT size,
     INT args[2];
     args[0] = 0;
     args[1] = size;
-    FirePacketOnUi(u, eventIndex, 2, args, hex);
+    FirePacketOnUi(u, eventIndex, 2, args, data, size);
 
     Lock();
     *repl = g_pktRepl;
@@ -667,4 +651,67 @@ extern "C" void __cdecl Cmd_PacketGet(PMDATA_INF pRet, INT n, PMDATA_INF a)
         pRet->m_pText = CloneGbkText(hex);
         free(hex);
     }
+}
+
+static BYTE* MakePacketBin(const BYTE* data, INT size)
+{
+    if (size < 0) size = 0;
+    BYTE* p = (BYTE*)SysAlloc(sizeof(INT) * 2 + (size_t)size);
+    if (p == NULL) return NULL;
+    *(INT*)p = 1;
+    *(INT*)(p + sizeof(INT)) = size;
+    if (size > 0 && data != NULL)
+        memcpy(p + sizeof(INT) * 2, data, (size_t)size);
+    return p;
+}
+
+extern "C" void __cdecl Cmd_PacketRewriteBytes(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    pRet->m_dtDataType = SDT_BOOL;
+    pRet->m_bool = FALSE;
+    if (n < 2 || a == NULL || a[1].m_pBin == NULL) return;
+    const BYTE* hdr = a[1].m_pBin;
+    INT size = *(const INT*)(hdr + sizeof(INT));
+    if (size < 0) return;
+    const BYTE* data = hdr + sizeof(INT) * 2;
+    Lock();
+    if (g_pktActive && MatchCurrent(a))
+    {
+        free(g_pktRepl);
+        g_pktRepl = NULL;
+        g_pktReplSize = 0;
+        if (size == 0)
+        {
+            g_pktRepl = (BYTE*)malloc(1);
+            if (g_pktRepl != NULL)
+            {
+                g_pktReplSize = 0;
+                g_pktDrop = FALSE;
+                pRet->m_bool = TRUE;
+            }
+        }
+        else
+        {
+            g_pktRepl = (BYTE*)malloc((size_t)size);
+            if (g_pktRepl != NULL)
+            {
+                memcpy(g_pktRepl, data, (size_t)size);
+                g_pktReplSize = size;
+                g_pktDrop = FALSE;
+                pRet->m_bool = TRUE;
+            }
+        }
+    }
+    Unlock();
+}
+
+extern "C" void __cdecl Cmd_PacketGetBytes(PMDATA_INF pRet, INT n, PMDATA_INF a)
+{
+    (void)n;
+    pRet->m_dtDataType = SDT_BIN;
+    pRet->m_pBin = NULL;
+    Lock();
+    if (g_pktActive && MatchCurrent(a) && g_pktData != NULL && g_pktSize > 0)
+        pRet->m_pBin = MakePacketBin(g_pktData, g_pktSize);
+    Unlock();
 }

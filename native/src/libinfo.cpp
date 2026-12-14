@@ -216,6 +216,8 @@ extern "C" void __cdecl Cmd_PacketRewrite(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PacketDrop(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PacketAllow(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_PacketGet(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PacketRewriteBytes(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_PacketGetBytes(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebSocketRule(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_WebSocketClear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_MediaHandle(PMDATA_INF, INT, PMDATA_INF);
@@ -1592,6 +1594,10 @@ static ARG_INFO s_packetHexArgs[] =
 {
     { _WT("十六进制"), _WT("新封包字节的十六进制文本，如 0A0B0C"), 0, 0, SDT_TEXT, 0, 0 },
 };
+static ARG_INFO s_packetBinArgs[] =
+{
+    { _WT("数据"), _WT("新封包的原始字节集"), 0, 0, SDT_BIN, 0, 0 },
+};
 static ARG_INFO s_flashReplaceAtArgs[] =
 {
     { _WT("URL"), _WT("资源 URL"), 0, 0, SDT_TEXT, 0, 0 },
@@ -1627,7 +1633,7 @@ static EVENT_ARG_INFO2 s_packetEventArgs[] =
 {
     { _WT("端口"), _WT("远端端口（取不到为 0）"), 0, SDT_INT },
     { _WT("长度"), _WT("封包字节数"), 0, SDT_INT },
-    { _WT("数据"), _WT("十六进制文本，如 0A0B0C"), 0, SDT_TEXT },
+    { _WT("数据"), _WT("原始封包字节集（按字节比较/改写）"), 0, SDT_BIN },
 };
 static EVENT_INFO2 s_recvEvents[] =
 {
@@ -2348,6 +2354,8 @@ static CMD_INFO s_cmds[] =
     { _WT("丢弃封包"), _WT("PacketDrop"), _WT("在封包事件内丢弃当前封包：send/WSASend 假装发送成功，recv/WSARecv 返回断线。例：如果真(数据=\"...\") 丢弃封包()。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("放行封包"), _WT("PacketAllow"), _WT("在封包事件内取消当前封包的改写/丢弃，按原字节放行；用于同一事件里先判断再反悔。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("取封包"), _WT("PacketGet"), _WT("取当前事件封包的十六进制文本（未改写前的原包），用于日志/匹配；仅事件内有效。"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 0, NULL },
+    { _WT("改写封包字节"), _WT("PacketRewriteBytes"), _WT("仅在 收到封包/发送封包 事件内有效。参数为原始字节集，直接按字节改写，避免文本/编码问题。例：改写封包字节(到字节集(\"QQQ\"))。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_packetBinArgs },
+    { _WT("取封包字节"), _WT("PacketGetBytes"), _WT("取当前事件封包的原始字节集（未改写前的原包），用于日志/字节匹配；仅事件内有效。"), -1, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 0, NULL },
     { _WT("WebSocket规则"), _WT("WebSocketRule"), _WT("添加文本帧替换规则：方向|查找|替换；方向=发送/接收/全部，也可写 0/1/2。例：WebSocket规则(\"发送|ABC|XYZ\")。自动启用 WebSocket抓包；只处理字符串帧。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("清空WebSocket规则"), _WT("WebSocketClear"), _WT("清空 WPF网页 的全部 WebSocket 文本帧替换规则；当前页面立即生效，已注入的抓包包装保留。"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 0, NULL },
 
@@ -2654,6 +2662,8 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_PacketDrop,
     Cmd_PacketAllow,
     Cmd_PacketGet,
+    Cmd_PacketRewriteBytes,
+    Cmd_PacketGetBytes,
     Cmd_WebSocketRule,
     Cmd_WebSocketClear,
 };
@@ -2959,6 +2969,8 @@ static const char* const s_cmdNames[] =
     "Cmd_PacketDrop",
     "Cmd_PacketAllow",
     "Cmd_PacketGet",
+    "Cmd_PacketRewriteBytes",
+    "Cmd_PacketGetBytes",
     "Cmd_WebSocketRule",
     "Cmd_WebSocketClear",
 };
@@ -2978,13 +2990,13 @@ static INT s_trayCmdIdx[] = { 189, 190, 191, 192, 193, 194, 195 };
 static INT s_toolbarCmdIdx[] = { 196, 197, 198 };
 static INT s_shapeCmdIdx[] = { 199, 200, 201, 202, 203 };
 static INT s_mediaCmdIdx[] = { 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217 };
-static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 299, 300 };
+static INT s_webCmdIdx[] = { 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 301, 302 };
 static INT s_drawCmdIdx[] = { 254, 255, 256, 257, 258, 259, 260, 261, 262 };
 static INT s_chartCmdIdx[] = { 263, 264, 265, 266, 267 };
 static INT s_animCmdIdx[] = { 268, 269, 270, 271, 272, 273 };
 static INT s_transCmdIdx[] = { 274, 275, 276, 277 };
 static INT s_flashCmdIdx[] = { 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294 };
-static INT s_packetCmdIdx[] = { 295, 296, 297, 298 };
+static INT s_packetCmdIdx[] = { 295, 296, 297, 298, 299, 300 };
 static INT s_gridCmdIdx[]   = { 4 };
 static INT s_stackCmdIdx[]  = { 5 };
 static INT s_dockCmdIdx[]   = { 6 };
@@ -3471,7 +3483,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF_Recv"), _WT("WpfRecv"), _WT("不可视封包接收：Hook 当前进程 recv，事件里可改写/丢弃封包"),
-        4, s_packetCmdIdx, LDT_WIN_UNIT, 1054,
+        6, s_packetCmdIdx, LDT_WIN_UNIT, 1054,
         1, s_recvEvents,
         16, s_packetProps,
         Interface_Recv,
@@ -3479,7 +3491,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF_Send"), _WT("WpfSend"), _WT("不可视封包发送：Hook 当前进程 send，事件里可改写/丢弃封包"),
-        4, s_packetCmdIdx, LDT_WIN_UNIT, 1055,
+        6, s_packetCmdIdx, LDT_WIN_UNIT, 1055,
         1, s_sendEvents,
         16, s_packetProps,
         Interface_Send,
@@ -3487,7 +3499,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF_Proxy"), _WT("WpfProxy"), _WT("不可视本地 TCP 代理：监听本机端口，转发到目标主机/端口，双向可改写封包"),
-        4, s_packetCmdIdx, LDT_WIN_UNIT, 1054,
+        6, s_packetCmdIdx, LDT_WIN_UNIT, 1054,
         2, s_proxyEvents,
         18, s_proxyProps,
         Interface_Proxy,

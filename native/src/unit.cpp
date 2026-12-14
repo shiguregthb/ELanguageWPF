@@ -5631,6 +5631,43 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const ch
     NotifySys(NRS_EVENT_NOTIFY2, (DWORD)(INT_PTR)&ev, 0);
 }
 
+void FireEventBin(CUnit* u, INT eventIndex, INT argCount, const INT* args,
+                  const BYTE* data, INT size)
+{
+    if (u == NULL || g_notifySys == NULL)
+        return;
+    if (argCount < 0) argCount = 0;
+    if (argCount > MAX_EVENT2_ARG_COUNT) argCount = MAX_EVENT2_ARG_COUNT;
+
+    Trace("event-bin form=%lu unit=%lu idx=%d args=%d size=%d",
+          u->formId, u->unitId, eventIndex, argCount, size);
+
+    EVENT_NOTIFY2 ev(u->formId, u->unitId, eventIndex);
+    INT n = 0;
+    for (; n < argCount; n++)
+    {
+        ev.m_arg[n].m_inf.m_int = args ? args[n] : 0;
+        ev.m_arg[n].m_inf.m_dtDataType = SDT_INT;
+        ev.m_arg[n].m_dwState = 0;
+    }
+    LPBYTE bin = NULL;
+    if (n < MAX_EVENT2_ARG_COUNT)
+    {
+        if (size < 0) size = 0;
+        bin = (LPBYTE)MakeBin((const char*)data, size);
+        ev.m_arg[n].m_inf.m_pBin = bin;
+        ev.m_arg[n].m_inf.m_dtDataType = SDT_BIN;
+        ev.m_arg[n].m_dwState = 0;
+        n++;
+    }
+    ev.m_nArgCount = n;
+    ev.m_blHasRetVal = FALSE;
+    ev.m_infRetData.m_dtDataType = _SDT_NULL;
+    NotifySys(NRS_EVENT_NOTIFY2, (DWORD)(INT_PTR)&ev, 0);
+    if (bin != NULL)
+        SysFree(bin);
+}
+
 void FireEventNumber(CUnit* u, INT eventIndex, DOUBLE value)
 {
     if (u == NULL || g_notifySys == NULL)
@@ -6510,7 +6547,7 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         PacketEventPacket* p = (PacketEventPacket*)lParam;
         if (p)
         {
-            FireEvent(p->unit, p->eventIndex, p->argCount, p->args, p->text);
+            FireEventBin(p->unit, p->eventIndex, p->argCount, p->args, p->data, p->size);
             if (p->done)
                 SetEvent(p->done);
         }

@@ -66,13 +66,22 @@ static INT WINAPI StubNotify(INT nMsg, DWORD p1, DWORD p2)
         g_lastArgs = ev->m_nArgCount;
         g_lastArg0 = ev->m_nArgCount > 0 ? ev->m_arg[0].m_inf.m_int : -1;
         g_lastText[0] = 0;
+        BOOL packetAbc = FALSE;
         for (int i = 0; i < ev->m_nArgCount && i < MAX_EVENT2_ARG_COUNT; i++)
         {
             if (ev->m_arg[i].m_inf.m_dtDataType == SDT_TEXT && ev->m_arg[i].m_inf.m_pText)
                 lstrcpynA(g_lastText, ev->m_arg[i].m_inf.m_pText, sizeof(g_lastText));
+            if (ev->m_arg[i].m_inf.m_dtDataType == SDT_BIN && ev->m_arg[i].m_inf.m_pBin)
+            {
+                const BYTE* b = ev->m_arg[i].m_inf.m_pBin;
+                int len = *(const int*)(b + 4);
+                const BYTE* d = b + 8;
+                if (len == 3 && memcmp(d, "ABC", 3) == 0)
+                    packetAbc = TRUE;
+            }
         }
         if (g_packetRewriteOnce && ev->m_dwUnitID == g_packetUnitId &&
-            strstr(g_lastText, "414243") != NULL && g_lib != NULL)
+            packetAbc && g_lib != NULL)
         {
             MDATA_INF args[2];
             MDATA_INF ret;
