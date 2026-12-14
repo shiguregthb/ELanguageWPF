@@ -1723,6 +1723,85 @@ static void TestType(PLIB_INFO li, int index, HWND parent)
     printf("  destroyed\n");
 }
 
+static int ArrayCount(void* pv)
+{
+    LPBYTE p = (LPBYTE)pv;
+    return p ? *(INT*)(p + sizeof(INT)) : -1;
+}
+
+static const char* ArrayTextAt(void* pv, int i)
+{
+    LPBYTE p = (LPBYTE)pv;
+    if (!p || i < 0 || i >= ArrayCount(p)) return NULL;
+    DWORD* ptrs = (DWORD*)(p + sizeof(INT) * 2);
+    return ptrs[i] ? (const char*)(UINT_PTR)ptrs[i] : "";
+}
+
+static void TestDataFind(PLIB_INFO li, HWND parent)
+{
+    PLIB_DATA_TYPE_INFO t = &li->m_pDataType[39];
+    PFN_CREATE_UNIT create = (PFN_CREATE_UNIT)t->m_pfnGetInterface(ITF_CREATE_UNIT);
+    if (!create) return;
+    HUNIT h = create(NULL, 0, 0, parent, 39, NULL, 0, 0, 0, 0, 1, 39, NULL, FALSE);
+    if (!h) { Fail("data class create"); return; }
+
+    MDATA_INF args[3];
+    MDATA_INF ret;
+    const char* json = "{\"data\":{\"items\":[{\"name\":\"A\"},{\"name\":\"B\"},{\"name\":\"C\"}]}}";
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 39;
+    args[1].m_pText = (LPTSTR)json;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[134](&ret, 2, args);   // 解析JSON
+    if (!ret.m_bool) { Fail("data json parse"); return; }
+
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 39;
+    args[1].m_pText = (LPTSTR)"data.items[*].name";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[308](&ret, 2, args);   // 查找JSON值
+    int n = ArrayCount(ret.m_pAryData);
+    if (n != 3 || strcmp(ArrayTextAt(ret.m_pAryData, 0), "A") != 0 ||
+        strcmp(ArrayTextAt(ret.m_pAryData, 1), "B") != 0 ||
+        strcmp(ArrayTextAt(ret.m_pAryData, 2), "C") != 0)
+        Fail("data json find array");
+    else printf("  JSON find array ok (A,B,C)\n");
+
+    // 空结果
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 39;
+    args[1].m_pText = (LPTSTR)"data.items[*].missing";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[308](&ret, 2, args);
+    if (ArrayCount(ret.m_pAryData) != 0) Fail("data json empty array");
+    else printf("  JSON empty array ok\n");
+
+    const char* xml = "<root><items><item><name>X</name></item><item><name>Y</name></item></items></root>";
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 39;
+    args[1].m_pText = (LPTSTR)xml;
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[138](&ret, 2, args);   // 解析XML
+    if (!ret.m_bool) { Fail("data xml parse"); return; }
+    ZeroMemory(args, sizeof(args));
+    args[0].m_unit.m_dwFormID = 1;
+    args[0].m_unit.m_dwUnitID = 39;
+    args[1].m_pText = (LPTSTR)"root/items/item[*]/name";
+    ZeroMemory(&ret, sizeof(ret));
+    li->m_pCmdsFunc[309](&ret, 2, args);   // 查找XML值
+    n = ArrayCount(ret.m_pAryData);
+    if (n != 2 || strcmp(ArrayTextAt(ret.m_pAryData, 0), "X") != 0 ||
+        strcmp(ArrayTextAt(ret.m_pAryData, 1), "Y") != 0)
+        Fail("data xml find array");
+    else printf("  XML find array ok (X,Y)\n");
+
+    DestroyWindow((HWND)h);
+}
+
 static void TestPacketHook(PLIB_INFO li, HWND parent)
 {
     PLIB_DATA_TYPE_INFO tp = &li->m_pDataType[55];
@@ -1958,6 +2037,7 @@ int main(int argc, char** argv)
     ShowWindow(parent, SW_SHOW);
 
     TestTimeBase(li);
+    TestDataFind(li, parent);
     TestDialogs(li);
     TestContextMenu(li, parent);
     TestNotify(li, parent);

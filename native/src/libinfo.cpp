@@ -116,6 +116,8 @@ extern "C" void __cdecl Cmd_DataParseXml(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataXmlText(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataXmlAttr(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataXmlNodeCount(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataJsonFindValues(PMDATA_INF, INT, PMDATA_INF);
+extern "C" void __cdecl Cmd_DataXmlFindValues(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataClear(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataJsonInt(PMDATA_INF, INT, PMDATA_INF);
 extern "C" void __cdecl Cmd_DataJsonDouble(PMDATA_INF, INT, PMDATA_INF);
@@ -2394,6 +2396,8 @@ static CMD_INFO s_cmds[] =
     { _WT("WPF_时间转时间戳"), _WT("TimeToTimestamp"), _WT("本地时间文本转 Unix 时间戳；支持 2026-12-14 21:30:00、2026/12/14、ISO 等，默认返回 10 位秒，位数填 13 返回毫秒。解析失败返回 0。"), 3, 0, SDT_INT64, 0, LVL_SIMPLE, 0, 0, 2, s_timeToTimestampArgs },
     { _WT("WPF_进制转换"), _WT("BaseConvert"), _WT("任意 2-36 进制文本互转，返回大写文本。例：WPF_进制转换(\"FF\", 16, 10) → 255；WPF_进制转换(\"11111111\", 2, 16) → FF；支持负数。"), 3, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 3, s_baseConvertArgs },
     { _WT("WPF_网页访问Ex"), _WT("WebFetchEx"), _WT("完整 HTTP 请求：可指定方法、请求体、Cookie、UserAgent。返回原始字节集；状态码/错误用 WPF_取网页状态/WPF_取网页错误。默认自动补 Chrome UA、Accept、Accept-Language，自动跟随跳转/解压 gzip。例：WPF_网页访问Ex (\"https://httpbin.org/post\", \"POST\", \"Content-Type: application/json\", \"{\"\"a\"\":1}\", \"sid=123\", \"MyUA/1.0\", 30000)。"), 3, 0, SDT_BIN, 0, LVL_SIMPLE, 0, 0, 7, s_webFetchExArgs },
+    { _WT("查找JSON值"), _WT("DataJsonFindValues"), _WT("按路径查找 JSON 的全部匹配值，返回文本数组；路径支持 * 键通配和 [*] 数组通配，如 data.items[*].name。无匹配返回空数组。"), -1, CT_RETRUN_ARY_TYPE_DATA, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("查找XML值"), _WT("DataXmlFindValues"), _WT("按路径查找 XML 的全部匹配元素文本，返回文本数组；路径支持 * 标签通配和 [*] 同级通配，如 root/items/item[*]/name。无匹配返回空数组。"), -1, CT_RETRUN_ARY_TYPE_DATA, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
 
 };
 
@@ -2707,6 +2711,8 @@ static PFN_EXECUTE_CMD s_cmdFuncs[] =
     Cmd_TimeToTimestamp,
     Cmd_BaseConvert,
     Cmd_WebFetchEx,
+    Cmd_DataJsonFindValues,
+    Cmd_DataXmlFindValues,
 };
 
 static const char* const s_cmdNames[] =
@@ -3019,6 +3025,8 @@ static const char* const s_cmdNames[] =
     "Cmd_TimeToTimestamp",
     "Cmd_BaseConvert",
     "Cmd_WebFetchEx",
+    "Cmd_DataJsonFindValues",
+    "Cmd_DataXmlFindValues",
 };
 static_assert(sizeof(s_cmdFuncs) / sizeof(s_cmdFuncs[0]) == sizeof(s_cmds) / sizeof(s_cmds[0]),
               "s_cmdFuncs must align with s_cmds");
@@ -3076,7 +3084,7 @@ static INT s_colorCmdIdx[] = { 99, 100, 103, 101, 102 };
 static INT s_loadingCmdIdx[] = { 104, 105, 106, 107 };
 static INT s_listCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117 };
 static INT s_treeCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 133 };
-static INT s_dataCmdIdx[] = { 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147 };
+static INT s_dataCmdIdx[] = { 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 308, 309 };
 static INT s_pagerCmdIdx[] = { 148, 149, 150, 151, 152, 153, 154, 155, 166, 167, 168, 169 };
 static INT s_datasetCmdIdx[] = { 156, 157, 158, 159, 160, 161, 162, 163, 164, 165 };
 static INT s_viewCmdIdx[] = { 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 166, 167, 168, 169 };
@@ -3401,7 +3409,7 @@ static LIB_DATA_TYPE_INFO s_dataTypes[] =
     },
     {
         _WT("WPF数据类"), _WT("WpfDataClass"), _WT("公用 JSON/XML 类：解析后按路径取文本/数值/属性/节点数；不可见，方法见命令备注"),
-        14, s_dataCmdIdx, LDT_WIN_UNIT, 1040,
+        16, s_dataCmdIdx, LDT_WIN_UNIT, 1040,
         0, NULL,
         8, s_dataProps,
         Interface_DataTool,

@@ -491,6 +491,245 @@ extern "C" void __cdecl Cmd_DataXmlAttr(PMDATA_INF pRet, INT nArgCount, PMDATA_I
     SetTextRet(pRet, out);
 }
 
+static void SetTextArrayRet(PMDATA_INF pRet, const std::vector<std::string>& values)
+{
+    size_t count = values.size();
+    LPBYTE p = (LPBYTE)SysAlloc(sizeof(INT) * 2 + count * sizeof(DWORD));
+    if (p == NULL)
+    {
+        pRet->m_pAryData = NULL;
+        pRet->m_dtDataType = SDT_TEXT;
+        return;
+    }
+    *(INT*)p = 1;
+    *(INT*)(p + sizeof(INT)) = (INT)count;
+    DWORD* ptrs = (DWORD*)(p + sizeof(INT) * 2);
+    for (size_t i = 0; i < count; i++)
+        ptrs[i] = (DWORD)(UINT_PTR)CloneGbkText(values[i].c_str());
+    pRet->m_pAryData = p;
+    pRet->m_dtDataType = SDT_TEXT;
+}
+
+static bool JsonExtractValue(const char*& p, std::string& out)
+{
+    JsonSkip(p);
+    const char* start = p;
+    if (*p == '"') return JsonString(p, out);
+    if (*p == '{' || *p == '[')
+    {
+        JsonSkipValue(p);
+        out.assign(start, p - start);
+        return p > start;
+    }
+    while (*p && *p != ',' && *p != '}' && *p != ']' && *p != ' ' &&
+           *p != '\r' && *p != '\n' && *p != '\t') p++;
+    if (p == start) return false;
+    out.assign(start, p - start);
+    return true;
+}
+
+static void ParseFindPath(const char* path, std::vector<PathSeg>& segs)
+{
+    std::string key;
+    for (const char* p = path; ; p++)
+    {
+        if (*p == '.' || *p == '\0' || *p == '[')
+        {
+            if (!key.empty())
+            {
+                PathSeg s;
+                s.key = (key == "*") ? "*" : key;
+                s.index = 0;
+                s.isIndex = false;
+                segs.push_back(s);
+                key.clear();
+            }
+            if (*p == '[')
+            {
+                int idx = -1;
+                const char* q = p + 1;
+                if (*q == '*') idx = -1;
+                else if (*q != ']') idx = atoi(q);
+                PathSeg s;
+                s.key = "";
+                s.index = idx;
+                s.isIndex = true;
+                segs.push_back(s);
+                const char* close = strchr(p, ']');
+                if (!close) break;
+                p = close;
+            }
+            if (*p == '\0') break;
+        }
+        else key.push_back(*p);
+    }
+}
+
+static bool JsonFindValues(const char*& p, const std::vector<PathSeg>& segs, size_t n,
+                           std::vector<std::string>& out)
+{
+    JsonSkip(p);
+    if (n >= segs.size())
+    {
+        std::string v;
+        if (!JsonExtractValue(p, v)) return false;
+        out.push_back(v);
+        return true;
+    }
+    if (*p == '{')
+    {
+        p++;
+        JsonSkip(p);
+        while (*p && *p != '}')
+        {
+            std::string key;
+            if (!JsonString(p, key)) return false;
+            JsonSkip(p);
+            if (*p == ':') p++;
+            JsonSkip(p);
+            bool match = !segs[n].isIndex &&
+                         (segs[n].key == "*" || segs[n].key == key);
+            if (match)
+                JsonFindValues(p, segs, n + 1, out);
+            else
+                JsonSkipValue(p);
+            JsonSkip(p);
+            if (*p == ',') p++;
+        }
+        if (*p == '}') p++;
+        return true;
+    }
+    if (*p == '[')
+    {
+        p++;
+        JsonSkip(p);
+        int index = 0;
+        while (*p && *p != ']')
+        {
+            bool match = segs[n].isIndex
+                ? (segs[n].index < 0 || segs[n].index == index)
+                : (segs[n].key == "*");
+            if (match)
+                JsonFindValues(p, segs, n + 1, out);
+            else
+                JsonSkipValue(p);
+            index++;
+            JsonSkip(p);
+            if (*p == ',') p++;
+        }
+        if (*p == ']') p++;
+        return true;
+    }
+    return false;
+}
+
+extern "C" void __cdecl Cmd_DataJsonFindValues(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = DataUnit(pArgInf);
+    std::vector<std::string> values;
+    if (u && u->dataKind == 1 && u->dataText)
+    {
+        std::vector<PathSeg> segs;
+        ParseFindPath(DataArg(nArgCount, pArgInf, 1), segs);
+        const char* p = u->dataText;
+        if (segs.empty())
+        {
+            std::string v;
+            if (JsonExtractValue(p, v)) values.push_back(v);
+        }
+        else
+        {
+            JsonFindValues(p, segs, 0, values);
+        }
+    }
+    SetTextArrayRet(pRet, values);
+}
+
+struct XmlFindSeg
+{
+    std::string tag;
+    int index;
+};
+
+static void ParseXmlFindPath(const char* path, std::vector<XmlFindSeg>& segs)
+{
+    std::string tag;
+    for (const char* p = path; ; p++)
+    {
+        if (*p == '/' || *p == '\0' || *p == '[')
+        {
+            if (!tag.empty())
+            {
+                XmlFindSeg s;
+                s.tag = (tag == "*") ? "*" : tag;
+                s.index = 0;
+                segs.push_back(s);
+                tag.clear();
+            }
+            if (*p == '[')
+            {
+                int idx = -1;
+                const char* q = p + 1;
+                if (*q != '*' && *q != ']') idx = atoi(q);
+                if (!segs.empty()) segs.back().index = idx;
+                const char* close = strchr(p, ']');
+                if (!close) break;
+                p = close;
+            }
+            if (*p == '\0') break;
+        }
+        else tag.push_back(*p);
+    }
+}
+
+static void XmlFindChildren(const char* scope, const XmlFindSeg& seg, std::vector<const char*>& nodes)
+{
+    const char* p = scope;
+    int count = 0;
+    while ((p = strchr(p, '<')) != NULL)
+    {
+        std::string name;
+        if (XmlTagName(p, name) && (seg.tag == "*" || name == seg.tag))
+        {
+            if (seg.index < 0 || seg.index == count)
+                nodes.push_back(p);
+            count++;
+        }
+        p++;
+    }
+}
+
+static void XmlFindValues(const char* scope, const std::vector<XmlFindSeg>& segs, size_t n,
+                          std::vector<std::string>& out)
+{
+    if (n >= segs.size()) return;
+    std::vector<const char*> nodes;
+    XmlFindChildren(scope, segs[n], nodes);
+    for (size_t i = 0; i < nodes.size(); i++)
+    {
+        std::string inner;
+        if (!XmlContent(nodes[i], inner)) continue;
+        if (n + 1 == segs.size())
+            out.push_back(inner);
+        else
+            XmlFindValues(inner.c_str(), segs, n + 1, out);
+    }
+}
+
+extern "C" void __cdecl Cmd_DataXmlFindValues(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
+{
+    CUnit* u = DataUnit(pArgInf);
+    std::vector<std::string> values;
+    if (u && u->dataKind == 2 && u->dataText)
+    {
+        std::vector<XmlFindSeg> segs;
+        ParseXmlFindPath(DataArg(nArgCount, pArgInf, 1), segs);
+        if (!segs.empty())
+            XmlFindValues(u->dataText, segs, 0, values);
+    }
+    SetTextArrayRet(pRet, values);
+}
+
 extern "C" void __cdecl Cmd_DataXmlNodeCount(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     CUnit* u = DataUnit(pArgInf);
