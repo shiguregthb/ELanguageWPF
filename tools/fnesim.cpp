@@ -1674,7 +1674,6 @@ static void TestPacketHook(PLIB_INFO li, HWND parent)
 
     HUNIT r = create(NULL, 0, 0, parent, 960, NULL, 0, 0, 0, 0, 1, 960, NULL, FALSE);
     HUNIT s = createSend(NULL, 0, 0, parent, 961, NULL, 0, 0, 0, 0, 1, 961, NULL, FALSE);
-    printf("  packet units r=%p s=%p\n", (void*)r, (void*)s);
     if (!r || !s) { Fail("packet components create"); return; }
 
     WSADATA wsa;
@@ -1761,6 +1760,43 @@ static void SetProxyProp(PLIB_INFO li, HUNIT h, INT index, INT value, const char
     notify(h, index, &v, NULL);
 }
 
+struct ProxyTestCtx
+{
+    SOCKET cli;
+    SOCKET srv;
+    int result;
+};
+
+static DWORD WINAPI ProxyTestWorker(LPVOID param)
+{
+    ProxyTestCtx* ctx = (ProxyTestCtx*)param;
+    sockaddr_in paddr;
+    ZeroMemory(&paddr, sizeof(paddr));
+    paddr.sin_family = AF_INET;
+    paddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    paddr.sin_port = htons(18080);
+    if (connect(ctx->cli, (sockaddr*)&paddr, sizeof(paddr)) != 0)
+    {
+        ctx->result = 1;
+        return 0;
+    }
+    SOCKET acc = accept(ctx->srv, NULL, NULL);
+    if (acc == INVALID_SOCKET)
+    {
+        ctx->result = 2;
+        return 0;
+    }
+    g_packetUnitId = 970;
+    g_packetRewriteOnce = TRUE;
+    const char* msg = "ABC";
+    send(ctx->cli, msg, 3, 0);
+    char buf[16] = { 0 };
+    int n = recv(acc, buf, sizeof(buf), 0);
+    ctx->result = (n == 3 && memcmp(buf, "QQQ", 3) == 0) ? 0 : 3;
+    closesocket(acc);
+    return 0;
+}
+
 static void TestProxy(PLIB_INFO li, HWND parent)
 {
     PLIB_DATA_TYPE_INFO t = &li->m_pDataType[57];
@@ -1795,37 +1831,19 @@ static void TestProxy(PLIB_INFO li, HWND parent)
     SetProxyProp(li, h, 0, 1, NULL);              // 启用
     Sleep(200);
 
-    sockaddr_in paddr;
-    ZeroMemory(&paddr, sizeof(paddr));
-    paddr.sin_family = AF_INET;
-    paddr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    paddr.sin_port = htons(18080);
-    if (connect(cli, (sockaddr*)&paddr, sizeof(paddr)) != 0)
+    ProxyTestCtx ctx;
+    ctx.cli = cli;
+    ctx.srv = srv;
+    ctx.result = -1;
+    HANDLE th = CreateThread(NULL, 0, ProxyTestWorker, &ctx, 0, NULL);
+    if (th != NULL)
     {
-        Fail("proxy connect");
+        Pump(4000);
+        WaitForSingleObject(th, 1000);
+        CloseHandle(th);
     }
-    else
-    {
-        SOCKET acc = accept(srv, NULL, NULL);
-        if (acc == INVALID_SOCKET)
-        {
-            Fail("proxy target accept");
-        }
-        else
-        {
-            g_packetUnitId = 970;
-            g_packetRewriteOnce = TRUE;
-            const char* msg = "ABC";
-            send(cli, msg, 3, 0);
-            char buf[16] = { 0 };
-            int n = recv(acc, buf, sizeof(buf), 0);
-            if (n != 3 || memcmp(buf, "QQQ", 3) != 0)
-                Fail("proxy rewrite");
-            else
-                printf("  proxy rewrite ok\n");
-            closesocket(acc);
-        }
-    }
+    if (ctx.result != 0) Fail("proxy rewrite");
+    else printf("  proxy rewrite ok\n");
     closesocket(cli);
     closesocket(srv);
     DestroyWindow((HWND)h);

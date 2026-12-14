@@ -24,7 +24,7 @@
 #define ELWP_BLOB_VERSION 62
 
 // 新系列的构建号：与旧 23 明确区分，避免 IDE 复用旧库信息缓存。
-#define ELWP_BUILD        245
+#define ELWP_BUILD        246
 
 #define ELWP_MAX_UNITS    1024
 #define ELWP_CLASS_NAME   "ELanguageWPF.Unit.3"
@@ -982,6 +982,17 @@ void FireEvent(CUnit* u, INT eventIndex, INT argCount, const INT* args, const ch
 #define ELWP_MSG_DIALOG    (WM_APP + 102)   // 原生 -> 托管：同步对话框（DialogRequest*）
 #define ELWP_MSG_WORK      (WM_APP + 103)   // 原生 -> 托管：同步二进制/文本工作（BinWorkRequest*）
 #define ELWP_MSG_EVENT     (WM_APP + 10)    // 托管 -> 原生（内部转投）：EventPacket*
+#define ELWP_MSG_PACKET_EVENT (WM_APP + 21)  // 封包线程 -> 组件 UI 线程：PacketEventPacket*
+
+struct PacketEventPacket
+{
+    CUnit* unit;
+    INT    eventIndex;
+    INT    argCount;
+    INT    args[2];
+    char*  text;
+    HANDLE done;
+};
 
 enum ELWP_BRIDGE_CMD
 {

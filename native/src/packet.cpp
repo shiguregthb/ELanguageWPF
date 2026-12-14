@@ -49,6 +49,72 @@ static BOOL     g_pktDrop = FALSE;
 static void Lock()   { if (g_csReady) EnterCriticalSection(&g_cs); }
 static void Unlock() { if (g_csReady) LeaveCriticalSection(&g_cs); }
 
+static CRITICAL_SECTION g_dispatchCs;
+static BOOL g_dispatchReady = FALSE;
+
+static void EnsureDispatchLock()
+{
+    if (!g_dispatchReady)
+    {
+        InitializeCriticalSection(&g_dispatchCs);
+        g_dispatchReady = TRUE;
+    }
+}
+
+// 封包 Hook 在 IE/Flash/代理的网络线程上运行，但 E 组件事件必须在组件窗口
+// 所在的 UI 线程上派发。直接 FireEvent 会让 E 事件处理在任意线程执行，
+// 页面加载期间容易崩溃；这里 PostMessage 到组件窗口并等待处理完成。
+static void FirePacketOnUi(CUnit* u, INT eventIndex, INT argCount, const INT* args, char* hex)
+{
+    if (u == NULL || hex == NULL)
+    {
+        free(hex);
+        return;
+    }
+    if (u->hwnd == NULL)
+    {
+        free(hex);
+        return;
+    }
+    DWORD uiThread = GetWindowThreadProcessId(u->hwnd, NULL);
+    if (uiThread == GetCurrentThreadId())
+    {
+        FireEvent(u, eventIndex, argCount, args, hex);
+        free(hex);
+        return;
+    }
+
+    PacketEventPacket* req = (PacketEventPacket*)calloc(1, sizeof(PacketEventPacket));
+    if (req == NULL) { free(hex); return; }
+    req->unit = u;
+    req->eventIndex = eventIndex;
+    req->argCount = argCount;
+    for (INT i = 0; i < argCount && i < 2; i++) req->args[i] = args ? args[i] : 0;
+    req->text = hex;
+    req->done = CreateEventA(NULL, FALSE, FALSE, NULL);
+    if (req->done == NULL)
+    {
+        free(req);
+        free(hex);
+        return;
+    }
+    if (!PostMessageA(u->hwnd, ELWP_MSG_PACKET_EVENT, 0, (LPARAM)req))
+    {
+        CloseHandle(req->done);
+        free(req);
+        free(hex);
+        return;
+    }
+    // 给 UI 线程一个有限时间；超时不能释放 req/text（消息可能已排队），
+    // 优先避免 use-after-free，宁可泄漏极小请求。
+    if (WaitForSingleObject(req->done, 5000) == WAIT_OBJECT_0)
+    {
+        CloseHandle(req->done);
+        free(req);
+        free(hex);
+    }
+}
+
 static int HexVal(char c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -118,6 +184,12 @@ static WORD SocketPort(SOCKET s)
 }
 
 // 派发给第一个匹配的组件；返回是否产生了改写/丢弃。
+struct DispatchGuard
+{
+    DispatchGuard() { EnsureDispatchLock(); EnterCriticalSection(&g_dispatchCs); }
+    ~DispatchGuard() { LeaveCriticalSection(&g_dispatchCs); }
+};
+
 static BOOL Capture(INT kind, SOCKET s, const BYTE* data, INT size,
                     BYTE** repl, INT* replSize, BOOL* drop)
 {
@@ -125,6 +197,7 @@ static BOOL Capture(INT kind, SOCKET s, const BYTE* data, INT size,
     *replSize = 0;
     *drop = FALSE;
     if (data == NULL || size <= 0) return FALSE;
+    DispatchGuard dispatchGuard;
 
     WORD port = SocketPort(s);
     CUnit* units[128];
@@ -153,8 +226,7 @@ static BOOL Capture(INT kind, SOCKET s, const BYTE* data, INT size,
         INT args[2];
         args[0] = (INT)port;
         args[1] = size;
-        FireEvent(u, 0, 2, args, hex);
-        free(hex);
+        FirePacketOnUi(u, 0, 2, args, hex);
 
         Lock();
         *repl = g_pktRepl;
@@ -489,6 +561,7 @@ BOOL PacketProxyCapture(CUnit* u, INT eventIndex, const BYTE* data, INT size,
     *replSize = 0;
     *drop = FALSE;
     if (u == NULL || data == NULL || size <= 0) return FALSE;
+    DispatchGuard dispatchGuard;
 
     char* hex = ToHex(data, size);
     if (hex == NULL) return FALSE;
@@ -507,8 +580,7 @@ BOOL PacketProxyCapture(CUnit* u, INT eventIndex, const BYTE* data, INT size,
     INT args[2];
     args[0] = 0;
     args[1] = size;
-    FireEvent(u, eventIndex, 2, args, hex);
-    free(hex);
+    FirePacketOnUi(u, eventIndex, 2, args, hex);
 
     Lock();
     *repl = g_pktRepl;

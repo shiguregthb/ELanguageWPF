@@ -6505,6 +6505,18 @@ static LRESULT CALLBACK UnitProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     case WU_GET_WND_PTR:
         return u ? (LRESULT)u->eunit : 0;
 
+    case ELWP_MSG_PACKET_EVENT:
+    {
+        PacketEventPacket* p = (PacketEventPacket*)lParam;
+        if (p)
+        {
+            FireEvent(p->unit, p->eventIndex, p->argCount, p->args, p->text);
+            if (p->done)
+                SetEvent(p->done);
+        }
+        return 0;
+    }
+
     case ELWP_MSG_EVENT:
     {
         EventPacket* p = (EventPacket*)lParam;
