@@ -1770,6 +1770,10 @@ static ARG_INFO s_textArg[] =
 {
     { _WT("文本"), _WT("要加入/设置的文本"), 0, 0, SDT_TEXT, 0, 0 },
 };
+static ARG_INFO s_dataParseArgs[] =
+{
+    { _WT("文本"), _WT("JSON/XML 文本；也接受 UTF-8 字节集（如 WPF_网页访问 的返回值）"), 0, 0, SDT_TEXT, 0, AS_RECEIVE_ALL_TYPE_DATA },
+};
 static ARG_INFO s_rtfArg[] =
 {
     { _WT("RTF"), _WT("RTF 格式的富文本内容"), 0, 0, SDT_TEXT, 0, 0 },
@@ -2222,11 +2226,11 @@ static CMD_INFO s_cmds[] =
     { _WT("置单元格文本"), _WT("TableSetCell"), _WT("设置指定行/列单元格文本（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 3, s_rowColTextArgs },
     { _WT("排序"), _WT("TableSort"), _WT("按列排序：参数 2 真=升序 假=降序（普通项目数据）"), -1, 0, _SDT_NULL, 0, LVL_SIMPLE, 0, 0, 2, s_sortArgs },
     { _WT("解析JSON"), _WT("TreeParseJson"), _WT("把 JSON 对象/数组解析成树节点（键名/数组下标为节点）"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
-    { _WT("解析JSON"), _WT("DataParseJson"), _WT("解析 JSON 文本并保存到数据工具；成功返回真"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("解析JSON"), _WT("DataParseJson"), _WT("解析 JSON 文本并保存到数据工具；成功返回真；也接受 UTF-8 字节集"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_dataParseArgs },
     { _WT("取JSON文本"), _WT("DataJsonText"), _WT("按路径取 JSON 文本；路径如 data.items[0].name，字符串去引号，数字/布尔原样返回"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取JSON数组长度"), _WT("DataJsonArrayCount"), _WT("按路径取 JSON 数组长度；路径为空表示根数组"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取JSON成员数"), _WT("DataJsonMemberCount"), _WT("按路径取 JSON 对象成员数；路径为空表示根对象"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
-    { _WT("解析XML"), _WT("DataParseXml"), _WT("解析 XML 文本并保存到数据工具；成功返回真"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
+    { _WT("解析XML"), _WT("DataParseXml"), _WT("解析 XML 文本并保存到数据工具；成功返回真；也接受 UTF-8 字节集"), -1, 0, SDT_BOOL, 0, LVL_SIMPLE, 0, 0, 1, s_dataParseArgs },
     { _WT("取XML文本"), _WT("DataXmlText"), _WT("按路径取 XML 元素文本；路径如 root/item[2]/name"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },
     { _WT("取XML属性"), _WT("DataXmlAttr"), _WT("按路径和属性名取 XML 属性；路径如 root/item[2]"), -1, 0, SDT_TEXT, 0, LVL_SIMPLE, 0, 0, 2, s_pathAttrArgs },
     { _WT("取XML节点数"), _WT("DataXmlNodeCount"), _WT("按路径统计 XML 同级节点数；路径如 root/item"), -1, 0, SDT_INT, 0, LVL_SIMPLE, 0, 0, 1, s_textArg },

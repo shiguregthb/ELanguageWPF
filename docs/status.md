@@ -104,7 +104,7 @@ E06 动画 · E07 变换
 
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
-| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 250（58 类型 / 310 命令） |
+| 原生支持库 | `build\fne\ELanguageWPF.fne` | ✅ build 252（58 类型 / 310 命令） |
 | 托管桥 | `build\fne\ELanguageWPF.Core.dll` | ✅ 与 `.fne` 同批构建 |
 | 发布包 | `build\dist\ELanguageWPF-1.0.0.zip` | ✅ `.fne` + `Core.dll` |
 | 构建脚本 | `build.cmd` / `tools\build.ps1` | ✅ 一键构建 |
@@ -128,7 +128,7 @@ E06 动画 · E07 变换
 | M3 | 菜单、对话框与状态 | ✅ 完成 | D01/D02 菜单项、D03 右键菜单、D04 工具栏、D05 状态栏、D06 消息框（含超时）、D07 文件对话框、D08 文件夹选择、D09 托盘图标、D10 通知条全部完成 |
 | M4 | 媒体、图形与富内容 | ✅ 完成 | E01 媒体核心、E02 形状、E03 绘图板、E04 网页、E05 图表、E06 动画、E07 变换、E08 Flash 全部完成 |
 | 质量 | 结构/协议/冒烟/可视化 | ✅ 通过 | `fnetest`、`fnesim`、`smoke`、`demo` 全 PASS |
-| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 250，需重启 IDE 复核 |
+| IDE 实测 | 支持库加载/拖放/运行期 | 🟡 待复测 | 本地已安装 build 252，需重启 IDE 复核 |
 
 ## 4. 进度变更记录
 
@@ -246,6 +246,7 @@ E06 动画 · E07 变换
 | 2026-12-11 | build 220 | **写文件编码 + 拆段字节**：新增 `WPF_写到文件`（0=原样；1=自动，UTF-8 无 BOM 补 BOM；2=强制 UTF-8+BOM；3=强制 UTF-8 无 BOM；4=转 ANSI/GBK；支持中文路径，失败原因进 `WPF_取压缩错误`）与 `WPF_拆段字节`（去 4 字节段头、把 5 字节段间标记换成 CRLF，返回字节集、不转编码）。解决“解压后写 a.txt 英文正常、汉字乱码”：文件本身是 UTF-8 无 BOM，编辑器按 ANSI 猜；原始 config 含二进制段头/段间标记，模式 1 会识别这种结构并补 BOM（也可用模式 2 显式强制，或先 `WPF_拆段字节` 得到干净 XML）。命令 252→254 | `fnetest` 49/254、`fnesim`、`smoke`、`worktest` PASS；`bintest` 新增拆段、写文件自动 BOM/原样/转 GBK/强制 BOM，全部 PASS；已安装 build 220 | 已安装 build 220；需完全重启 IDE |
 | 2026-12-11 | build 220（网页） | **WPF网页重定向修复**：运行期改 `重定向`/`过滤`/`抓包`/`拦截`/`开发者工具` 属性时，原生 `SetProp` 只改了 `u->prop`，没有 `BridgeSet` 到托管侧，所以属性改了不生效；现已补上（`P_WEB_REDIRECT` 直接推整段规则）。`Web.SetRedirect` 写回 `Prop.WebRedirect` 时固定用 UTF-8，GBK 模式下会被 `Text.FromBytes` 按 GBK 解成乱码；改为按当前编码模式。`Fetch.enable` 是异步 CDP 调用，`Navigate`/`Init` 之前没等它完成，主文档请求可能绕过 Fetch 拦截；现在 `FetchMode` 返回 Task，导航前 await。另补 `1008` 注入脚本命令。 | `fnetest` 49/254、`fnesim`、`smoke`、`bintest`、`worktest` PASS；WebView2 在本会话仍报 E_UNEXPECTED，需在交互桌面复测真实重定向 | 已安装 build 220（含 Core.dll）；需完全重启 IDE |
 | 2026-12-11 | build 221 | **E03 WPF绘图板**：新类型 `WPF绘图板`（kind 49，属性块 v52）。属性：背景色/边框色/圆角/画笔颜色/画笔粗细/模式（画笔/橡皮/选择）/只读/跟随DPI + 布局附加；事件：`内容被改变`（参数当前笔画数）；命令：`取绘图板句柄`/`清空`/`撤销`/`重做`/`保存图片`/`置画笔`/`绘制文本`/`绘制文本字节`/`绘制字节集`。托管侧用 WPF `InkCanvas`（笔迹、橡皮、选择、撤销栈 50 步、RenderTargetBitmap 导出 PNG）+ 覆盖层（文本/图片，坐标 X/Y 可省略，-1=居中）；原生回退显示占位提示（无 WPF 时不能绘制）。类型 49→50，命令 254→263 | `fnetest` 50/263、`fnesim` type[49] 属性往返、`smoke`、`bintest` PASS；`worktest` 新增绘图板创建/置画笔/清空/撤销/重做/绘制文本/UTF-8 文本/图片/保存 PNG 全部 PASS（空白 PNG 404B → 含内容 4269B） | 已安装 build 221（含 Core.dll）；需完全重启 IDE |
+| 2026-12-14 | build 252 | **数据类解析支持字节集**：`解析JSON`/`解析XML` 接受文本或 UTF-8 字节集（网页访问返回值可直接传入，非 UTF-8 模式转 GBK）；返回假只可能是对象/空文本问题，解析命令不做 JSON 语法校验 | `fnetest` 58/310、`fnesim`、`worktest` PASS | 已安装 build 252 |
 | 2026-12-14 | build 250 | **WPF数据类新增批量路径查找**：`查找JSON值(路径)` / `查找XML值(路径)` 直接返回文本数组；支持 `*` 和 `[*]` 通配；无结果返回空数组（数组长度 0）。命令 308→310 | `fnetest` 58/310、`fnesim`（JSON A/B/C、空数组、XML X/Y）、`worktest` PASS | 已安装 build 250 |
 | 2026-12-14 | build 249 | **新增 `WPF_网页访问Ex`**：支持 GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS、请求体、Cookie、UserAgent、附加头、超时；保留旧 `WPF_网页访问` GET 兼容。命令 307→308 | `fnetest` 58/308、`fnesim`、`worktest`（本地 HTTP POST/Cookie/UA/请求体）PASS | 已安装 build 249 |
 | 2026-12-14 | build 248 | **新增时间戳/时间转换/进制转换全局命令**：`WPF_取时间戳`、`WPF_时间戳转时间`、`WPF_时间转时间戳`、`WPF_进制转换`；命令 303→307 | `fnetest` 58/307、`fnesim`（时间戳往返 + 进制转换）、`worktest` PASS | 已安装 build 248 |

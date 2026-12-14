@@ -12,6 +12,40 @@ static const char* DataArg(INT nArgCount, PMDATA_INF pArgInf, INT index)
     return pArgInf[index].m_pText;
 }
 
+// 解析入口同时接受文本和字节集：网页抓取通常返回 UTF-8 字节集；
+// 非 UTF-8 模式下先转 GBK，保证后续路径/文本与 E 当前编码一致。
+static const char* DataInput(INT nArgCount, PMDATA_INF pArgInf, INT index, std::string& storage)
+{
+    if (nArgCount <= index || pArgInf == NULL) return "";
+    PMDATA_INF a = &pArgInf[index];
+    DATA_TYPE dt = (DATA_TYPE)(a->m_dtDataType & ~DT_IS_ARY);
+    if (dt == SDT_BIN && a->m_pBin != NULL)
+    {
+        const BYTE* p = a->m_pBin;
+        INT size = *(const INT*)(p + sizeof(INT));
+        if (size < 0) size = 0;
+        storage.assign((const char*)(p + sizeof(INT) * 2), (size_t)size);
+        if (!g_utf8Mode && size > 0)
+        {
+            int wn = MultiByteToWideChar(CP_UTF8, 0, storage.data(), size, NULL, 0);
+            if (wn > 0)
+            {
+                std::vector<WCHAR> w((size_t)wn);
+                MultiByteToWideChar(CP_UTF8, 0, storage.data(), size, w.data(), wn);
+                int gn = WideCharToMultiByte(936, 0, w.data(), wn, NULL, 0, NULL, NULL);
+                if (gn > 0)
+                {
+                    std::string gb((size_t)gn, 0);
+                    WideCharToMultiByte(936, 0, w.data(), wn, &gb[0], gn, NULL, NULL);
+                    storage.swap(gb);
+                }
+            }
+        }
+        return storage.c_str();
+    }
+    return DataArg(nArgCount, pArgInf, index);
+}
+
 static CUnit* DataUnit(PMDATA_INF pArgInf)
 {
     if (pArgInf == NULL) return NULL;
@@ -303,8 +337,11 @@ static bool XmlQueryText(const char* xml, const char* path, std::string& out);
 extern "C" void __cdecl Cmd_DataParseJson(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     CUnit* u = DataUnit(pArgInf);
-    const char* text = DataArg(nArgCount, pArgInf, 1);
-    if (u == NULL || text[0] == 0) { pRet->m_bool = FALSE; return; }
+    std::string storage;
+    const char* text = DataInput(nArgCount, pArgInf, 1, storage);
+    pRet->m_dtDataType = SDT_BOOL;
+    pRet->m_bool = FALSE;
+    if (u == NULL || text[0] == 0) return;
     DataStore(u, text, 1);
     pRet->m_bool = TRUE;
     pRet->m_dtDataType = SDT_BOOL;
@@ -345,8 +382,11 @@ extern "C" void __cdecl Cmd_DataJsonMemberCount(PMDATA_INF pRet, INT nArgCount, 
 extern "C" void __cdecl Cmd_DataParseXml(PMDATA_INF pRet, INT nArgCount, PMDATA_INF pArgInf)
 {
     CUnit* u = DataUnit(pArgInf);
-    const char* text = DataArg(nArgCount, pArgInf, 1);
-    if (u == NULL || text[0] == 0) { pRet->m_bool = FALSE; return; }
+    std::string storage;
+    const char* text = DataInput(nArgCount, pArgInf, 1, storage);
+    pRet->m_dtDataType = SDT_BOOL;
+    pRet->m_bool = FALSE;
+    if (u == NULL || text[0] == 0) return;
     DataStore(u, text, 2);
     pRet->m_bool = TRUE;
     pRet->m_dtDataType = SDT_BOOL;

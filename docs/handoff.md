@@ -1,4 +1,4 @@
-# 会话交接（2026-12-13，build 250）
+# 会话交接（2026-12-13，build 252）
 
 > 本期修复了 build 218 遗留的「全局命令派发错位」：根因是 `s_cmdFuncs`/`s_cmdNames`
 > 比 `s_cmds` 多出 3 条并漏了 `Cmd_InsertViewColumn`，导致索引 39 之后整体错位。
@@ -13,12 +13,12 @@
 | 项 | 值 |
 | --- | --- |
 | 仓库 | `D:\Deepseek-Projects\ElanguageWINUI3` |
-| 构建号 | `ELWP_BUILD 250`（`native/src/elwp.h`） |
+| 构建号 | `ELWP_BUILD 252`（`native/src/elwp.h`） |
 | 类型/命令 | **58 类型 / 301 命令** |
 | 安装位置 | `D:\Language-E\lib`（`ELanguageWPF.fne` + `ELanguageWPF.Core.dll` + WebView2 三个 dll） |
 | 构建 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1` |
 | 测试 | `fnetest`（表结构/函数名顺序）、`fnesim`（原生协议）、`smoke`、`worktest`（桥接 e2e + 绘图板）、`bintest`（原生 zlib + 字节集批量替换 + 拆段/写文件） |
-| 最近提交 | 见 `git log`；build 250 的改动尚未提交 |
+| 最近提交 | 见 `git log`；build 252 的改动尚未提交 |
 
 `fnetest` / `fnesim` / `smoke` / `worktest` / `bintest` 全部 PASS；
 安装后的 `D:\Language-E\lib\ELanguageWPF.fne` 已用 `bintest` 直接跑过一遍。
